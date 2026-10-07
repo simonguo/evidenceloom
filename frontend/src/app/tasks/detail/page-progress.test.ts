@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "./page";
 import { createEmptyTask, defaultGlobalSettings, defaultTaskDraft } from "@/lib/analysis";
 import type { TaskDisplayStatus } from "@/components/task-center/queue/task-display-status";
+import { installNativeDialogDouble } from "@/components/task-center/test-support/native-dialog";
 
 const control = vi.hoisted(() => ({ center: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams({ id: "owned-progress" }) }));
@@ -17,7 +18,7 @@ vi.mock("@/features/output-quality/components/OutputQualityPanel", () => ({ Outp
 vi.mock("@/features/evidence/components/EvidenceInspector", () => ({ EvidenceInspector: () => null }));
 
 describe("task detail shows confirmed agent activity", () => {
-  let container: HTMLDivElement, root: Root, displayStatus: TaskDisplayStatus;
+  let container: HTMLDivElement, root: Root, displayStatus: TaskDisplayStatus, native: ReturnType<typeof installNativeDialogDouble>;
   const task = {
     ...createEmptyTask({ ...defaultTaskDraft(), ticker: "FICT", instrumentName: "Fictional progress fixture", analysisDate: "2026-08-01" }, "owned-progress"),
     status: "stopped" as const,
@@ -29,13 +30,14 @@ describe("task detail shows confirmed agent activity", () => {
   async function render() { await act(async () => root.render(createElement(Page))); }
   async function openResearch() { await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "研究过程")!.click()); }
   beforeEach(() => {
+    native = installNativeDialogDouble();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); displayStatus = "result_pending";
     control.center.mockReturnValue({ getTask: () => task, getTaskIdentity: () => task.id, getTaskDisplayStatus: () => displayStatus, settings: { ...defaultGlobalSettings(), systemLanguage: "zh" },
       hydrated: true, queueTask: vi.fn(), cancelQueuedTask: vi.fn(), getQueuePosition: vi.fn(), stopRunningTask: vi.fn(),
       setActiveTaskId: vi.fn(), saveEvaluationReviews: vi.fn(), saveNumericReviews: vi.fn() });
     container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   });
-  afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+  afterEach(async () => { await act(async () => root.unmount()); container.remove(); native.restore(); vi.unstubAllGlobals(); });
 
   it("marks a stale working snapshot as sync pending and keeps its saved process available", async () => {
     await render(); await openResearch();

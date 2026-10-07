@@ -1,6 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
+import { useId } from "react";
 import dynamic from "next/dynamic";
 import { X } from "lucide-react";
 import clsx from "clsx";
@@ -9,6 +10,7 @@ import type { AnalysisTask, LogEntry, SystemLanguage } from "@/lib/types";
 import { reportWorkflow } from "../constants";
 import { agentLabel, agentRole, reportTitle } from "../utils";
 import { agentDisplayStatus, type TaskDisplayStatus } from "../queue/task-display-status";
+import { useModalDialog } from "./useModalDialog";
 
 const ReportMarkdown = dynamic(
   () => import("./ReportMarkdown").then((module) => module.ReportMarkdown),
@@ -35,6 +37,8 @@ export function AgentProcessDrawer({
   onSelectAgent: (agent: string) => void;
   onClose: () => void;
 }) {
+  const dialogRef = useModalDialog();
+  const titleId = useId();
   if (typeof document === "undefined") return null;
 
   const t = createTranslator(language);
@@ -49,17 +53,19 @@ export function AgentProcessDrawer({
   const mainContent = showingProcess ? liveContent : reportContent;
 
   return createPortal(
-    <div className="fixed bottom-0 left-0 right-0 top-0 z-[2147483647]">
-      <button type="button" aria-label="关闭角色抽屉" onClick={onClose} className="absolute bottom-0 left-0 right-0 top-0 bg-black/70 backdrop-blur-sm" />
+    <dialog ref={dialogRef} tabIndex={-1} aria-labelledby={titleId} aria-modal="true"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-transparent p-0 text-inherit backdrop:bg-black/70 backdrop:backdrop-blur-sm">
       <aside className="absolute bottom-0 right-0 top-0 flex w-full max-w-3xl flex-col border-l border-zinc-800 bg-black shadow-2xl">
         <div className="border-b border-zinc-900 px-5 py-4">
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="text-xs uppercase tracking-[0.24em] text-zinc-500">{progressUnconfirmed ? t("lastConfirmedProgress") : showingProcess ? t("thinkingProcess") : t("currentReport")}</div>
-              <h3 className="mt-1 text-lg font-semibold text-white">{agentLabel(agent, language)}</h3>
+              <h3 id={titleId} className="mt-1 text-lg font-semibold text-white">{agentLabel(agent, language)}</h3>
               <p className="mt-1 text-sm text-zinc-500">{agentRole(agent, language)}</p>
             </div>
-            <button type="button" aria-label="关闭角色抽屉" onClick={onClose} className="inline-flex size-9 items-center justify-center rounded-md border border-zinc-800 text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900 hover:text-white">
+            <button type="button" aria-label={language === "zh" ? "关闭角色详情" : "Close role details"} onClick={onClose} className="inline-flex size-9 items-center justify-center rounded-md border border-zinc-800 text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
               <X className="size-4" />
             </button>
           </div>
@@ -71,6 +77,7 @@ export function AgentProcessDrawer({
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={key === reportKey}
                     onClick={() => reportAgent && onSelectAgent(reportAgent)}
                     className={clsx(
                       "shrink-0 rounded-full border px-3 py-1.5 text-xs transition",
@@ -109,7 +116,7 @@ export function AgentProcessDrawer({
           )}
         </div>
       </aside>
-    </div>,
+    </dialog>,
     document.body,
   );
 }
