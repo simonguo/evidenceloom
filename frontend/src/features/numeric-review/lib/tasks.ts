@@ -34,7 +34,7 @@ export function normalizeNumericTasks(tasks: AnalysisTask[]): AnalysisTask[] {
     const normalized = tasks.map(normalizeNumericTaskFields);
     const snapshots = new Map<string, string>(), reviews = new Map<string, string>(), versions = new Map<string, {
         taskId: string;
-        core: unknown;
+        version: ReportVersion;
     }>(), runConflicts = new Set<string>(), reviewConflicts = new Set<string>(), versionConflicts = new Set<string>();
     for (const task of normalized)
         for (const row of [task, ...(task.reportVersions ?? [])]) {
@@ -46,10 +46,10 @@ export function normalizeNumericTasks(tasks: AnalysisTask[]): AnalysisTask[] {
             }
             if ("task" in row) {
                 if (row.reportTextSnapshot || row.numericReviews?.length) {
-                    const previous = versions.get(row.id), core = immutableVersionCore(row);
-                    if (previous && (previous.taskId !== task.id || !same(previous.core, core)))
+                    const previous = versions.get(row.id);
+                    if (previous && (previous.taskId !== task.id || !same(immutableVersionCore(previous.version), immutableVersionCore(row))))
                         versionConflicts.add(row.id);
-                    versions.set(row.id, { taskId: task.id, core });
+                    versions.set(row.id, { taskId: task.id, version: row });
                 }
                 for (const review of row.numericReviews ?? []) {
                     if (reviews.has(review.review_id) && !same(JSON.parse(reviews.get(review.review_id)!), review))

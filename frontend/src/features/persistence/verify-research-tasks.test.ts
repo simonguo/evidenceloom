@@ -40,6 +40,26 @@ describe("research task hydration", () => {
     expect(task.logs[0].message).toBe("Later log edit");
   });
 
+  it("rejects conflicting duplicate version cores within the same task while retaining distinct versions", async () => {
+    for (const [task, marker] of [
+      [memoryTask(), "memoryValidation"], [numericFixture(false), "numericValidation"],
+      [identityFixture(), "identityValidation"],
+    ] as const) {
+      const duplicate = structuredClone(task.reportVersions[0]);
+      duplicate.stats.llmCalls += 1;
+      task.reportVersions.push(duplicate);
+      const before = structuredClone(task);
+      const [conflicted] = await verifyResearchTasks([task]);
+      expect(conflicted.reportVersions.filter(version => version.id === duplicate.id)
+        .every(version => version[marker]?.status === "invalid")).toBe(true);
+      expect(task).toEqual(before);
+      duplicate.id += "-distinct";
+      const [distinct] = await verifyResearchTasks([task]);
+      expect(distinct.reportVersions.filter(version => version.id === duplicate.id || version.id === task.reportVersions[0].id)
+        .every(version => version[marker] === undefined)).toBe(true);
+    }
+  });
+
   it("still rejects corrupted evidence and conflicts between saved versions across tasks", async () => {
     const first = memoryTask(), conflicting = structuredClone(first);
     conflicting.id = "different-task-owner";

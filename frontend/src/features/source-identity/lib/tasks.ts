@@ -15,7 +15,7 @@ export function normalizeIdentityTaskFields(task: AnalysisTask): AnalysisTask {
 export function normalizeIdentityTasks(tasks: AnalysisTask[]): AnalysisTask[] {
   const safe = tasks.map(normalizeIdentityTaskFields),
     runs = new Map<string, unknown>(),
-    versions = new Map<string, { taskId: string; core: unknown }>();
+    versions = new Map<string, { taskId: string; version: ReportVersion }>();
   const runConflicts = new Set<string>(),
     versionConflicts = new Set<string>();
   for (const task of safe)
@@ -26,11 +26,10 @@ export function normalizeIdentityTasks(tasks: AnalysisTask[]): AnalysisTask[] {
         runConflicts.add(attachment.run_id);
       runs.set(attachment.run_id, attachment);
       if ("task" in owner) {
-        const old = versions.get(owner.id),
-          core = immutableVersionCore(owner);
-        if (old && (old.taskId !== task.id || !sameIdentity(old.core, core)))
+        const old = versions.get(owner.id);
+        if (old && (old.taskId !== task.id || !sameIdentity(immutableVersionCore(old.version), immutableVersionCore(owner))))
           versionConflicts.add(owner.id);
-        versions.set(owner.id, { taskId: task.id, core });
+        versions.set(owner.id, { taskId: task.id, version: owner });
       }
     }
   const apply = <T extends AnalysisTask | ReportVersion>(owner: T): T =>

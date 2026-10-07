@@ -15,13 +15,13 @@ export function normalizeMemoryTasks(tasks: AnalysisTask[]): AnalysisTask[] {
   const completions = new Map<string, string>();
   const decisions = new Map<string, DecisionSnapshot>();
   const conflicts = new Set<string>();
-  const versions = new Map<string, { taskId: string; core: unknown; memoryBearing: boolean }>();
+  const versions = new Map<string, { taskId: string; version: ReportVersion; memoryBearing: boolean }>();
   const versionConflicts = new Set<string>();
   for (const task of captured) for (const version of task.reportVersions ?? []) {
     const memoryBearing = Boolean(version.memoryBundle || version.memoryValidation || version.evaluationReviews?.length);
-    const old = versions.get(version.id), core = immutableVersionCore(version);
-    if (old && (old.memoryBearing || memoryBearing) && (old.taskId !== task.id || !same(old.core, core))) versionConflicts.add(version.id);
-    versions.set(version.id, { taskId: task.id, core, memoryBearing: memoryBearing || Boolean(old?.memoryBearing) });
+    const old = versions.get(version.id);
+    if (old && (old.memoryBearing || memoryBearing) && (old.taskId !== task.id || !same(immutableVersionCore(old.version), immutableVersionCore(version)))) versionConflicts.add(version.id);
+    versions.set(version.id, { taskId: task.id, version, memoryBearing: memoryBearing || Boolean(old?.memoryBearing) });
   }
   for (const task of captured) for (const row of [task, ...(task.reportVersions ?? [])]) {
     if (row.memoryBundle) {
