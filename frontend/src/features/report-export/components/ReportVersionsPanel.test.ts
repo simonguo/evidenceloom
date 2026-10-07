@@ -255,6 +255,9 @@ describe("selected immutable report review", () => {
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: retained, language: "en" })));
     const disclosure = [...container.querySelectorAll<HTMLDetailsElement>("details")].find(d => d.querySelector(":scope > summary")?.textContent === "Compare saved report versions")!;
     await act(async () => { disclosure.open = true; disclosure.dispatchEvent(new Event("toggle")); });
+    const manifests = [...disclosure.querySelectorAll<HTMLDetailsElement>("details")].filter((item) => item.querySelector("summary")?.textContent === "Saved run manifest");
+    expect(manifests).toHaveLength(2);
+    for (const manifest of manifests) await act(async () => { manifest.open = true; manifest.dispatchEvent(new Event("toggle")); });
     expect(disclosure.textContent).toContain('"temperature": "0.1250"');
     expect(disclosure.textContent).not.toContain("OWNED-PRIVATE");
     expect(JSON.stringify(retained)).toBe(frozen);

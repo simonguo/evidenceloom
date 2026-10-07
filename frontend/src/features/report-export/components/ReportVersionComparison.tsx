@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import type { ReportVersion, SystemLanguage } from "@/lib/types";
 import type { OriginalSection, ReportSectionKey } from "../comparison-types";
 import { useReportComparison } from "../hooks/useReportComparison";
@@ -18,7 +18,8 @@ export function ReportVersionComparison({ taskId, reportVersions, language }: {
   const [openSections, setOpenSections] = useState<Partial<Record<ReportSectionKey, boolean>>>({ market_report: true });
   const comparison = useReportComparison(taskId, reportVersions);
   const { baseline, target } = comparison;
-  const sections = !comparison.ambiguous && baseline && target ? compareReportSections(baseline, target) : [];
+  const sections = useMemo(() => open && !comparison.ambiguous && baseline && target
+    ? compareReportSections(baseline, target) : [], [open, comparison.ambiguous, baseline, target]);
 
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="mt-4 rounded-lg border border-zinc-800 p-4">
@@ -66,8 +67,8 @@ export function ReportVersionComparison({ taskId, reportVersions, language }: {
                       {text.sections[section.key]} · {text[section.status]}
                     </summary>
                     <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                      <OriginalSectionText side="baseline" version={baseline} section={section.baseline} sectionKey={section.key} language={language} />
-                      <OriginalSectionText side="target" version={target} section={section.target} sectionKey={section.key} language={language} />
+                      <OriginalSectionText visible={Boolean(openSections[section.key])} side="baseline" version={baseline} section={section.baseline} sectionKey={section.key} language={language} />
+                      <OriginalSectionText visible={Boolean(openSections[section.key])} side="target" version={target} section={section.target} sectionKey={section.key} language={language} />
                     </div>
                   </details>
                 ))}
@@ -94,13 +95,15 @@ function VersionSelector({ id, label, versions, value, unknown, onChange }: {
   );
 }
 
-function OriginalSectionText({ side, version, section, sectionKey, language }: {
+const OriginalSectionText = memo(function OriginalSectionText({ visible, side, version, section, sectionKey, language }: {
+  visible: boolean;
   side: "baseline" | "target"; version: ReportVersion; section: OriginalSection; sectionKey: ReportSectionKey; language: SystemLanguage;
 }) {
+  const [escapedOpen, setEscapedOpen] = useState(false);
+  if (!visible) return null;
   const text = comparisonLabels[language];
   const versionLabel = comparisonVersionLabel(version, text.unknown);
   const label = `${text[side]} ${versionLabel} · ${text.sections[sectionKey]}`;
-  const [escapedOpen, setEscapedOpen] = useState(false);
   return (
     <section className="min-w-0 rounded-md border border-zinc-800 p-3" aria-label={label}>
       <h5 className="text-sm font-medium text-zinc-200">{text[side]} · {versionLabel}</h5>
@@ -112,10 +115,10 @@ function OriginalSectionText({ side, version, section, sectionKey, language }: {
             className="mt-3 max-h-96 min-h-8 overflow-auto whitespace-pre-wrap break-words rounded-md bg-zinc-950 p-3 text-sm leading-6 text-zinc-200 focus-visible:outline focus-visible:outline-offset-4">{section.value}</pre>
           <details open={escapedOpen} onToggle={(event) => setEscapedOpen(event.currentTarget.open)} className="mt-3">
             <summary className="cursor-pointer text-xs text-zinc-300 focus-visible:outline focus-visible:outline-offset-4">{text.escaped}</summary>
-            <pre className="mt-2 whitespace-pre-wrap break-words text-xs text-zinc-300">{JSON.stringify(section.value)}</pre>
+            {escapedOpen && <pre className="mt-2 whitespace-pre-wrap break-words text-xs text-zinc-300">{JSON.stringify(section.value)}</pre>}
           </details>
         </>
       )}
     </section>
   );
-}
+});

@@ -76,7 +76,12 @@ describe("saved report comparison interaction", () => {
     await toggle(container.querySelector("details")!, true);
     const baseline = container.querySelector('[aria-label="Baseline v1 · Market Analysis"]')!;
     expect(baseline.querySelector("pre")?.textContent).toBe(raw);
+    expect(baseline.querySelectorAll("pre")).toHaveLength(1);
+    await toggle(baseline.querySelector("details")!, true);
     expect(baseline.querySelectorAll("pre")[1].textContent).toBe(JSON.stringify(raw));
+    for (const key of ["sentiment_report", "news_report", "fundamentals_report"]) {
+      await toggle(container.querySelector(`summary[id$="${key}"]`)!.parentElement as HTMLDetailsElement, true);
+    }
     expect(container.querySelector("img")).toBeNull(); expect(container.querySelector("script")).toBeNull();
     expect(container.textContent).toContain("Recorded null"); expect(container.textContent).toContain("Section not recorded");
     expect(container.textContent).toContain("Recorded empty string"); expect(container.textContent).toContain("Whitespace-only string");
@@ -85,6 +90,30 @@ describe("saved report comparison interaction", () => {
     const sides = container.querySelector('summary[id$="market_report"]')!.parentElement!.querySelectorAll("section");
     expect(sides[0].getAttribute("aria-label")).toBe("Baseline v1 · Market Analysis");
     expect(sides[1].getAttribute("aria-label")).toBe("Target v2 · Market Analysis");
+  });
+
+  it("renders only expanded originals and retains whitespace disclosure choices while chapters are folded", async () => {
+    const reportSections = { market_report: "MARKET", news_report: "NEWS\r\n\t ", final_trade_decision: "DECISION" };
+    await render([saved(1, { reportSections }), saved(2, { reportSections })]);
+    expect(container.querySelectorAll("pre")).toHaveLength(0);
+    await toggle(container.querySelector("details")!, true);
+    expect(container.querySelectorAll("pre")).toHaveLength(2);
+    expect(container.textContent).not.toContain("NEWS");
+    expect(container.textContent).not.toContain("DECISION");
+    const news = container.querySelector('summary[id$="news_report"]')!.parentElement as HTMLDetailsElement;
+    await toggle(news, true);
+    const baseline = news.querySelector('[aria-label="Baseline v1 · News Analysis"]')!;
+    expect(baseline.querySelector("pre")!.textContent).toBe(reportSections.news_report);
+    await toggle(baseline.querySelector("details")!, true);
+    expect(news.querySelectorAll("pre")).toHaveLength(3);
+    expect(baseline.querySelectorAll("pre")[1].textContent).toBe(JSON.stringify(reportSections.news_report));
+    await toggle(news, false);
+    expect(news.querySelectorAll("pre")).toHaveLength(0);
+    expect(container.textContent).not.toContain("NEWS");
+    await toggle(news, true);
+    expect(news.querySelectorAll("pre")).toHaveLength(3);
+    expect((news.querySelector("section details") as HTMLDetailsElement).open).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("retains selectors, focus, and section disclosure state through selection and arriving versions", async () => {

@@ -45,7 +45,7 @@ export function ComparisonVersionSummary({ version, side, language }: {
       {manifest && (
         <details open={manifestOpen} onToggle={(event) => setManifestOpen(event.currentTarget.open)} className="rounded-md border border-zinc-800 p-3">
           <summary className="cursor-pointer text-sm text-zinc-200 focus-visible:outline focus-visible:outline-offset-4">{text.manifest}</summary>
-          <pre className="mt-3 whitespace-pre-wrap break-words text-xs text-zinc-300">{JSON.stringify(manifest, null, 2)}</pre>
+          {manifestOpen && <pre className="mt-3 whitespace-pre-wrap break-words text-xs text-zinc-300">{JSON.stringify(manifest, null, 2)}</pre>}
         </details>
       )}
       <OutputQualityPanel quality={version.outputQuality} language={language} headingLevel={5} />
