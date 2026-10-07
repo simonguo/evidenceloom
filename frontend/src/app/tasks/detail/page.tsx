@@ -15,8 +15,9 @@ import { SegmentedControl } from "@/components/task-center/components/SegmentedC
 import { TaskReportHeading } from "@/components/task-center/components/TaskReportHeading";
 import { TaskDecisionReport } from "@/components/task-center/components/TaskDecisionReport";
 import { TaskPanelLoading } from "@/components/task-center/components/TaskPanelLoading";
+import { useReportHistoryWarmup, warmReportHistory } from "@/features/report-export/hooks/useReportHistoryWarmup";
+import { DeferredReportVersionsPanel as ReportVersionsPanel } from "@/features/report-export/components/DeferredReportVersionsPanel";
 
-const ReportVersionsPanel = dynamic(() => import("@/features/report-export/components/ReportVersionsPanel").then((module) => module.ReportVersionsPanel));
 const TaskRunDetails = dynamic(() => import("@/components/task-center/components/TaskRunDetails").then((module) => module.TaskRunDetails));
 
 const CandlestickChart = dynamic(
@@ -49,6 +50,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   const { getTask, queueTask, cancelQueuedTask, getQueuePosition, stopRunningTask, runningTask, startingTask, cleanupFailedTask, retryCleanup, resultPendingTask, retryResult, nativeAnalysis, watchNativeAnalysis, retryNativeResult, stopNativeAnalysis, retryNativeCleanup, deleteTask, settings, hydrated, setActiveTaskId, saveEvaluationReviews, saveNumericReviews, beginReview, getTaskIdentity, getTaskDisplayStatus } = useTaskCenter();
   const t = createTranslator(settings.systemLanguage);
   const task = getTask(taskId);
+  useReportHistoryWarmup(hydrated && Boolean(task));
   const [menuOpen, setMenuOpen] = useState(false);
   const [chartData, setChartData] = useState<OhlcvBar[]>([]);
   const [chartLoading, setChartLoading] = useState(false);
@@ -202,7 +204,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
       <section>
         <TaskReportHeading task={task} language={settings.systemLanguage} queuePosition={queuePosition}>
             {task.reportVersions.length > 0 && (
-              <a href="#report-history" onClick={(event) => {
+              <a href="#report-history" onPointerEnter={warmReportHistory} onFocus={warmReportHistory} onClick={(event) => {
                 if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault(); openHistory();
               }} className="inline-flex items-center gap-2 rounded-md border border-sky-800 px-3 py-2 text-sm text-sky-200 transition hover:border-sky-500 hover:bg-sky-950/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
