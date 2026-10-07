@@ -122,13 +122,82 @@ def _daily_frame(count=230, *, zone="America/New_York", last="2026-01-15"):
 
 @pytest.mark.unit
 class TestDailyScientificIntegrity:
+    def test_previous_indicators_match_an_independent_truncated_history(self, monkeypatch):
+        frame = _daily_frame()
+        # Use changing momentum rather than a constant daily slope.
+        import math
+
+        frame["Close"] = [100 + index * 0.1 + math.sin(index / 3) for index in range(len(frame))]
+        frame["Open"] = frame["Close"] - 0.3
+        frame["High"] = frame["Close"] + 1
+        frame["Low"] = frame["Close"] - 1
+        output, latest, captured = _quality_snapshot(monkeypatch, frame)
+        previous = captured[0]["previous_indicators"]
+        _, independent, _ = _quality_snapshot(monkeypatch, frame.iloc[:-1].copy())
+        assert previous["date"] == "2026-01-14"
+        assert previous["indicator_assessments"] == independent["indicator_assessments"]
+        assert "| Indicator | Previous (2026-01-14) | Latest (2026-01-15) |" in output
+        assert "not proof of consecutive exchange sessions" in output
+        assert (
+            previous["indicator_assessments"]["macdh"]["value"]
+            != latest["indicator_assessments"]["macdh"]["value"]
+        )
+
+    @pytest.mark.parametrize(
+        "count,previous_status", [(34, "insufficient_warmup"), (35, "available")]
+    )
+    def test_previous_momentum_requires_its_own_warmup(self, monkeypatch, count, previous_status):
+        _, latest, captured = _quality_snapshot(
+            monkeypatch, _daily_frame(count=count), indicators=["macdh"]
+        )
+        previous = captured[0]["previous_indicators"]["indicator_assessments"]["macdh"]
+        assert latest["indicator_assessments"]["macdh"]["status"] == "available"
+        assert previous["status"] == previous_status
+        assert previous["usable_rows"] == count - 1
+        if previous_status != "available":
+            assert previous["value"] is None
+
+    def test_small_signed_momentum_is_not_rounded_to_zero(self, monkeypatch):
+        calculated = pd.DataFrame({"macdh": [0.0] * 33 + [-1e-8, 1e-8]})
+        monkeypatch.setattr(validator, "wrap", lambda _frame: calculated)
+        output, _, captured = _quality_snapshot(
+            monkeypatch, _daily_frame(count=35), indicators=["macdh"]
+        )
+        assert "| macdh | -1e-08 | 1e-08 |" in output
+        assert (
+            captured[0]["previous_indicators"]["indicator_assessments"]["macdh"]["value"] == -1e-8
+        )
+        assert captured[0]["indicator_values"]["macdh"] == 1e-8
+
+    def test_provisional_latest_row_is_excluded_from_both_observations(self, monkeypatch):
+        frame = _daily_frame()
+        frame.loc[frame.index[-1], ["Open", "High", "Low", "Close"]] = [899, 901, 898, 900]
+        output, _, captured = _quality_snapshot(monkeypatch, frame, observed="2026-01-15T23:00:00Z")
+        previous = captured[0]["previous_indicators"]
+        _, independent, _ = _quality_snapshot(monkeypatch, frame.iloc[:-2].copy())
+        assert previous["date"] == "2026-01-13"
+        assert previous["indicator_assessments"] == independent["indicator_assessments"]
+        assert "| Indicator | Previous (2026-01-13) | Latest (2026-01-14) |" in output
+
+    @pytest.mark.parametrize("unusable", ["unknown_timezone", "invalid_row"])
+    def test_ineligible_inputs_cannot_gain_a_previous_indicator(self, monkeypatch, unusable):
+        frame = _daily_frame(zone=None if unusable == "unknown_timezone" else "America/New_York")
+        if unusable == "invalid_row":
+            frame.loc[frame.index[-1], "Volume"] = -1
+        output, _, captured = _quality_snapshot(monkeypatch, frame)
+        previous = captured[0]["previous_indicators"]
+        assert previous["date"] is None
+        assert all(
+            item["value"] is None and item["status"] == "unavailable_input"
+            for item in previous["indicator_assessments"].values()
+        )
+        assert "| Indicator | Previous (unavailable) | Latest (unavailable) |" in output
+
     def test_price_comparison_uses_the_same_elapsed_date_as_indicators(self, monkeypatch):
         frame = _daily_frame()
         prior_close = frame.iloc[-2]["Close"]
         frame.loc[frame.index[-1], ["Open", "High", "Low", "Close"]] = [899, 901, 898, 900]
-        output, quality, _ = _quality_snapshot(
-            monkeypatch, frame, observed="2026-01-15T23:00:00Z"
-        )
+        output, quality, _ = _quality_snapshot(monkeypatch, frame, observed="2026-01-15T23:00:00Z")
         comparison = output.split("### OHLCV for comparison with indicators — ")[1].split(
             "### Latest observed OHLCV row"
         )[0]
@@ -309,7 +378,10 @@ def test_quality_is_saved_as_separate_hashed_artifact_with_exact_precision(monke
 
     frame = _daily_frame()
     frame.attrs.update({"source": "yfinance", "price_basis": "auto_adjusted_ohlcv"})
-    monkeypatch.setattr(validator, "load_ohlcv", lambda *args, **kwargs: frame.copy())
+    from unittest.mock import Mock
+
+    source = Mock(side_effect=lambda *args, **kwargs: frame.copy())
+    monkeypatch.setattr(validator, "load_ohlcv", source)
     ledger = EvidenceLedger("FICTIONAL", "2026-01-15", {}, tmp_path)
     checkpoint = ledger.bundle()
     with ledger.bind():
@@ -338,6 +410,13 @@ def test_quality_is_saved_as_separate_hashed_artifact_with_exact_precision(monke
     exact = quality["indicator_assessments"]["close_10_ema"]["value"]
     assert exact == precise["indicator_values"]["close_10_ema"]
     assert exact != round(exact, 2)
+    previous = precise["previous_indicators"]
+    assert previous["date"] == "2026-01-14"
+    previous_ema = previous["indicator_assessments"]["close_10_ema"]
+    assert previous_ema["status"] == "available"
+    assert previous_ema["usable_rows"] == 229
+    assert previous_ema["value"] != round(previous_ema["value"], 2)
+    assert f"| close_10_ema | {previous_ema['value']} | {exact} |" in text
     assert all(isinstance(artifact["payload"], str) for artifact in saved)
     # Resume from the graph checkpoint saved before this call. Its successful
     # durable source capture must replay when the failed node runs again.
@@ -352,6 +431,7 @@ def test_quality_is_saved_as_separate_hashed_artifact_with_exact_precision(monke
         )
     assert replay == text
     assert restored.bundle()["artifacts"] == bundle["artifacts"]
+    source.assert_called_once()
 
 
 def test_invalid_timezone_metadata_cannot_certify_daily_completion(monkeypatch):

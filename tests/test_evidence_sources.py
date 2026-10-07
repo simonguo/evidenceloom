@@ -198,6 +198,7 @@ def test_snapshot_persists_source_rows_and_exact_indicator_values_before_roundin
     expected = wrap(frame[frame["Date"] <= "2024-01-02"].copy())
     expected["close_10_ema"]
     exact = float(expected.iloc[-1]["close_10_ema"])
+    prior = float(expected.iloc[-2]["close_10_ema"])
     ledger = _ledger(tmp_path)
     with ledger.bind(), analyst_evidence("market"):
         result = market_data_validation_tools.get_verified_market_snapshot.func(
@@ -210,9 +211,14 @@ def test_snapshot_persists_source_rows_and_exact_indicator_values_before_roundin
         "curr_date": "2024-01-02",
         "look_back_days": 30,
     }
-    assert "2024-01-03" not in result and f"| close_10_ema | {exact:.2f} |" in result
+    assert "2024-01-03" not in result
+    assert "| Indicator | Previous (2024-01-01) | Latest (2024-01-02) |" in result
+    assert f"| close_10_ema | {prior} | {exact} |" in result
     local = next(s for s in record["sources"] if s["provider"] == "local_calculation")
     assert _normalized(bundle, local)["indicator_values"]["close_10_ema"] == exact
+    previous = _normalized(bundle, local)["previous_indicators"]
+    assert previous["date"] == "2024-01-01"
+    assert previous["indicator_assessments"]["close_10_ema"]["value"] == prior
     assert exact != round(exact, 2)
     prices = next(s for s in record["sources"] if s["provider"] == "tencent")
     assert len(_normalized(bundle, prices)["rows"]) == 229

@@ -37,11 +37,28 @@ Inspect the snapshot assessments before citing exact OHLCV, price levels or
 indicator values. Received rows are observations: invalid, provisional or
 unknown inputs cannot establish verified complete sessions. N/A indicators
 cannot support numeric claims. Compare values only on compatible dates and
-price bases. If sources conflict, name the conflict and withhold the affected
-claim rather than selecting whichever number supports your thesis. Do not
-claim historical validation, publication vintage, calendar coverage,
+price bases. A positive latest MACD histogram is not evidence that it just
+turned positive. Claims of crossings, rising/falling indicators or renewed
+momentum require both dated values from the snapshot's previous/latest columns
+or another supported series. Both observations must pass their own warm-up
+checks. Describe changes between those dates; do not invent a crossing session
+when calendar continuity is unknown. MACD histogram = MACD line minus signal
+line: compare the histogram with zero, or the MACD line with the signal line;
+do not describe the histogram crossing the signal line. ATR and Bollinger
+band width measure different aspects of volatility; flat ATR alone does not
+prove that band width or volatility in general is unchanged.
+If sources conflict, name the conflict
+and withhold the affected claim rather than selecting whichever number
+supports your thesis. Do not claim historical validation, publication vintage, calendar coverage,
 support/resistance bounces or percentage moves without directly supporting
 dated evidence. State unknowns and gaps explicitly.
+
+Make the assessment a short synthesis; put supporting numbers in the decisive
+facts instead of repeating them in both sections. Explain material data gaps
+by their effect on the judgment, in reader-facing language. Omit raw validator
+field/status names and generic warnings that do not apply to this snapshot.
+Keep known price basis, row dates and timezone distinct from unknown revision
+vintage or exchange-calendar coverage; one unknown does not negate the others.
 """
             + RESEARCH_BRIEF
             + get_language_instruction()

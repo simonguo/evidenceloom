@@ -187,6 +187,35 @@ def _inputs(symbol: str, curr_date: str) -> pd.DataFrame:
     return preserve_source_dates(data).reset_index(drop=True)
 
 
+def _indicator_assessment(stock_df, name, usable_rows, invalid) -> IndicatorAssessment:
+    required = INDICATOR_WARMUP.get(name)
+    status = (
+        "unsupported"
+        if required is None
+        else "unavailable_input"
+        if invalid or not usable_rows
+        else "insufficient_warmup"
+        if usable_rows < required
+        else "available"
+    )
+    value = None
+    if status == "available":
+        try:
+            value = _number(stock_df[name].iloc[usable_rows - 1])
+            if value is None:
+                status = "calculation_failed"
+        except Exception:  # Fixed category; no provider or exception body is emitted.
+            status = "calculation_failed"
+    return {"status": status, "required_rows": required, "usable_rows": usable_rows, "value": value}
+
+
+def _indicator_text(assessment: IndicatorAssessment) -> str:
+    if assessment["status"] == "available":
+        # Do not round small signed momentum values to zero at a crossing.
+        return str(assessment["value"])
+    return f"N/A ({assessment['status']}; requires {assessment['required_rows']} rows, has {assessment['usable_rows']})"
+
+
 def _assess(data, symbol, curr_date, observed, selected):
     issues = set()
     attrs = data.attrs.copy()
@@ -344,34 +373,21 @@ def _assess(data, symbol, curr_date, observed, selected):
         "indicator_assessments": {},
     }
     stock_df = wrap(complete.copy()) if len(complete) else None
+    previous = {
+        "date": complete.iloc[-2]["Date"].strftime("%Y-%m-%d")
+        if not invalid and len(complete) >= 2
+        else None,
+        "indicator_assessments": {},
+    }
     for name in selected:
-        required = INDICATOR_WARMUP.get(name)
-        status = (
-            "unsupported"
-            if required is None
-            else (
-                "unavailable_input"
-                if invalid or not len(complete)
-                else ("insufficient_warmup" if len(complete) < required else "available")
-            )
+        quality["indicator_assessments"][name] = _indicator_assessment(
+            stock_df, name, len(complete), invalid
         )
-        value = None
-        if status == "available":
-            try:
-                stock_df[name]
-                value = _number(stock_df.iloc[-1][name])
-                if value is None:
-                    status = "calculation_failed"
-            except Exception:  # Fixed category; no provider or exception body is emitted.
-                status = "calculation_failed"
-        quality["indicator_assessments"][name] = {
-            "status": status,
-            "required_rows": required,
-            "usable_rows": len(complete),
-            "value": value,
-        }
+        previous["indicator_assessments"][name] = _indicator_assessment(
+            stock_df, name, max(0, len(complete) - 1), invalid
+        )
     quality["issues"] = sorted(issues)
-    return data, complete, quality
+    return data, complete, quality, previous
 
 
 def build_verified_market_snapshot(
@@ -385,7 +401,7 @@ def build_verified_market_snapshot(
     """Render observed rows and separately saved daily integrity assessments."""
     data = _inputs(symbol, curr_date)
     observed = _observed_time(observed_at)
-    data, complete, quality = _assess(
+    data, complete, quality, previous = _assess(
         data,
         symbol,
         curr_date,
@@ -413,11 +429,13 @@ def build_verified_market_snapshot(
             if "Close" in recent
             else {"columns": [], "rows": []},
             "indicator_values": precise,
+            "previous_indicators": previous,
         },
         transformations=(
             "Only valid conservatively complete rows used",
             "Explicit minimum indicator warm-up applied",
-            "Display rounded to two decimals",
+            "Previous indicators use the preceding eligible row with its own warm-up threshold",
+            "Indicators retain float precision; displayed OHLCV rounded to two decimals",
         ),
     )
     observe_source(
@@ -477,16 +495,14 @@ def build_verified_market_snapshot(
         "",
         f"Indicator as-of date: {comparison_date}; compare only with the OHLCV comparison row above, not a newer provisional close.",
         "",
-        "| Indicator | Value |",
-        "|---|---:|",
+        f"Previous indicator date: {previous['date'] or 'unavailable'}. These are the last two eligible observations, not proof of consecutive exchange sessions or when a crossing occurred.",
+        "",
+        f"| Indicator | Previous ({previous['date'] or 'unavailable'}) | Latest ({comparison_date}) |",
+        "|---|---:|---:|",
     ]
     for name, assessment in quality["indicator_assessments"].items():
-        value = (
-            _fmt(assessment["value"])
-            if assessment["status"] == "available"
-            else f"N/A ({assessment['status']}; requires {assessment['required_rows']} rows, has {assessment['usable_rows']})"
-        )
-        lines.append(f"| {name} | {value} |")
+        prior = previous["indicator_assessments"][name]
+        lines.append(f"| {name} | {_indicator_text(prior)} | {_indicator_text(assessment)} |")
     lines += [
         "",
         f"### Recent observed closes (last {len(recent)} rows; completion not implied)",
