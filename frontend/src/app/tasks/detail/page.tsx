@@ -3,20 +3,16 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { FileText, FlaskConical, Loader2, MoreHorizontal, Play, Square, Trash2, X } from "lucide-react";
+import { FileText, Loader2, MoreHorizontal, Play, Square, Trash2, X } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { getRuntimeAdapter } from "@/lib/runtime";
 import { agentTeams, type OhlcvBar } from "@/lib/types";
 import { useTaskCenter } from "@/components/task-center/context";
-import {
-  assetTypeLabel,
-  formatDateTime,
-} from "@/components/task-center/utils";
 import { AgentTeamCard } from "@/components/task-center/components/AgentTeamCard";
 import { AgentProcessDrawer } from "@/components/task-center/components/AgentProcessDrawer";
 import { Panel } from "@/components/task-center/components/Panel";
 import { SegmentedControl } from "@/components/task-center/components/SegmentedControl";
-import { StatusPill } from "@/components/task-center/components/StatusPill";
+import { TaskReportHeading } from "@/components/task-center/components/TaskReportHeading";
 import { TaskDecisionReport } from "@/components/task-center/components/TaskDecisionReport";
 import { TaskPanelLoading } from "@/components/task-center/components/TaskPanelLoading";
 
@@ -196,26 +192,8 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl border border-zinc-900 bg-black p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="mb-2 text-xs font-medium text-zinc-400">{zh ? "研究报告" : "Research report"}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-3xl font-semibold text-white">{task.ticker}</h2>
-              <StatusPill status={task.status} taskId={task.id} />
-              {task.origin === "demo" && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-800/70 bg-amber-950/30 px-2.5 py-1 text-xs font-medium text-amber-200">
-                  <FlaskConical className="size-3.5" /> {t("fictionalDemoBadge")}
-                </span>
-              )}
-              {displayStatus === "queued" && queuePosition !== null && Number.isSafeInteger(queuePosition) && queuePosition > 0 && <span className="text-xs text-amber-200">{t("queuePosition", { position: queuePosition })}</span>}
-            </div>
-            {task.instrumentName && <div className="mt-2 text-lg font-medium text-zinc-300">{task.instrumentName}</div>}
-            <p className="mt-2 text-sm text-zinc-500">
-              {task.analysisDate} · {assetTypeLabel(task.assetType, settings.systemLanguage)} · {t("createdAt")} {formatDateTime(task.createdAt)}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <section>
+        <TaskReportHeading task={task} language={settings.systemLanguage} queuePosition={queuePosition}>
             {task.reportVersions.length > 0 && (
               <a href="#report-history" onClick={(event) => {
                 if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -247,7 +225,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
               </button>
             )}
             <div className="relative" ref={menuRef}>
-              <button type="button" onClick={() => setMenuOpen(!menuOpen)} className="inline-flex items-center justify-center rounded-md border border-zinc-800 bg-transparent p-2 text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900">
+              <button type="button" aria-label={zh ? "更多任务操作" : "More task actions"} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="inline-flex items-center justify-center rounded-md border border-zinc-800 bg-transparent p-2 text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900">
                 <MoreHorizontal className="size-5" />
               </button>
               {menuOpen && (
@@ -271,15 +249,9 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
                 </div>
               )}
             </div>
-          </div>
-        </div>
-        {task.origin === "demo" && (
-          <div className="mt-5 rounded-lg border border-amber-800/60 bg-amber-950/20 p-4 text-sm leading-6 text-amber-100">
-            {t("fictionalDemoNotice")}
-          </div>
-        )}
-        <div className="mt-5 border-t border-zinc-900 pt-5">
-          <SegmentedControl items={topTabs} value={activeTopTab} onChange={changeTab} />
+        </TaskReportHeading>
+        <div className="mt-4">
+          <div className="border-b border-zinc-800 pb-3"><SegmentedControl items={topTabs} value={activeTopTab} onChange={changeTab} /></div>
           {activeTopTab === "overview" ? (
             <div className="mt-5"><TaskDecisionReport task={task} status={displayStatus} language={settings.systemLanguage} onHistory={openHistory} onResearch={() => changeTab("research")} /></div>
           ) : activeTopTab === "history" ? (
