@@ -25,6 +25,8 @@ export function ReportVersionPreview({
   return (
     <div className="mt-4 space-y-5" aria-label={language === "zh" ? `报告版本 v${version.versionNumber} 预览` : `Report version v${version.versionNumber} preview`}>
       {document.fictionalNotice && <p className="rounded-md border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm leading-6 text-amber-200">{document.fictionalNotice}</p>}
+      {primary && <SavedReportSection key={`${version.id}:${primary.id}`} section={primary} primary citations={citations} language={language} />}
+      {document.sections.filter((section) => section !== primary).map((section) => <SavedReportSection key={`${version.id}:${section.id}`} section={section} citations={citations} language={language} />)}
       <details className="rounded-lg border border-zinc-800 p-4" onToggle={(event) => setMetadataOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-medium text-zinc-200 focus-visible:outline focus-visible:outline-offset-4">
           {language === "zh" ? "版本与运行配置" : "Version and run metadata"}
@@ -39,8 +41,6 @@ export function ReportVersionPreview({
           ))}
         </dl>
       </details>
-      {primary && <SavedReportSection key={`${version.id}:${primary.id}`} section={primary} primary citations={citations} language={language} />}
-      {document.sections.filter((section) => section !== primary).map((section) => <SavedReportSection key={`${version.id}:${section.id}`} section={section} citations={citations} language={language} />)}
     </div>
   );
 }
@@ -69,7 +69,7 @@ function SavedReportSection({ section, primary = false, citations, language }: {
           } : undefined} />;
   }, [section.id, section.content, citations, language]);
   const report = (primary || open) && markdown;
-  const className = "rounded-lg border border-zinc-800 bg-zinc-950/50 p-4";
-  return primary ? <section className={className} aria-label={section.title}><h3 className="mb-4 text-base font-semibold text-zinc-200">{section.title}</h3>{report}</section>
+  const className = primary ? "py-2" : "rounded-lg border border-zinc-800 p-4";
+  return primary ? <section className={className} aria-label={section.title}>{report}</section>
     : <details className={className} aria-label={section.title} onToggle={(event) => setOpen(event.currentTarget.open)}><summary className="cursor-pointer text-sm font-medium text-zinc-200">{section.title}</summary><div className="mt-4">{report}</div></details>;
 }

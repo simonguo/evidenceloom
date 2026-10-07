@@ -29,6 +29,21 @@ describe("selected immutable report review", () => {
     root = createRoot(container);
   });
 
+  it("does not promote a stale decision without final prose and keeps export controls keyboard dismissible", async () => {
+    const original = createFictionalDemoTask("en");
+    const version = { ...original.reportVersions[0], decision: "Buy", reportSections: { market_report: "Available research only." } };
+    await act(async () => root.render(createElement(ReportVersionsPanel, { task: { ...original, reportVersions: [version] }, language: "en" })));
+    const header = container.querySelector("header")!;
+    expect(header.querySelector("h3")?.textContent).toBe("No final conclusion saved");
+    expect(container.querySelector("#selected-report-body > summary")?.textContent).toBe("Available research");
+    const exports = header.querySelector("details")!;
+    expect(exports.open).toBe(false);
+    await act(async () => { exports.open = true; exports.querySelector("button")!.focus(); exports.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(exports.open).toBe(false);
+    expect(document.activeElement).toBe(exports.querySelector("summary"));
+    expect(saveTextExport).not.toHaveBeenCalled();
+  });
+
   it("replaces the combined saved numeric panel on legacy selection and restores only the selected receipt", async () => {
     const task = numericFixture(), saved = task.reportVersions[0], legacy = task.reportVersions[1];
     await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "zh" })));
@@ -44,13 +59,13 @@ describe("selected immutable report review", () => {
     expect(numericHeadings()).toHaveLength(1);
     expect(container.textContent).not.toContain("所选数值相符");
     expect(container.textContent).not.toContain(saved.numericReviews![0].review_id);
-    expect(container.textContent).toContain("审阅选中的报告 v1");
+    expect(container.querySelector('[aria-label="所选已存报告 v1"]')).not.toBeNull();
     await act(async () => { select.value = saved.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
     await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain(saved.numericReviews![0].review_id); });
     expect(numericHeadings()).toHaveLength(1);
     expect(container.textContent).toContain("所选数值相符");
     expect(container.textContent).not.toContain("此历史版本没有冻结原文快照，不能创建数值审阅。");
-    expect(container.textContent).toContain("审阅选中的报告 v2");
+    expect(container.querySelector('[aria-label="所选已存报告 v2"]')).not.toBeNull();
   });
 
   it("does not run hidden attachment and numeric verification when reading a saved report", async () => {
@@ -96,6 +111,7 @@ describe("selected immutable report review", () => {
     const currentTask = { ...task, decision: second.decision, reportSections: second.reportSections, outputQuality: second.outputQuality, reportVersions: [first, second] };
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: currentTask, language: "en" })));
     expect(container.textContent).toContain("Second frozen report.");
+    expect(container.querySelector('[aria-label="Selected saved report v2"] h3')?.textContent).toBe("Sell");
     expect(container.textContent).toContain("Format validated");
 
     const select = container.querySelector("select")!;
@@ -103,7 +119,7 @@ describe("selected immutable report review", () => {
       select.value = first.id;
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(container.textContent).toContain("Review selected report v1");
+    expect(container.querySelector('[aria-label="Selected saved report v1"] h3')?.textContent).toBe("Buy");
     expect(container.textContent).toContain("First frozen report.");
     expect(container.textContent).not.toContain("Second frozen report.");
     expect(container.textContent).toContain("Text fallback · format unvalidated");

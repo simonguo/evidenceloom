@@ -38,7 +38,9 @@ const labels = {
 } as const;
 
 export function buildReportPreview(version: ReportVersion, origin: "analysis" | "demo", language: SystemLanguage) {
-  return { sections: buildSections(version, language), disclaimer: labels[language].disclaimer,
+  const sections = buildSections(version, language).map((section) => section.id === "risk-and-portfolio"
+    ? { ...section, content: version.reportSections.final_trade_decision?.trim() ?? section.content } : section);
+  return { sections, disclaimer: labels[language].disclaimer,
     fictionalNotice: origin === "demo" ? labels[language].fictional : "" };
 }
 
