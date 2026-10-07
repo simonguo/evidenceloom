@@ -593,10 +593,16 @@ class TradingAgentsGraph:
                 host_utc_offset=host_utc_offset,
             )
             self.ticker = company_name
-            self._resolve_pending_entries(company_name)
+            memory_cutoff = trade_date + "T23:59:59.999999Z"
+            # A review performed now cannot enter an already-closed input window.
+            # Avoid blocking historical research on price/model requests whose
+            # results the selector would discard. Keep the UTC cutoff comparison:
+            # the host's calendar date can differ at either side of midnight.
+            if utc_timestamp(memory_cutoff) >= utc_timestamp(research_started_at):
+                self._resolve_pending_entries(company_name)
             memory_input = self._research_memory().store.context_snapshot(
                 company_name,
-                trade_date + "T23:59:59.999999Z",
+                memory_cutoff,
                 selector_version="recent-reflections-v2",
             )
             memory_input = admit_research_context(memory_input, require_target_selector=True)
