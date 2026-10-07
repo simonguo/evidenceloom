@@ -14,22 +14,24 @@ const recordId = `ev-${"a".repeat(32)}`;
 const missingId = `ev-${"b".repeat(32)}`;
 const taskId = "saved-task:one/owned";
 
-async function savedVersion(id: string, text: string, number = 1): Promise<ReportVersion> {
+async function savedVersion(id: string, text: string, number = 1, recordIds = [recordId]): Promise<ReportVersion> {
   const original = createFictionalDemoTask("en").reportVersions[0];
   const runId = number === 1 ? "11111111-1111-4111-8111-111111111111" : "22222222-2222-4222-8222-222222222222";
-  const artifact = { kind: "tool_text" as const, payload: `[E:${recordId}]\nFictional saved input for ${id}.` };
-  const artifactHash = await sha256(artifact);
+  const artifacts = await Promise.all(recordIds.map(async (record) => {
+    const artifact = { kind: "tool_text" as const, payload: `[E:${record}]\nFictional saved input for ${id}.` };
+    return { artifact, hash: await sha256(artifact) };
+  }));
   const references = citationReferences(text);
-  const unresolved = references.filter((reference) => reference !== recordId);
+  const unresolved = references.filter((reference) => !recordIds.includes(reference));
   const body: Omit<EvidenceBundle, "bundle_sha256"> = {
     schema_version: 1, run_id: runId, instrument: original.task.ticker,
     analysis_date: original.task.analysisDate, research_as_of: `${original.task.analysisDate}T23:59:59.999999Z`,
     as_of_policy: "analysis_date_end_utc", market_timezone: null, created_at: original.createdAt,
     manifest: {}, manifest_sha256: await sha256({}),
-    records: [{ id: recordId, analyst: "market", tool: "get_stock_data", instrument: original.task.ticker,
+    records: recordIds.map((record, index) => ({ id: record, analyst: "market", tool: "get_stock_data", instrument: original.task.ticker,
       parameters: { ticker: original.task.ticker }, status: "available", fetched_at: original.createdAt,
-      output_sha256: artifactHash, sources: [], attempts: [] }],
-    artifacts: { [artifactHash]: artifact },
+      output_sha256: artifacts[index].hash, sources: [], attempts: [] })),
+    artifacts: Object.fromEntries(artifacts.map(({ hash, artifact }) => [hash, artifact])),
     citation_audit: { market_report: { referenced_ids: references, unresolved_ids: unresolved,
       status: unresolved.length ? "unresolved" : references.length ? "resolved" : "none" } },
   };
@@ -83,6 +85,9 @@ describe("saved report citation navigation", () => {
     await waitForCitation();
     await vi.waitFor(async () => { await act(async () => {}); expect(savedRecord(version)).not.toBeNull(); expect(document.getElementById(recordId)).not.toBeNull(); });
     const target = savedRecord(version);
+    expect(citationLinks()[0].textContent).toBe("[1]");
+    expect(citationLinks()[0].getAttribute("aria-label")).not.toContain(recordId);
+    expect(target.querySelector("summary")?.textContent).toBe("[1] get_stock_data · available");
     const enclosing = target.closest<HTMLDetailsElement>('details[data-test-evidence-container="saved"]')!;
     const live = document.getElementById(recordId) as HTMLDetailsElement;
     expect(decodeURIComponent(citationLinks()[0].getAttribute("href")!.slice(1))).toBe(target.id);
@@ -128,7 +133,7 @@ describe("saved report citation navigation", () => {
     expect(document.getElementById(oldTargetId)).toBeNull();
     await act(async () => citationLinks()[0].click());
     expect(current.open).toBe(true); expect(document.activeElement).toBe(current);
-    expect(container.querySelector('[aria-label="Report version v2 preview"]')?.textContent).toContain("Second [E:");
+    expect(container.querySelector('[aria-label="Report version v2 preview"]')?.textContent).toContain("Second [1]");
     const otherTask = "saved-task:two/owned";
     await act(async () => root.render(renderSaved(second, otherTask)));
     await vi.waitFor(async () => {
@@ -137,6 +142,17 @@ describe("saved report citation navigation", () => {
       expect(href && decodeURIComponent(href.slice(1))).toBe(`${savedEvidenceScope(otherTask, second.id)}:${recordId}`);
     });
     expect(document.getElementById(`${savedEvidenceScope(taskId, second.id)}:${recordId}`)).toBeNull();
+  });
+
+  it("keeps one number per saved source across repeated citations without rewriting saved prose", async () => {
+    const version = await savedVersion("numbered", `Second [E:${missingId}], first [E:${recordId}], second again [E:${missingId}].`, 1, [recordId, missingId]);
+    const original = JSON.stringify(version);
+    await act(async () => root.render(renderSaved(version)));
+    await vi.waitFor(async () => { await act(async () => {}); expect(citationLinks()).toHaveLength(3); });
+    expect(citationLinks().map(link => link.textContent)).toEqual(["[2]", "[1]", "[2]"]);
+    expect(citationLinks()[0].getAttribute("href")).toBe(citationLinks()[2].getAttribute("href"));
+    expect(citationLinks()[0].getAttribute("href")).not.toBe(citationLinks()[1].getAttribute("href"));
+    expect(JSON.stringify(version)).toBe(original);
   });
 
   it("leaves unresolved or malformed tokens, code and existing Markdown links unchanged while retaining external-link defaults", async () => {

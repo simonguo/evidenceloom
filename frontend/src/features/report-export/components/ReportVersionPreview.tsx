@@ -71,7 +71,7 @@ function SavedReportSection({ section, primary = false, citations, language }: {
               if (typeof recordId !== "string" || !target || href !== savedEvidenceHref(target)) {
                 return <a {...props} href={href}>{children}</a>;
               }
-              return <a {...props} href={href} aria-label={language === "zh" ? `查看所选版本的证据 ${recordId}` : `View evidence in this saved version: ${recordId}`} onKeyDown={(event) => {
+              return <a {...props} href={href} aria-label={language === "zh" ? `查看所选版本的依据 ${citations.numbers.get(recordId)}` : `View evidence in this saved version: ${citations.numbers.get(recordId)}`} onKeyDown={(event) => {
                 if (event.key === "Enter") { event.preventDefault(); event.currentTarget.click(); }
               }} onClick={(event) => {
                 event.preventDefault();

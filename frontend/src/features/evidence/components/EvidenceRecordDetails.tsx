@@ -2,16 +2,16 @@ import { useMemo, useState } from "react";
 import type { SystemLanguage } from "@/lib/types";
 import type { EvidenceBundle, EvidenceRecord } from "../types";
 
-export function EvidenceRecordDetails({ record, bundle, language, recordScope }: {
-  record: EvidenceRecord; bundle: EvidenceBundle; language: SystemLanguage; recordScope?: string;
+export function EvidenceRecordDetails({ record, bundle, language, recordScope, sourceNumber }: {
+  record: EvidenceRecord; bundle: EvidenceBundle; language: SystemLanguage; recordScope?: string; sourceNumber?: number;
 }) {
   const [open, setOpen] = useState(false);
   const zh = language === "zh", unknown = zh ? "未知 / 未观测" : "Unknown / not observed";
   return <details id={recordScope ? `${recordScope}:${record.id}` : record.id} data-evidence-record-id={recordScope ? record.id : undefined} tabIndex={recordScope ? -1 : undefined}
     onToggle={event => setOpen(event.currentTarget.open)} className={`rounded-md border border-zinc-800 p-3${recordScope ? " scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300" : ""}`}>
-    <summary className="cursor-pointer text-xs font-medium text-zinc-300">{record.tool} · {record.status} · {record.id}</summary>
+    <summary className="cursor-pointer text-xs font-medium text-zinc-300">{sourceNumber ? `[${sourceNumber}] ` : ""}{record.tool} · {record.status}{!sourceNumber && ` · ${record.id}`}</summary>
     {open && <div className="mt-3 space-y-3 text-xs text-zinc-400">
-      <dl><Fact label={zh ? "有效请求参数" : "Effective request parameters"} value={JSON.stringify(record.parameters)} />
+      <dl>{sourceNumber && <Fact label={zh ? "证据 ID" : "Evidence ID"} value={record.id} />}<Fact label={zh ? "有效请求参数" : "Effective request parameters"} value={JSON.stringify(record.parameters)} />
       <Fact label={zh ? "获取时间" : "Fetched at"} value={record.fetched_at} /></dl>
       {record.sources.map((source, index) => <div key={index} className="rounded bg-zinc-900/50 p-3 leading-6">
         <p>{zh ? "实际来源" : "Observed source"}: {source.provider}{source.url && <> · <a href={source.url} target="_blank" rel="noreferrer noopener" className="break-all underline">{source.url}</a></>}</p>

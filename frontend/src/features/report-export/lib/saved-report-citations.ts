@@ -3,6 +3,7 @@ import type { EvidenceBundle } from "@/features/evidence/types";
 export type SavedReportCitations = {
   scopeId: string;
   targets: ReadonlyMap<string, string>;
+  numbers: ReadonlyMap<string, number>;
 };
 
 export function savedEvidenceScope(taskId: string, versionId: string): string {
@@ -18,6 +19,7 @@ export function savedReportCitations(taskId: string, versionId: string, verified
   return {
     scopeId,
     targets: new Map(verifiedBundle.records.map(({ id }) => [id, `${scopeId}:${id}`] as const)),
+    numbers: new Map(verifiedBundle.records.map(({ id }, index) => [id, index + 1] as const)),
   };
 }
 
@@ -48,7 +50,7 @@ export function remarkSavedReportCitations(citations: SavedReportCitations) {
           if (!target) continue;
           const start = match.index!;
           if (start > consumed) pieces.push({ type: "text", value: value.slice(consumed, start) });
-          pieces.push({ type: "link", url: savedEvidenceHref(target), children: [{ type: "text", value: match[0] }],
+          pieces.push({ type: "link", url: savedEvidenceHref(target), children: [{ type: "text", value: `[${citations.numbers.get(match[1])}]` }],
             data: { hProperties: { "data-saved-evidence-id": match[1] } } });
           consumed = start + match[0].length;
         }

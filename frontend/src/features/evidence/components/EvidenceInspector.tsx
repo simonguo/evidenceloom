@@ -45,7 +45,7 @@ export function EvidenceInspector({ bundle: source, invalid, reports, language, 
           </p>)}
           {!Object.keys(bundle.citation_audit).length && <p className="mt-2 text-zinc-500">{zh ? "未记录报告引用审计。" : "No report citation audit recorded."}</p>}
         </div>
-        {bundle.records.map(record => <EvidenceRecordDetails key={`${recordScope ?? bundle.run_id}:${record.id}`} record={record} bundle={bundle} language={language} recordScope={recordScope} />)}
+        {bundle.records.map((record, index) => <EvidenceRecordDetails key={`${recordScope ?? bundle.run_id}:${record.id}`} record={record} bundle={bundle} language={language} recordScope={recordScope} sourceNumber={recordScope ? index + 1 : undefined} />)}
         <FullEvidenceBundle bundle={bundle} language={language} />
       </div>}
     </section>
