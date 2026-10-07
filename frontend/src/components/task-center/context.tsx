@@ -4,9 +4,9 @@ import { NativeAnalysisControls } from "@/features/analysis-recovery/components/
 import type { AnalysisRefreshOutcome, NativeAnalysisView } from "@/features/analysis-recovery/components/NativeAnalysisControls";
 import { AttachedRunConsumer, captureAttachment } from "@/features/analysis-recovery/lib/attachment";
 import type { RecoveryPhase, RuntimeObservation } from "@/features/analysis-recovery/types";
-import { normalizeIdentityTasks, normalizeIdentityTaskFields, verifyIdentityTask, verifyIdentityTasks } from "@/features/source-identity/lib/tasks";
+import { normalizeIdentityTasks, normalizeIdentityTaskFields, verifyIdentityTask } from "@/features/source-identity/lib/tasks";
 import { identityFromEvent } from "@/features/source-identity/lib/validation";
-import { normalizeNumericTasks, normalizeNumericTaskFields, verifyNumericTask, verifyNumericTasks } from "@/features/numeric-review/lib/tasks";
+import { normalizeNumericTasks, normalizeNumericTaskFields, verifyNumericTask } from "@/features/numeric-review/lib/tasks";
 import { reportSnapshotFromEvent } from "@/features/numeric-review/lib/snapshot";
 import { appendNumericReviews } from "@/features/numeric-review/lib/history";
 import { verifyNumericReview } from "@/features/numeric-review/lib/validation";
@@ -38,12 +38,13 @@ import {
   ensureLegacyReportVersion,
 } from "@/features/report-export/lib/versioning";
 import { FICTIONAL_DEMO_TASK_ID, getOrCreateFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
+import { verifyResearchTasks } from "@/features/persistence/verify-research-tasks";
 import { normalizeSettingsForSave } from "@/features/settings/lib/normalize-settings";
 import { mergeEventOutputQuality, normalizeTaskOutputQuality } from "@/features/output-quality/lib/quality";
 import { evidenceFromEvent, evidenceMatchesSnapshot, normalizeTaskEvidence, verifyTaskEvidence } from "@/features/evidence/lib/validation";
 import { memoryFromEvent, normalizeMemoryTaskFields, verifyTaskMemory, verifyMemoryBundle, verifyReviewAttachment } from "@/features/memory/lib/validation";
-import { normalizeMemoryTasks, verifyMemoryTasks } from "@/features/memory/lib/tasks";
-import { normalizeReadinessTasks, normalizeReadinessTaskFields, readinessFromEvent, verifyReadinessTasks, verifyTaskReadiness } from "@/features/research-readiness/lib/validation";
+import { normalizeMemoryTasks } from "@/features/memory/lib/tasks";
+import { normalizeReadinessTasks, normalizeReadinessTaskFields, readinessFromEvent, verifyTaskReadiness } from "@/features/research-readiness/lib/validation";
 import { appendEvaluationReviews } from "@/features/memory/lib/reviews";
 import type { ReviewAttachment } from "@/features/memory/types";
 import type { AgentStatus, AnalysisEvent, AnalysisTask, GlobalSettings, NewTaskDraft, RunContext, TaskStatus } from "@/lib/types";
@@ -171,7 +172,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
       try {
         setSettings(loadGlobalSettings());
         const loaded = loadTasks().map(normalizeTaskRuntimeState);
-        void Promise.all(loaded.map(verifyTaskEvidence)).then(verifyMemoryTasks).then(verifyReadinessTasks).then(verifyNumericTasks).then(verifyIdentityTasks).then(setTasks).catch(() => setNotice("Saved research evidence and memory could not be verified.")).finally(() => setHydrated(true));
+        void verifyResearchTasks(loaded).then(setTasks).catch(() => setNotice("Saved research evidence and memory could not be verified.")).finally(() => setHydrated(true));
       } catch {
         setNotice("Local storage is unavailable. Reports have not been saved or loaded.");
         setHydrated(true);
@@ -233,7 +234,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         const canonicalOwner = (task: AnalysisTask) => owner?.origin.taskId === task.id;
         // Native canonical parent is never the display/legacy normalization of an active run.
         const ordinary = snapshot.tasks.filter((task) => !canonicalOwner(task));
-        const verified = await verifyIdentityTasks(await verifyNumericTasks(await verifyReadinessTasks(await verifyMemoryTasks(await Promise.all(ordinary.map(normalizeTaskRuntimeState).map(verifyTaskEvidence))))));
+        const verified = await verifyResearchTasks(ordinary.map(normalizeTaskRuntimeState));
         const normalizedTasks = snapshot.tasks.map((task) => canonicalOwner(task) ? task : verified[ordinary.indexOf(task)]);
         if (mutationsRef.current !== mutations || !mutations.initialized) return;
         normalizedTasks.forEach((task, index) => mutations.bind(task, repairs[index]));

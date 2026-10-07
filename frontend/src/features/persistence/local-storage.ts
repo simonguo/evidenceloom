@@ -1,5 +1,6 @@
-import { normalizeIdentityTasks, verifyIdentityTasks, assertRetainedIdentityAuthority } from "@/features/source-identity/lib/tasks";
-import { normalizeNumericTasks, verifyNumericTasks } from "@/features/numeric-review/lib/tasks";
+import { verifyResearchTasks } from "./verify-research-tasks";
+import { normalizeIdentityTasks, assertRetainedIdentityAuthority } from "@/features/source-identity/lib/tasks";
+import { normalizeNumericTasks } from "@/features/numeric-review/lib/tasks";
 import { assertRetainedNumericAuthority } from "@/features/numeric-review/lib/history";
 import {
   createEmptyTask,
@@ -11,10 +12,10 @@ import {
 } from "@/lib/analysis";
 import { ensureLegacyReportVersion } from "@/features/report-export/lib/versioning";
 import { normalizeTaskOutputQuality } from "@/features/output-quality/lib/quality";
-import { normalizeTaskEvidence, verifyTaskEvidence } from "@/features/evidence/lib/validation";
+import { normalizeTaskEvidence } from "@/features/evidence/lib/validation";
 import { normalizeMemoryTaskFields } from "@/features/memory/lib/validation";
-import { assertRetainedMemoryAuthority, normalizeMemoryTasks, verifyMemoryTasks } from "@/features/memory/lib/tasks";
-import { normalizeReadinessTasks, verifyReadinessTasks } from "@/features/research-readiness/lib/validation";
+import { assertRetainedMemoryAuthority, normalizeMemoryTasks } from "@/features/memory/lib/tasks";
+import { normalizeReadinessTasks } from "@/features/research-readiness/lib/validation";
 import type { AnalysisForm, AnalysisTask, GlobalSettings } from "@/lib/types";
 
 const settingsStorageKey = "evidenceloom.globalSettings.v1";
@@ -78,8 +79,7 @@ export async function saveVerifiedTasks(tasks: AnalysisTask[]) {
   if (typeof window !== "undefined") assertRetainedNumericAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
   if (typeof window !== "undefined") assertRetainedIdentityAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
   if (typeof window !== "undefined") assertRetainedMemoryAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
-  const captured = JSON.parse(JSON.stringify(tasks)) as AnalysisTask[];
-  const safe = await verifyIdentityTasks(await verifyNumericTasks(await verifyReadinessTasks(await verifyMemoryTasks(await Promise.all(captured.map(verifyTaskEvidence))))));
+  const safe = await verifyResearchTasks(tasks);
   saveTasks(safe);
 }
 
