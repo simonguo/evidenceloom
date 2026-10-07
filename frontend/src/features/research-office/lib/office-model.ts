@@ -20,3 +20,11 @@ export function officeSeats(task: AnalysisTask, status: TaskDisplayStatus): Offi
       state: recorded === undefined ? "not_selected" as const : agentDisplayStatus(recorded, status) };
   }));
 }
+
+/** Follow recorded activity, then unresolved work, then the latest delivered role. */
+export function officeFocus(seats: OfficeSeat[]): string {
+  return (seats.find(seat => seat.state === "in_progress")
+    ?? seats.find(seat => ["error", "sync_pending", "stopped"].includes(seat.state))
+    ?? [...seats].reverse().find(seat => seat.state === "completed")
+    ?? seats.find(seat => seat.state === "pending"))?.agent ?? "";
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
-import { officeSeats } from "./office-model";
+import { officeFocus, officeSeats } from "./office-model";
 
 describe("office reflects actual research state", () => {
   it("never keeps a worker animated after a stop, unresolved result, or failure", () => {
@@ -15,5 +15,20 @@ describe("office reflects actual research state", () => {
     expect(states("stopped")).toContain("stopped");
     expect(states("result_pending")).toContain("sync_pending");
     expect(states("running").filter(state => state === "not_selected")).toHaveLength(10);
+  });
+
+  it("follows working roles, surfaces unresolved work, then settles on the last delivered role", () => {
+    const task = createFictionalDemoTask("en");
+    task.agentStatuses = { "Market Analyst": "completed", "News Analyst": "in_progress", "Portfolio Manager": "pending" };
+    expect(officeFocus(officeSeats(task, "running"))).toBe("News Analyst");
+    for (const status of ["stopped", "error", "result_pending"] as const) {
+      expect(officeFocus(officeSeats(task, status))).toBe("News Analyst");
+    }
+    task.agentStatuses["News Analyst"] = "completed";
+    expect(officeFocus(officeSeats(task, "running"))).toBe("News Analyst");
+    task.agentStatuses["Portfolio Manager"] = "completed";
+    expect(officeFocus(officeSeats(task, "completed"))).toBe("Portfolio Manager");
+    task.agentStatuses = {};
+    expect(officeFocus(officeSeats(task, "idle"))).toBe("");
   });
 });
