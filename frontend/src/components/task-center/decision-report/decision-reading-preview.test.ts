@@ -21,6 +21,24 @@ describe("existing decision summary selection", () => {
     expect(preview).not.toContain(long);
   });
 
+  it.each([
+    ["决策摘要", "主要风险", "改变判断的条件", "补充分析", "目标价", "适用周期"],
+    ["Executive Summary", "Main Risks", "Review Conditions", "Investment Thesis", "Price Target", "Time Horizon"],
+  ])("folds the rendered %s supplement while retaining price and horizon qualifications", (summary, risks, conditions, thesis, target, horizon) => {
+    const source = `**Rating**: Hold\n\n**${summary}**: Wait for acceptance.\n\n## ${risks}\n\nCancellation would weaken the case.\n\n## ${conditions}\n\nReassess when delivery is accepted.\n\n**${thesis}**: ${long}\n\n**${target}**: 120, only if acceptance is confirmed.\n\n**${horizon}**: Three quarters; review sooner if orders are cancelled.`;
+    const preview = decisionReadingPreview(source)!;
+    expect(preview).toBeDefined();
+    expect(preview).not.toContain(long);
+    for (const content of ["Wait for acceptance.", "Cancellation would weaken", "Reassess when delivery", "120, only if acceptance is confirmed.", "Three quarters; review sooner if orders are cancelled."]) {
+      expect(preview).toContain(content);
+    }
+  });
+
+  it.each(["## Execution prerequisites", "**Execution prerequisites**:"])("keeps unfamiliar sections (%s) rather than silently dropping decision prerequisites", (heading) => {
+    const source = `## Executive Summary\n\nWait.\n\n## Investment Thesis\n\n${long}\n\n${heading}\n\nDo not proceed without confirmed holdings.`;
+    expect(decisionReadingPreview(source)).toBeUndefined();
+  });
+
   it("selects a unique manager section without confusing another role's summary", () => {
     const source = `### Conservative Analyst Analysis\n\n#### Executive Summary\n\n${long}\n\n### Portfolio Manager Decision\n\n**Rating**: Hold\n\n#### Executive Summary\n\nActual decision.\n\n#### Investment Thesis\n\n${long}\n\n### Appendix\n\nRetained appendix.`;
     const preview = decisionReadingPreview(source)!;

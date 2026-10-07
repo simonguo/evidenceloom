@@ -1,8 +1,9 @@
 import { decisionHeadings } from "./decision-first-markdown";
 
 const summaries = new Set(["executive summary", "决策摘要", "执行摘要", "结论摘要"]);
-const briefSections = new Set([...summaries, "key reasons", "main risks", "review conditions", "what would change the view", "关键依据", "主要风险", "改变判断的条件"]);
-const fields = new Set([...briefSections, "rating", "investment thesis", "price target", "time horizon", "评级", "投资论点", "目标价", "适用周期"]);
+const briefSections = new Set([...summaries, "key reasons", "main risks", "review conditions", "what would change the view", "price target", "time horizon", "关键依据", "主要风险", "改变判断的条件", "目标价", "适用周期"]);
+const supplements = new Set(["investment thesis", "投资论点", "补充分析", "详细论证"]);
+const fields = new Set([...briefSections, ...supplements, "rating", "评级"]);
 type Marker = { start: number; depth: number; label: string; kind: "heading" | "field" };
 const label = (value: string) => value.trim().replace(/^\*\*(.+)\*\*$/, "$1").toLowerCase();
 
@@ -25,7 +26,7 @@ export function decisionReadingPreview(content: string): string | undefined {
     const heading = line.match(/^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/);
     const field = line.match(/^ {0,3}\*\*([^*\n]+)\*\*[：:]/);
     if (heading) markers.push({ start: match.index!, depth: heading[1].length, label: label(heading[2]), kind: "heading" });
-    else if (field && fields.has(label(field[1]))) markers.push({ start: match.index!, depth: 0, label: label(field[1]), kind: "field" });
+    else if (field) markers.push({ start: match.index!, depth: 0, label: label(field[1]), kind: "field" });
   }
   if (fence) return;
   const endOf = (marker: Marker) => markers.find(next => next.start > marker.start
@@ -42,8 +43,11 @@ export function decisionReadingPreview(content: string): string | undefined {
   if (scoped.some(marker => marker.start < first.start && marker.label !== "rating" && marker.label !== "评级")) return;
   const prefix = content.slice(scope?.start ?? 0, first.start);
   if (prefix.length > 400) return;
-  const selected = scoped.filter(marker => briefSections.has(marker.label)
-    && (marker.kind === "field" || first.kind === "field" || marker.depth === first.depth));
+  const peers = scoped.filter(marker => marker.kind === "field" || first.kind === "field" || marker.depth === first.depth);
+  // An unknown peer section may contain an execution condition or material risk.
+  // Fold only a recognized supplement; leave ambiguous report layouts intact.
+  if (peers.some(marker => !fields.has(marker.label))) return;
+  const selected = peers.filter(marker => briefSections.has(marker.label));
   if (new Set(selected.map(marker => marker.label)).size !== selected.length) return;
   const preview = prefix + selected.map(marker => content.slice(marker.start, Math.min(endOf(marker), scopeEnd))).join("\n\n");
   // Avoid introducing a disclosure for a short note or a negligible saving.
