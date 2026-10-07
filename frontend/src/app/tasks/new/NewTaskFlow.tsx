@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, FileText, Loader2, Search } from "lucide-react";
+import { FileText, Loader2, Search } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errors";
 import { defaultTaskDraft, detectAssetType, normalizeAnalystsForAssetType } from "@/lib/analysis";
 import { getRuntimeAdapter } from "@/lib/runtime";
-import type { AnalystKey, AssetType, NewTaskDraft, ResolvedInstrument } from "@/lib/types";
+import type { AnalystKey, AssetType, NewTaskDraft, ResolvedInstrument, ResolvedInstrumentAlternative } from "@/lib/types";
 import { useTaskCenter } from "@/components/task-center/context";
-import { assetTypeLabel, taskDetailHref } from "@/components/task-center/utils";
+import { taskDetailHref } from "@/components/task-center/utils";
 import { AnalystSelector } from "@/components/task-center/components/AnalystSelector";
 import { ErrorList } from "@/components/task-center/components/ErrorList";
 import { TickerFormatGuide } from "@/components/task-center/components/TickerFormatGuide";
+
+import { InstrumentMatch } from "./InstrumentMatch";
 
 type Step = "search" | "resolving" | "configure" | "error";
 
@@ -54,15 +56,27 @@ export function NewTaskFlow() {
     setResolved(null);
     try {
       const result = await runtime.resolveInstrument(trimmed, settings);
+      if (!mountedRef.current) return;
       const nextDraft = draftFromResolvedInstrument(result, settings.systemLanguage);
       setResolved(result);
       setDraft(nextDraft);
       setTickerEdited(false);
       setStep("configure");
     } catch (error) {
+      if (!mountedRef.current) return;
       setErrors([errorMessage(error, t("instrumentResolveFailed"))]);
       setStep("error");
     }
+  }
+
+  function selectInstrument(candidate: ResolvedInstrumentAlternative) {
+    if (!resolved || candidate.ticker === resolved.ticker) return;
+    const { query: originalQuery, alternatives, ...primary } = resolved;
+    const next = { ...candidate, query: originalQuery, alternatives: [primary, ...alternatives].filter(item => item.ticker !== candidate.ticker) };
+    setResolved(next);
+    const selectedDraft = draftFromResolvedInstrument(next, settings.systemLanguage);
+    setDraft(current => ({ ...current, ticker: selectedDraft.ticker, instrumentName: selectedDraft.instrumentName, assetType: selectedDraft.assetType, analysts: selectedDraft.analysts }));
+    setTickerEdited(false);
   }
 
   function backToSearch() {
@@ -152,25 +166,7 @@ export function NewTaskFlow() {
 
   return (
     <section className="space-y-5">
-      {resolved && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-5">
-          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-            <div>
-              <div className="text-xs font-medium uppercase text-zinc-500">{t("resolvedAs")}</div>
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                <h2 className="text-2xl font-semibold text-white">{resolved.ticker}</h2>
-                <span className="rounded-full border border-zinc-700 px-2.5 py-1 text-xs text-zinc-300">{assetTypeLabel(resolved.assetType, settings.systemLanguage)}</span>
-                {resolved.exchange && <span className="rounded-full border border-zinc-800 px-2.5 py-1 text-xs text-zinc-500">{resolved.exchange}</span>}
-              </div>
-              <p className="mt-2 text-sm text-zinc-400">{resolved.displayName}</p>
-              <p className="mt-2 text-xs leading-5 text-zinc-600">{resolved.reason} · {Math.round(resolved.confidence * 100)}%</p>
-            </div>
-            <button type="button" onClick={backToSearch} className="inline-flex items-center gap-2 rounded-md border border-zinc-800 px-3 py-2 text-sm text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900">
-              <ArrowLeft className="size-4" /> {t("searchAgain")}
-            </button>
-          </div>
-        </div>
-      )}
+      {resolved && <InstrumentMatch instrument={resolved} language={settings.systemLanguage} onBack={backToSearch} onSelect={selectInstrument} />}
 
       <section className="rounded-xl border border-zinc-900 bg-black p-6">
         <div className="mb-6">

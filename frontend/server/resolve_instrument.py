@@ -9,10 +9,10 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, List
 
-import yfinance as yf
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from tradingagents.dataflows.symbol_utils import normalize_symbol
+from tradingagents.dataflows.instrument_identity import fetch_identity_info
 from tradingagents.llm_clients.base_client import normalize_utf8_text
 from tradingagents.llm_clients.factory import create_llm_client
 
@@ -96,7 +96,7 @@ def quote_from_yfinance(
     ticker: str, query: str, reason: str, confidence: float
 ) -> Dict[str, Any] | None:
     try:
-        info = yf.Ticker(ticker).info or {}
+        info = fetch_identity_info(ticker)
     except Exception:
         info = {}
 
@@ -110,12 +110,7 @@ def quote_from_yfinance(
     market = clean(info.get("market"))
     currency = clean(info.get("currency"))
     if not name and not quote_type and not exchange:
-        try:
-            hist = yf.Ticker(ticker).history(period="5d")
-            if hist is None or hist.empty:
-                return None
-        except Exception:
-            return None
+        return None
     if not name:
         name = ticker
     if currency and market:
@@ -130,6 +125,7 @@ def quote_from_yfinance(
         "market": market,
         "confidence": confidence,
         "reason": reason,
+        "matchKind": "exact_symbol",
         "alternatives": [],
     }
 
@@ -149,6 +145,7 @@ def fallback_quote(
         "market": "",
         "confidence": confidence,
         "reason": reason,
+        "matchKind": "unverified_symbol",
         "alternatives": [],
     }
 
@@ -182,6 +179,7 @@ def search_yahoo(query: str) -> List[Dict[str, Any]]:
                 "market": clean(item.get("typeDisp")),
                 "confidence": 0.86,
                 "reason": "Yahoo Finance search matched this instrument.",
+                "matchKind": "provider_search",
             }
         )
     return results
@@ -233,6 +231,7 @@ def search_eastmoney_a_share(query: str) -> List[Dict[str, Any]]:
                 "market": clean(item.get("SecurityTypeName")) or "A-share",
                 "confidence": 0.9,
                 "reason": "Eastmoney A-share search matched this company name.",
+                "matchKind": "provider_search",
             }
         )
     return results
@@ -286,19 +285,30 @@ def llm_candidates(query: str, payload: Dict[str, Any]) -> List[str]:
         return []
     parsed = json.loads(content[start : end + 1])
     candidates = parsed.get("candidates", [])
-    return [normalize_query_ticker(str(item)) for item in candidates if str(item).strip()]
+    if not isinstance(candidates, list):
+        return []
+    return list(
+        dict.fromkeys(
+            normalize_query_ticker(item)
+            for item in candidates
+            if isinstance(item, str) and item.strip()
+        )
+    )[:5]
 
 
 def fallback_from_ai_candidate(candidate: str, query: str) -> Dict[str, Any] | None:
     ticker = normalize_query_ticker(candidate)
     if not is_ticker_like(ticker):
         return None
-    return fallback_quote(
-        ticker,
-        query,
-        "AI suggested this Yahoo Finance symbol, but metadata lookup was unavailable.",
-        0.72,
-    )
+    return {
+        **fallback_quote(
+            ticker,
+            query,
+            "AI suggested this Yahoo Finance symbol, but metadata lookup was unavailable.",
+            0.72,
+        ),
+        "matchKind": "ai_suggestion",
+    }
 
 
 def with_alternatives(
@@ -314,6 +324,7 @@ def with_alternatives(
             "market": item.get("market", ""),
             "confidence": item.get("confidence", 0.5),
             "reason": item.get("reason", ""),
+            "matchKind": item.get("matchKind"),
         }
         for item in alternatives
         if item["ticker"] != primary["ticker"]
@@ -339,8 +350,18 @@ def resolve(payload: Dict[str, Any]) -> Dict[str, Any]:
     alias = COMMON_NAME_ALIASES.get(query.strip().lower())
     if alias:
         ticker, _name = alias
+        return {
+            **fallback_quote(
+                ticker, query, "Common company name matched a known Yahoo Finance symbol.", 0.86
+            ),
+            "matchKind": "known_alias",
+        }
+
+    if direct_ticker:
         return fallback_quote(
-            ticker, query, "Common company name matched a known Yahoo Finance symbol.", 0.86
+            direct_ticker,
+            query,
+            "Input looked like a Yahoo Finance ticker, but metadata lookup was unavailable.",
         )
 
     eastmoney_results: List[Dict[str, Any]] = []
@@ -358,22 +379,8 @@ def resolve(payload: Dict[str, Any]) -> Dict[str, Any]:
     except Exception:
         yahoo_results = []
     if yahoo_results:
-        if direct_ticker:
-            for index, item in enumerate(yahoo_results):
-                if item["ticker"].upper() == direct_ticker:
-                    primary = {**item, "query": query, "alternatives": []}
-                    return with_alternatives(
-                        primary, yahoo_results[:index] + yahoo_results[index + 1 :]
-                    )
         primary = {**yahoo_results[0], "query": query, "alternatives": []}
         return with_alternatives(primary, yahoo_results[1:])
-
-    if direct_ticker:
-        return fallback_quote(
-            direct_ticker,
-            query,
-            "Input looked like a Yahoo Finance ticker, but metadata lookup was unavailable.",
-        )
 
     llm_results: List[Dict[str, Any]] = []
     llm_fallbacks: List[Dict[str, Any]] = []
@@ -387,6 +394,7 @@ def resolve(payload: Dict[str, Any]) -> Dict[str, Any]:
                 0.78,
             )
             if resolved:
+                resolved["matchKind"] = "ai_suggestion"
                 llm_results.append(resolved)
                 continue
             fallback = fallback_from_ai_candidate(candidate, query)

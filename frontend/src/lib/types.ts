@@ -212,6 +212,7 @@ export type NewTaskDraft = {
 };
 
 export type ResolvedInstrumentAlternative = {
+  matchKind?: "exact_symbol" | "provider_search" | "known_alias" | "unverified_symbol" | "ai_suggestion";
   ticker: string;
   displayName: string;
   assetType: AssetType;
