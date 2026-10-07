@@ -42,12 +42,11 @@ export function buildReportPreview(version: ReportVersion, origin: "analysis" | 
     fictionalNotice: origin === "demo" ? labels[language].fictional : "" };
 }
 
-export function buildReportDocument(
+export function buildReportMetadata(
   taskId: string,
-  origin: "analysis" | "demo",
   version: ReportVersion,
   language: SystemLanguage,
-): ReportDocument {
+): [string, string][] {
   const text = labels[language];
   const instrument = [version.task.ticker, version.task.instrumentName].filter(Boolean).join(" · ");
   const memory = copyExportMemory(version);
@@ -82,18 +81,23 @@ export function buildReportDocument(
     ...runValues,
   ];
 
-  return {
-    taskId,
-    title: `${text.title}: ${version.task.ticker}`,
-    disclaimer: text.disclaimer,
-    fictionalNotice: origin === "demo" ? text.fictional : "",
-    metadata: [
+  return [
       ...text.metadata.map((label, index): [string, string] => [label, metadataValues[index] ?? "—"]),
       ...(version.run?.coreVersion ? [[language === "zh" ? "研究核心版本" : "Research Core Version", version.run.coreVersion] as [string, string]] : []),
       ...(memory.bundle ? [[language === "zh" ? "冻结的评估期限" : "Frozen evaluation horizon", `${memory.bundle.decision_snapshot.contract.holding_period_days} common complete provider daily rows`] as [string, string]] : []),
       ...(version.run?.toolVendors && Object.keys(version.run.toolVendors).length
         ? [[language === "zh" ? "配置的工具适配器" : "Configured tool adapters", Object.entries(version.run.toolVendors).map(([key, value]) => `${key}: ${value}`).join(", ")] as [string, string]] : []),
-    ],
+    ];
+}
+
+export function buildReportDocument(taskId: string, origin: "analysis" | "demo", version: ReportVersion, language: SystemLanguage): ReportDocument {
+  const text = labels[language];
+  return {
+    taskId,
+    title: `${text.title}: ${version.task.ticker}`,
+    disclaimer: text.disclaimer,
+    fictionalNotice: origin === "demo" ? text.fictional : "",
+    metadata: buildReportMetadata(taskId, version, language),
     sections: buildSections(version, language),
     outputQuality: buildOutputQualityView(version.outputQuality, language),
     language,

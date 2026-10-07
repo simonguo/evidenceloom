@@ -59,11 +59,11 @@ describe("selected immutable report review", () => {
     try {
       await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
       await vi.waitFor(async () => { await act(async () => {}); expect(container.querySelector('details[data-evidence-record-id]')).not.toBeNull(); });
-      // Citation links and their exact evidence targets each verify the selected bundle.
+      // Citation links and exact evidence targets share one selected-version check.
       // Closed identity/readiness/memory/numeric panels must not start more passes.
-      expect(verify).toHaveBeenCalledTimes(2);
+      expect(verify).toHaveBeenCalledTimes(1);
       await openSection("#selected-report-review");
-      await vi.waitFor(async () => { await act(async () => {}); expect(verify.mock.calls.length).toBeGreaterThan(2); });
+      await vi.waitFor(async () => { await act(async () => {}); expect(verify.mock.calls.length).toBeGreaterThan(1); });
       expect(container.textContent).toContain("Numeric");
     } finally { verify.mockRestore(); }
   });

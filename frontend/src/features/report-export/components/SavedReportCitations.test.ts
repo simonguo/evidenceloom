@@ -95,7 +95,12 @@ describe("saved report citation navigation", () => {
       });
       expect(target.open).toBe(true); expect(enclosing.open).toBe(true);
       expect(document.activeElement).toBe(target); expect(live.open).toBe(false);
+      await vi.waitFor(async () => { await act(async () => {}); expect(target.textContent).toContain("Effective request parameters"); });
     }
+    expect(target.querySelector("pre")).toBeNull();
+    const payload = target.querySelector<HTMLDetailsElement>("details")!;
+    await act(async () => { payload.open = true; payload.dispatchEvent(new Event("toggle")); });
+    expect(payload.querySelector("pre")?.textContent).toBe(version.evidenceBundle!.artifacts[version.evidenceBundle!.records[0].output_sha256].payload);
     expect(JSON.stringify(version)).toBe(original);
   });
 

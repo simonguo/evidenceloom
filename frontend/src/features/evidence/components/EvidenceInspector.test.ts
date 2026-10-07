@@ -28,9 +28,16 @@ describe("research evidence inspector", () => {
     await act(async () => { root.render(createElement(EvidenceInspector, { bundle, reports, language: "en" })); });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(container.textContent).toContain("Content hashes verified");
+    expect(container.querySelectorAll("pre")).toHaveLength(0);
+    const record = document.getElementById(id) as HTMLDetailsElement;
+    await act(async () => { record.open = true; record.dispatchEvent(new Event("toggle")); });
     expect(container.textContent).toContain("Observed source: tencent");
     expect(container.textContent).toContain("Unknown / not observed");
     expect(container.textContent).toContain("missing: missing-id");
+    expect(container.querySelectorAll("pre")).toHaveLength(0);
+    for (const artifact of record.querySelectorAll("details")) {
+      await act(async () => { artifact.open = true; artifact.dispatchEvent(new Event("toggle")); });
+    }
     expect(container.textContent).toContain('{"close":123.45678901234567,"integral":1.0,"tiny":1e-07}');
     expect(container.textContent).toContain("It does not prove factual support");
     expect(container.textContent).toContain(bundle.artifacts[bundle.records[0].output_sha256].payload);

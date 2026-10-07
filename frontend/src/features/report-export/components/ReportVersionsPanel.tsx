@@ -16,6 +16,7 @@ import { ReportVersionPreview } from "./ReportVersionPreview";
 import { EvidenceInspector } from "@/features/evidence/components/EvidenceInspector";
 import { ReportVersionComparison } from "./ReportVersionComparison";
 import { savedEvidenceScope } from "../lib/saved-report-citations";
+import { EvidenceVerificationScope } from "@/features/evidence/hooks/EvidenceVerificationScope";
 
 export function ReportVersionsPanel({
   task,
@@ -104,6 +105,7 @@ export function ReportVersionsPanel({
       </div>
 
       {selectedVersion ? (
+        <EvidenceVerificationScope bundle={selectedVersion.evidenceBundle} invalid={selectedVersion.evidenceValidation} reports={selectedVersion.reportSections}>
         <div className="mt-4 space-y-5">
           <div aria-label={zh ? `所选已存报告 v${selectedVersion.versionNumber}` : `Selected saved report v${selectedVersion.versionNumber}`} className="rounded-lg border border-sky-900/60 bg-sky-950/10 p-4">
             <h4 className="text-lg font-semibold text-white">
@@ -155,6 +157,7 @@ export function ReportVersionsPanel({
             {numericOpen && <NumericReviewPanel key={`numeric:${selectedVersion.id}`} taskId={task.id} version={selectedVersion} language={language} onSave={onNumericReviews} beginReview={captureReview} />}
           </details>
         </div>
+        </EvidenceVerificationScope>
       ) : (
         <div className="mt-4 rounded-lg border border-dashed border-zinc-800 p-4 text-sm text-zinc-500">
           {zh ? "暂无已保存报告版本" : "No saved report versions yet."}

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ReportVersion, SystemLanguage, TaskOrigin } from "@/lib/types";
 import { ReportMarkdown } from "@/components/task-center/components/ReportMarkdown";
-import { buildReportDocument, buildReportPreview } from "../lib/report-document";
+import { buildReportMetadata, buildReportPreview } from "../lib/report-document";
 import { useSavedReportCitations } from "../hooks/useSavedReportCitations";
 import { navigateSavedEvidence, remarkSavedReportCitations, savedEvidenceHref } from "../lib/saved-report-citations";
 import type { SavedReportCitations } from "../lib/saved-report-citations";
@@ -19,7 +19,7 @@ export function ReportVersionPreview({
 }) {
   const [metadataOpen, setMetadataOpen] = useState(false);
   const document = useMemo(() => buildReportPreview(version, origin, language), [origin, version, language]);
-  const metadata = useMemo(() => metadataOpen ? buildReportDocument(taskId, origin, version, language).metadata : [], [metadataOpen, taskId, origin, version, language]);
+  const metadata = useMemo(() => metadataOpen ? buildReportMetadata(taskId, version, language) : [], [metadataOpen, taskId, version, language]);
   const citations = useSavedReportCitations(taskId, version);
   const primary = document.sections.find((section) => section.id === "risk-and-portfolio") ?? document.sections[0];
   return (
@@ -46,7 +46,7 @@ export function ReportVersionPreview({
 }
 
 function SavedReportSection({ section, primary = false, citations, language }: {
-  section: ReturnType<typeof buildReportDocument>["sections"][number]; primary?: boolean;
+  section: ReturnType<typeof buildReportPreview>["sections"][number]; primary?: boolean;
   citations?: SavedReportCitations; language: SystemLanguage;
 }) {
   const [open, setOpen] = useState(primary);
