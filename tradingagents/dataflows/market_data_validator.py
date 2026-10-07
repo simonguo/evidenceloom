@@ -434,6 +434,10 @@ def build_verified_market_snapshot(
     latest = data.iloc[-1]
     date = latest["Date"].strftime("%Y-%m-%d")
     duplicate_latest = date in quality["rows"]["conflicting_duplicate_dates"]
+    comparable = complete if quality["integrity_status"] == "valid" else complete.iloc[:0]
+    comparison_date = (
+        comparable.iloc[-1]["Date"].strftime("%Y-%m-%d") if len(comparable) else "unavailable"
+    )
     lines = [
         f"## Market data integrity snapshot for {symbol.upper()}",
         "",
@@ -445,7 +449,20 @@ def build_verified_market_snapshot(
         f"- Price basis: {quality['price_basis']['value'] or 'unknown'}; revision vintage and exchange-calendar coverage: unknown.",
         "- Rows after the requested analysis date are excluded. Same-day/intraday rows are provisional; unknown timezone cannot establish completion.",
         "",
-        "### Latest observed OHLCV row (not proof of a completed session)",
+        f"### OHLCV for comparison with indicators — {comparison_date}",
+        "",
+        "Use this dated row for price/indicator comparisons. Newer observations below must not be substituted for this row.",
+        "",
+        "| Field | Value |",
+        "|---|---:|",
+    ]
+    lines.extend(
+        f"| {field} | {_fmt(comparable.iloc[-1].get(field)) if len(comparable) else 'N/A (no eligible comparison row)'} |"
+        for field in FIELDS
+    )
+    lines += [
+        "",
+        f"### Latest observed OHLCV row — {date} (not proof of a completed session)",
         "",
         "| Field | Value |",
         "|---|---:|",
@@ -457,6 +474,8 @@ def build_verified_market_snapshot(
     lines += [
         "",
         "### Technical indicators from valid elapsed provider daily rows",
+        "",
+        f"Indicator as-of date: {comparison_date}; compare only with the OHLCV comparison row above, not a newer provisional close.",
         "",
         "| Indicator | Value |",
         "|---|---:|",
@@ -472,12 +491,12 @@ def build_verified_market_snapshot(
         "",
         f"### Recent observed closes (last {len(recent)} rows; completion not implied)",
         "",
-        "| Date | Close |",
-        "|---|---:|",
+        "| Date | Close | Use for completed-row comparisons |",
+        "|---|---:|---|",
     ]
     lines.extend(
-        f"| {row['Date'].strftime('%Y-%m-%d')} | {_fmt(row.get('Close'))} |"
-        for _, row in recent.iterrows()
+        f"| {row['Date'].strftime('%Y-%m-%d')} | {_fmt(row.get('Close'))} | {'yes' if index in comparable.index else 'no — observation only'} |"
+        for index, row in recent.iterrows()
     )
     if quality["issues"]:
         lines += ["", "Quality limitations: " + ", ".join(quality["issues"]) + "."]

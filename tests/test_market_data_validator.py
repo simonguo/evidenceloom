@@ -122,6 +122,38 @@ def _daily_frame(count=230, *, zone="America/New_York", last="2026-01-15"):
 
 @pytest.mark.unit
 class TestDailyScientificIntegrity:
+    def test_price_comparison_uses_the_same_elapsed_date_as_indicators(self, monkeypatch):
+        frame = _daily_frame()
+        prior_close = frame.iloc[-2]["Close"]
+        frame.loc[frame.index[-1], ["Open", "High", "Low", "Close"]] = [899, 901, 898, 900]
+        output, quality, _ = _quality_snapshot(
+            monkeypatch, frame, observed="2026-01-15T23:00:00Z"
+        )
+        comparison = output.split("### OHLCV for comparison with indicators — ")[1].split(
+            "### Latest observed OHLCV row"
+        )[0]
+        assert comparison.startswith("2026-01-14")
+        assert f"| Close | {prior_close:.2f} |" in comparison
+        assert "900.00" not in comparison
+        assert "Indicator as-of date: 2026-01-14" in output
+        assert f"| 2026-01-14 | {prior_close:.2f} | yes |" in output
+        assert "| 2026-01-15 | 900.00 | no — observation only |" in output
+        assert quality["indicator_assessments"]["close_200_sma"]["status"] == "available"
+
+    @pytest.mark.parametrize("unusable", ["unknown_timezone", "invalid_row"])
+    def test_no_eligible_comparison_is_implied_by_observed_prices(self, monkeypatch, unusable):
+        frame = _daily_frame(zone=None if unusable == "unknown_timezone" else "America/New_York")
+        if unusable == "invalid_row":
+            frame.loc[frame.index[-1], "Volume"] = -1
+        output, _, _ = _quality_snapshot(monkeypatch, frame)
+        comparison = output.split("### OHLCV for comparison with indicators — ")[1].split(
+            "### Latest observed OHLCV row"
+        )[0]
+        assert comparison.startswith("unavailable")
+        assert "| Close | N/A (no eligible comparison row) |" in comparison
+        assert "Indicator as-of date: unavailable" in output
+        assert "| yes |" not in output
+
     @pytest.mark.parametrize(
         "zone,observed",
         [

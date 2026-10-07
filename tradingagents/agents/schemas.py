@@ -358,7 +358,7 @@ class SentimentReport(BaseModel):
     (dashboards, audit logs, PDF renderers, other agents) can read
     ``overall_band`` and ``overall_score`` without maintaining fragile regex
     fallbacks that drift with every model release. ``narrative`` preserves the
-    rich source-by-source analysis; ``render_sentiment_report`` prepends a
+    concise source-backed assessment; ``render_sentiment_report`` prepends a
     deterministic header so the saved report stays human-readable.
     """
 
@@ -392,14 +392,12 @@ class SentimentReport(BaseModel):
     )
     narrative: str = Field(
         description=(
-            "Full sentiment report covering, in order: "
-            "(1) source-by-source breakdown with specific evidence (cite message "
-            "counts, ratios, notable posts); "
-            "(2) cross-source divergences and alignments; "
-            "(3) dominant narrative themes; "
-            "(4) catalysts and risks surfaced by the data; "
-            "(5) a markdown table summarising key sentiment signals, their "
-            "direction, source, and supporting evidence."
+            "Concise research brief: assessment, up to three decisive cited facts, "
+            "material limitations or cross-source conflicts, and evidence that would "
+            "change the assessment. Preserve supplied citation IDs, dates and sample "
+            "sizes. Aim for at most 600 Chinese characters or 350 English words "
+            "excluding citation IDs; do not hide material uncertainty to meet this "
+            "target. No duplicate summary table, repeated header fields or trading rating."
         ),
     )
 
