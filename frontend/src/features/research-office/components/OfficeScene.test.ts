@@ -1,11 +1,12 @@
-import { act, createElement } from "react";
+import { act, createElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OfficeScene } from "./OfficeScene";
 import type { OfficeSeat } from "../lib/office-model";
 
-const { office } = vi.hoisted(() => ({ office: { update: vi.fn(), resize: vi.fn(() => []), render: vi.fn(), dispose: vi.fn() } }));
-vi.mock("../lib/office-scene", () => ({ createOfficeScene: () => office }));
+const { office, create } = vi.hoisted(() => ({ create: vi.fn(), office: { update: vi.fn(), resize: vi.fn(() => []), render: vi.fn(), dispose: vi.fn() } }));
+vi.mock("../lib/office-scene", () => ({ createOfficeScene: create }));
+beforeEach(() => { create.mockReset().mockReturnValue(office); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 it("stops animation on authoritative stop, reduced motion and offscreen; releases renderer on unmount", async () => {
@@ -34,4 +35,38 @@ it("stops animation on authoritative stop, reduced motion and offscreen; release
     intersection([{ isIntersecting: true }]); expect(frames.size).toBe(1);
   } finally { await act(async () => root.unmount()); container.remove(); }
   expect(frames.size).toBe(0); expect(office.dispose).toHaveBeenCalledTimes(1); expect(disconnect).toHaveBeenCalledTimes(2);
+});
+
+it("isolates Strict Mode replay from delayed context loss while handling real context loss", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const frames = new Map<number, FrameRequestCallback>(); let frame = 0;
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.set(++frame, cb); return frame; });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+  const releases: ReturnType<typeof vi.fn>[] = [];
+  create.mockImplementation((canvas: HTMLCanvasElement) => {
+    const dispose = vi.fn(() => queueMicrotask(() => canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }))));
+    releases.push(dispose);
+    return { ...office, dispose };
+  });
+  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
+  const seat: OfficeSeat = { agent: "Market Analyst", team: "Analyst Team", number: 1, x: 0, z: 0, state: "in_progress" };
+  try {
+    await act(async () => root.render(createElement(StrictMode, null, createElement(OfficeScene, { seats: [seat], selected: seat.agent, language: "en", paused: false, onSelect: () => {} }))));
+    expect(create).toHaveBeenCalledTimes(2);
+    const first = create.mock.calls[0][0] as HTMLCanvasElement;
+    const current = create.mock.calls[1][0] as HTMLCanvasElement;
+    expect(first).not.toBe(current); expect(first.isConnected).toBe(false);
+    expect(container.querySelectorAll("canvas")).toHaveLength(1);
+    expect(container.querySelector("canvas")).toBe(current);
+    expect(releases[0]).toHaveBeenCalledTimes(1); expect(releases[1]).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("3D view unavailable"); expect(frames.size).toBe(1);
+    await act(async () => current.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    expect(container.textContent).toContain("3D view unavailable");
+    expect(container.querySelector("canvas")).toBeNull(); expect(frames.size).toBe(0);
+    expect(releases[1]).toHaveBeenCalledTimes(1);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+  expect(releases.every(dispose => dispose.mock.calls.length === 1)).toBe(true);
 });

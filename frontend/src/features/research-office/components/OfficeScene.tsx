@@ -10,16 +10,19 @@ import { officeColors, type OfficeSeat } from "../lib/office-model";
 export function OfficeScene({ seats, selected, language, paused, onSelect }: {
   seats: OfficeSeat[]; selected: string; language: SystemLanguage; paused: boolean; onSelect: (agent: string) => void;
 }) {
-  const host = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLDivElement>(null), canvasHost = useRef<HTMLDivElement>(null);
   const latest = useRef({ seats, selected, paused }); latest.current = { seats, selected, paused };
   const refresh = useRef<(() => void) | null>(null);
   const [failed, setFailed] = useState(false);
   const [labels, setLabels] = useState<Array<{ agent: string; left: number; top: number }>>([]);
   useEffect(() => {
-    const element = host.current!, target = canvas.current!;
+    const element = host.current!, target = document.createElement("canvas");
+    // Each effect owns its context. Strict Mode cleanup must not lose the next setup's context.
+    target.className = "h-full w-full";
+    canvasHost.current!.appendChild(target);
     let office: ReturnType<typeof createOfficeScene>;
     try { office = createOfficeScene(target, latest.current.seats); }
-    catch { setFailed(true); return; }
+    catch { target.remove(); setFailed(true); return; }
     let inView = true, disposed = false, animated = false;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const loop = createFrameLoop(time => office.render(time, animated));
@@ -40,7 +43,7 @@ export function OfficeScene({ seats, selected, language, paused, onSelect }: {
     };
     const size = new ResizeObserver(resize); size.observe(element);
     const visibility = new IntersectionObserver(entries => { inView = entries[0]?.isIntersecting ?? false; configure(); }); visibility.observe(element);
-    const release = () => { if (disposed) return; disposed = true; loop.dispose(); size.disconnect(); visibility.disconnect(); office.dispose(); };
+    const release = () => { if (disposed) return; disposed = true; loop.dispose(); size.disconnect(); visibility.disconnect(); target.remove(); office.dispose(); };
     const lost = (event: Event) => { event.preventDefault(); release(); setFailed(true); };
     target.addEventListener("webglcontextlost", lost);
     document.addEventListener("visibilitychange", configure); motion.addEventListener("change", configure);
@@ -53,8 +56,8 @@ export function OfficeScene({ seats, selected, language, paused, onSelect }: {
   useEffect(() => { refresh.current?.(); }, [seats, selected, paused]);
   const zh = language === "zh";
   return <div ref={host} className="relative h-[440px] overflow-hidden bg-[radial-gradient(ellipse_at_center,#142b3c_0%,#080e17_75%)] sm:h-[580px]">
+    <div ref={canvasHost} aria-hidden="true" className="absolute inset-0" />
     {failed ? <div role="status" className="flex h-full items-center justify-center p-8 text-center text-sm text-slate-300">{zh ? "3D 视图暂不可用。下方角色列表可继续查看研究进度。" : "3D view unavailable. Use the role list below to review progress."}</div> : <>
-      <canvas ref={canvas} aria-hidden="true" className="h-full w-full" />
       {labels.map(label => {
         const seat = seats.find(item => item.agent === label.agent)!;
         const state = seat.state === "not_selected" ? (zh ? "未参与" : "Not assigned") : agentWorkStateLabel(seat.state, language);
