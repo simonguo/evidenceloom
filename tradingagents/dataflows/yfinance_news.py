@@ -8,7 +8,8 @@ import yfinance as yf
 from dateutil.relativedelta import relativedelta
 
 from tradingagents.dataflows.config import get_config
-from tradingagents.dataflows.date_window import coverage_gap, in_window
+from tradingagents.dataflows.date_window import coverage_gap, in_window, to_utc
+from tradingagents.dataflows.errors import VendorUnavailableError
 from tradingagents.dataflows.symbol_utils import normalize_symbol
 from tradingagents.dataflows.yfinance_common import yf_retry
 from tradingagents.evidence import observe_source
@@ -17,9 +18,9 @@ from tradingagents.dataflows.evidence_utils import source_attempt
 UTC = timezone.utc
 
 
-def _observe_news(articles, *, search_queries=None):
+def _observe_news(articles, *, search_queries=None, discarded=0):
     dates = [a["pub_date"] for a in articles if a.get("pub_date") is not None]
-    days = [d.date() for d in dates]
+    days = [to_utc(d).date() for d in dates]
     dated = dates and all(d.tzinfo is not None for d in dates) and len(dates) == len(articles)
     normalized = {
         "articles": [
@@ -33,9 +34,12 @@ def _observe_news(articles, *, search_queries=None):
         ]
     }
     transformations = [
-        "Articles with unknown dates or outside the requested window excluded",
+        "Publication windows use UTC; offsetless timestamps assume UTC for filtering only",
+        "Outside-window items excluded; undated items retained only for a live window",
         "Publication time observed; article content revision vintage unverified",
     ]
+    if discarded:
+        transformations.append(f"Skipped {discarded} malformed news entries")
     if search_queries is not None:
         normalized["search_queries"] = list(search_queries)
         transformations.append(
@@ -59,21 +63,39 @@ def _observe_news(articles, *, search_queries=None):
     )
 
 
-def _extract_article_data(article: dict) -> dict:
+def _string(value, default=""):
+    return value.strip() if isinstance(value, str) and value.strip() else default
+
+
+def _extract_article_data(article) -> dict | None:
     """Extract article data from yfinance news format (handles nested 'content' structure)."""
+    if not isinstance(article, dict):
+        return None
     if "content" in article:
         content = article["content"]
-        title = content.get("title", "No title")
-        summary = content.get("summary", "")
-        provider = content.get("provider", {})
-        publisher = provider.get("displayName", "Unknown")
+        if not isinstance(content, dict) or not _string(content.get("title")):
+            return None
+        title = _string(content.get("title"))
+        summary = _string(content.get("summary"))
+        provider = content.get("provider")
+        publisher = (
+            _string(provider.get("displayName"), "Unknown")
+            if isinstance(provider, dict)
+            else "Unknown"
+        )
 
-        url_obj = content.get("canonicalUrl") or content.get("clickThroughUrl") or {}
-        link = url_obj.get("url", "")
+        link = next(
+            (
+                _string(value.get("url"))
+                for value in (content.get("canonicalUrl"), content.get("clickThroughUrl"))
+                if isinstance(value, dict) and _string(value.get("url"))
+            ),
+            "",
+        )
 
         pub_date_str = content.get("pubDate", "")
         pub_date = None
-        if pub_date_str:
+        if isinstance(pub_date_str, str) and pub_date_str:
             with contextlib.suppress(ValueError, AttributeError):
                 pub_date = datetime.fromisoformat(pub_date_str.replace("Z", "+00:00"))
 
@@ -85,23 +107,63 @@ def _extract_article_data(article: dict) -> dict:
             "pub_date": pub_date,
         }
     else:
+        if not _string(article.get("title")):
+            return None
         # Fallback for flat structure. Parse the epoch publish time so flat
         # articles are date-filterable too (otherwise they bypass the
         # historical window and leak future news, #992/#1007).
         pub_date = None
         ts = article.get("providerPublishTime")
-        if ts:
+        if type(ts) in (int, float):
             # Epoch seconds are UTC; parse them as UTC-aware so filtering does
             # not shift with the host timezone (#1126).
-            with contextlib.suppress(ValueError, OSError, TypeError):
+            with contextlib.suppress(ValueError, OSError, TypeError, OverflowError):
                 pub_date = datetime.fromtimestamp(ts, tz=UTC)
         return {
-            "title": article.get("title", "No title"),
-            "summary": article.get("summary", ""),
-            "publisher": article.get("publisher", "Unknown"),
-            "link": article.get("link", ""),
+            "title": _string(article.get("title")),
+            "summary": _string(article.get("summary")),
+            "publisher": _string(article.get("publisher"), "Unknown"),
+            "link": _string(article.get("link")),
             "pub_date": pub_date,
         }
+
+
+def _articles(response):
+    if response is None:
+        return [], 0
+    if not isinstance(response, list):
+        source_attempt("yfinance", "unavailable")
+        raise VendorUnavailableError("Yahoo news response is not a list of articles")
+    parsed = [data for item in response if (data := _extract_article_data(item)) is not None]
+    if response and not parsed:
+        source_attempt("yfinance", "unavailable")
+        raise VendorUnavailableError("Yahoo news contained no valid article entries")
+    return parsed, len(response) - len(parsed)
+
+
+def _format_article(data):
+    published = data["pub_date"]
+    if published is None:
+        publication = "unknown"
+    elif published.tzinfo is None:
+        publication = (
+            published.isoformat() + " (timezone not supplied; UTC assumed for filtering only)"
+        )
+    else:
+        publication = to_utc(published).isoformat().replace("+00:00", "Z")
+    text = f"### {data['title']} (source: {data['publisher']})\nPublished: {publication}\n"
+    if data["summary"]:
+        text += data["summary"] + "\n"
+    if data["link"]:
+        text += f"Link: {data['link']}\n"
+    return text + "\n"
+
+
+def _feed_note(discarded):
+    note = "Feed sample; not a complete news archive."
+    if discarded:
+        note += f" Skipped {discarded} malformed entries."
+    return note + "\n\n"
 
 
 def get_news_yfinance(
@@ -126,7 +188,9 @@ def get_news_yfinance(
     # returns no news. Keep the user's ticker in the report header.
     canonical = normalize_symbol(ticker)
     resolved = "" if canonical == ticker else f" (resolved to {canonical})"
-    news = yf_retry(lambda: yf.Ticker(canonical).get_news(count=article_limit)) or []
+    news, discarded = _articles(
+        yf_retry(lambda: yf.Ticker(canonical).get_news(count=article_limit))
+    )
 
     start_dt = datetime.strptime(start_date, "%Y-%m-%d")
     end_dt = datetime.strptime(end_date, "%Y-%m-%d")
@@ -135,28 +199,24 @@ def get_news_yfinance(
     filtered_count = 0
     selected = []
 
-    for article in news:
-        data = _extract_article_data(article)
-
+    for data in news:
         # Keep only articles within the requested window (look-ahead safe).
         if not in_window(data["pub_date"], start_dt, end_dt):
             continue
         selected.append(data)
 
-        news_str += f"### {data['title']} (source: {data['publisher']})\n"
-        if data["summary"]:
-            news_str += f"{data['summary']}\n"
-        if data["link"]:
-            news_str += f"Link: {data['link']}\n"
-        news_str += "\n"
+        news_str += _format_article(data)
         filtered_count += 1
         if filtered_count >= article_limit:
             break
 
-    _observe_news(selected)
+    _observe_news(selected, discarded=discarded)
     if filtered_count == 0:
+        if discarded:
+            source_attempt("yfinance", "unavailable")
+            return "DATA_UNAVAILABLE: Yahoo news contained malformed entries; no usable in-window articles were supplied."
         gap = coverage_gap(
-            (_extract_article_data(a)["pub_date"] for a in news),
+            (a["pub_date"] for a in news),
             start_date,
             end_date,
             "Yahoo Finance news",
@@ -165,7 +225,11 @@ def get_news_yfinance(
         source_attempt("yfinance", "unavailable" if gap else "empty")
         return gap or f"No news found for {ticker}{resolved} between {start_date} and {end_date}"
 
-    return f"## {ticker}{resolved} News, from {start_date} to {end_date}:\n\n{news_str}"
+    return (
+        f"## {ticker}{resolved} News, from {start_date} to {end_date}:\n\n"
+        + _feed_note(discarded)
+        + news_str
+    )
 
 
 def get_global_news_yfinance(
@@ -200,6 +264,7 @@ def get_global_news_yfinance(
     in_window_news = []
     seen_titles = set()
     attempted_queries = []
+    discarded = 0
 
     for query in search_queries:
         attempted_queries.append(query)
@@ -213,12 +278,13 @@ def get_global_news_yfinance(
             )
         )
 
-        for article in found or []:
+        parsed, invalid = _articles(found)
+        discarded += invalid
+        for data in parsed:
             # Window first: the limit counts what the run may read, so an
             # out-of-window article must not spend the budget or cut the
             # remaining searches short (#1356). Flat articles are filtered
             # on the same rule, so none can leak future news (#1007).
-            data = _extract_article_data(article)
             if not in_window(data["pub_date"], start_dt, curr_dt):
                 continue
             if data["title"] and data["title"] not in seen_titles:
@@ -229,22 +295,24 @@ def get_global_news_yfinance(
             break
 
     news_str = ""
-    _observe_news(in_window_news[:limit], search_queries=attempted_queries)
+    _observe_news(in_window_news[:limit], search_queries=attempted_queries, discarded=discarded)
     for data in in_window_news[:limit]:
-        news_str += f"### {data['title']} (source: {data['publisher']})\n"
-        if data["summary"]:
-            news_str += f"{data['summary']}\n"
-        if data["link"]:
-            news_str += f"Link: {data['link']}\n"
-        news_str += "\n"
+        news_str += _format_article(data)
 
     # Nothing fell inside the window -> say so rather than return an
     # empty-bodied report (#993).
     if not news_str:
+        if discarded:
+            source_attempt("yfinance", "unavailable")
+            return "DATA_UNAVAILABLE: Yahoo news contained malformed entries; no usable in-window articles were supplied."
         # Results merge several fuzzy searches, so their timestamps prove no
         # continuous coverage; judge the window against the present only.
         gap = coverage_gap((), start_date, curr_date, "Yahoo Finance global news", "market news")
         source_attempt("yfinance", "unavailable" if gap else "empty")
         return gap or f"No global news found between {start_date} and {curr_date}"
 
-    return f"## Global Market News, from {start_date} to {curr_date}:\n\n{news_str}"
+    return (
+        f"## Global Market News, from {start_date} to {curr_date}:\n\n"
+        + _feed_note(discarded)
+        + news_str
+    )
