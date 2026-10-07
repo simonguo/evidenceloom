@@ -157,12 +157,12 @@ export async function inspectSavedReport(version: ReportVersion, language: "zh" 
   requireDriver(body && visible(body), "report_mismatch");
   if (!body.open) body.querySelector("summary")?.click();
   const preview = await wait(() => [...body.querySelectorAll<HTMLElement>("[aria-label]")].find(candidate => candidate.getAttribute("aria-label") === (language === "zh" ? `报告版本 v${version.versionNumber} 预览` : `Report version v${version.versionNumber} preview`) && visible(candidate)) ?? null);
+  const technical = document.querySelector<HTMLDetailsElement>("#selected-report-evidence");
+  requireDriver(technical && visible(technical), "report_mismatch");
+  if (!technical.open) technical.querySelector("summary")?.click();
   const metadataTitle = language === "zh" ? "版本与运行配置" : "Version and run metadata";
-  const metadataSummary = [...preview.querySelectorAll<HTMLElement>("details > summary")].find(candidate => normalized(candidate.textContent ?? "") === metadataTitle && visible(candidate));
-  const metadata = metadataSummary?.parentElement;
-  requireDriver(metadata instanceof HTMLDetailsElement, "report_mismatch");
-  if (!metadata.open) metadataSummary!.click();
-  const text = await wait(() => normalized(metadata.textContent ?? "").includes(version.id) && [...preview.querySelectorAll(".report-markdown p")].some(p => visible(p) && normalized(p.textContent ?? "") === FIXTURE_REPORT) ? normalized(preview.textContent ?? "") : null);
+  const metadata = await wait(() => [...technical.querySelectorAll<HTMLElement>("section[aria-label]")].find(candidate => candidate.getAttribute("aria-label") === metadataTitle && visible(candidate)) ?? null);
+  const text = await wait(() => normalized(metadata.textContent ?? "").includes(version.id) && [...preview.querySelectorAll(".report-markdown p")].some(p => visible(p) && normalized(p.textContent ?? "") === FIXTURE_REPORT) ? normalized(`${preview.textContent ?? ""} ${metadata.textContent ?? ""}`) : null);
   const t = createTranslator(language);
   const metrics = [[t("llm"), String(version.stats.llmCalls)], [t("tools"), String(version.stats.toolCalls)], [t("tokens"), `${compactNumber(version.stats.tokensIn)}↑ ${compactNumber(version.stats.tokensOut)}↓`], [t("elapsed"), formatDuration(version.stats.elapsedSeconds)]];
   for (const [label, value] of metrics) {

@@ -6,7 +6,7 @@ export type SavedReportCitations = {
   numbers: ReadonlyMap<string, number>;
 };
 
-export type SavedEvidenceNavigation = (citations: SavedReportCitations, recordId: string) => void;
+export type SavedEvidenceNavigation = (citations: SavedReportCitations, recordId: string, trigger: HTMLAnchorElement) => void;
 
 export function savedEvidenceScope(taskId: string, versionId: string): string {
   return `saved-report-evidence:${encodeURIComponent(JSON.stringify([taskId, versionId]))}`;

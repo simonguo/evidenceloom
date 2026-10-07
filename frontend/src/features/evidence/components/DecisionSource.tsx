@@ -6,13 +6,14 @@ import { useEvidenceVerification } from "../hooks/EvidenceVerificationScope";
 
 /** Mounted only after a reader asks for a source. */
 export function DecisionSource({ task, recordId, language }: {
-  task: AnalysisTask; recordId: string; language: SystemLanguage;
+  task: Pick<AnalysisTask, "ticker" | "analysisDate" | "evidenceBundle" | "evidenceValidation" | "reportSections"> & { runId?: string }; recordId: string; language: SystemLanguage;
 }) {
   const zh = language === "zh";
   const [expanded, setExpanded] = useState(false);
   const { check, bundle } = useEvidenceVerification(task.evidenceBundle, task.evidenceValidation, task.reportSections);
   if (check.status === "checking") return <p role="status" className="text-sm text-zinc-400">{zh ? "正在读取来源…" : "Reading source…"}</p>;
   const record = bundle?.instrument === task.ticker && bundle.analysis_date === task.analysisDate
+    && (!task.runId || bundle.run_id === task.runId)
     ? bundle.records.find(item => item.id === recordId) : undefined;
   if (!record) return <p role="status" className="text-sm text-amber-200">{zh
     ? "这条引用的来源暂时无法核对，请勿仅凭它作出判断。"

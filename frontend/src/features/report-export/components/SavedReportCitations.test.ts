@@ -69,7 +69,7 @@ describe("saved report citation navigation", () => {
   }
   const savedRecord = (version: ReportVersion, owner = taskId) => document.getElementById(`${savedEvidenceScope(owner, version.id)}:${recordId}`) as HTMLDetailsElement;
 
-  it("mounts saved checks on citation activation, releases them on close, and follows only the selected version", async () => {
+  it("opens only the requested source, returns focus on close, and follows only the selected version", async () => {
     const first = await savedVersion("deferred-first", `First [E:${recordId}].`);
     const second = await savedVersion("deferred-second", `Second [E:${recordId}].`, 2);
     const task = { ...createFictionalDemoTask("en"), id: taskId, reportVersions: [first, second] };
@@ -82,11 +82,17 @@ describe("saved report citation navigation", () => {
     expect(savedRecord(second)).toBeNull();
     const oldLink = citationLinks()[0];
     await act(async () => oldLink.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-    expect(checks.open).toBe(true);
-    await vi.waitFor(async () => { await act(async () => {}); expect(savedRecord(second)).not.toBeNull(); });
-    expect(savedRecord(second).open).toBe(true);
-    expect(document.activeElement).toBe(savedRecord(second));
-    await act(async () => { checks.open = false; checks.dispatchEvent(new Event("toggle")); });
+    expect(checks.open).toBe(false);
+    const source = () => container.querySelector<HTMLElement>('aside[aria-label="Referenced source"]');
+    await vi.waitFor(async () => { await act(async () => {}); expect(source()?.textContent).toContain("Fictional saved input for deferred-second."); });
+    expect(document.activeElement).toBe(source());
+    expect(checks.querySelector("section")).toBeNull();
+    expect(container.textContent).not.toContain("Output format quality");
+    expect(container.textContent).not.toContain("Immutable research memory");
+    expect(decodeURIComponent(oldLink.getAttribute("href")!.slice(1))).toBe(source()!.id);
+    await act(async () => source()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(source()).toBeNull();
+    expect(document.activeElement).toBe(oldLink);
     expect(savedRecord(second)).toBeNull();
     const select = container.querySelector<HTMLSelectElement>("#report-version-select")!;
     await act(async () => { select.value = first.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -95,10 +101,13 @@ describe("saved report citation navigation", () => {
     expect(checks.open).toBe(false);
     expect(savedRecord(first)).toBeNull();
     await act(async () => citationLinks()[0].click());
-    await vi.waitFor(async () => { await act(async () => {}); expect(savedRecord(first)).not.toBeNull(); });
-    expect(savedRecord(first).open).toBe(true);
-    expect(document.activeElement).toBe(savedRecord(first));
+    await vi.waitFor(async () => { await act(async () => {}); expect(source()?.textContent).toContain("Fictional saved input for deferred-first."); });
+    expect(document.activeElement).toBe(source());
     expect(savedRecord(second)).toBeNull();
+    expect(container.textContent).not.toContain("Fictional saved input for deferred-second.");
+    await act(async () => source()!.querySelector("button")!.click());
+    expect(source()).toBeNull();
+    expect(document.activeElement).toBe(citationLinks()[0]);
     expect(JSON.stringify(task)).toBe(frozen);
   });
 
@@ -121,6 +130,34 @@ describe("saved report citation navigation", () => {
     } finally { verify.mockRestore(); }
   });
 
+  it("keeps source reading isolated from full audit tools and avoids duplicate source destinations", async () => {
+    const version = await savedVersion("two-sources", `First [E:${recordId}], second [E:${missingId}].`, 1, [recordId, missingId]);
+    const task = { ...createFictionalDemoTask("en"), id: taskId, reportVersions: [version] };
+    const verify = vi.spyOn(evidenceValidation, "verifyEvidenceBundle");
+    try {
+      await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+      expect(verify).not.toHaveBeenCalled();
+      expect(container.textContent).not.toContain("Version and run metadata");
+      await act(async () => citationLinks()[1].click());
+      const source = () => container.querySelector<HTMLElement>('aside[aria-label="Referenced source"]')!;
+      await vi.waitFor(async () => { await act(async () => {}); expect(source().textContent).toContain("Fictional saved input for two-sources."); });
+      expect(source().querySelector("h4")?.textContent).toBe("Source 2");
+      expect(source().querySelectorAll("pre")).toHaveLength(1);
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('details[data-evidence-record-id]')).toBeNull();
+      const technical = container.querySelector<HTMLDetailsElement>("#selected-report-evidence")!;
+      await act(async () => { technical.open = true; technical.dispatchEvent(new Event("toggle")); });
+      expect(technical.textContent).toContain("Version and run metadata");
+      expect(technical.textContent).toContain("Output format quality");
+      expect(savedRecord(version)).not.toBeNull();
+      const ids = [...container.querySelectorAll("[id]")].map(element => element.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      await act(async () => source().querySelector("button")!.click());
+      expect(document.activeElement).toBe(citationLinks()[1]);
+      expect(technical.open).toBe(true);
+    } finally { verify.mockRestore(); }
+  });
+
   it("does not let a late verification move focus after the reader switches versions", async () => {
     const first = await savedVersion("late-first", `First [E:${recordId}].`);
     const second = await savedVersion("late-second", `Second [E:${recordId}].`, 2);
@@ -133,16 +170,17 @@ describe("saved report citation navigation", () => {
       await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
       await waitForCitation();
       await act(async () => citationLinks()[0].click());
-      expect(container.textContent).toContain("Checking this reference…");
+      expect(container.textContent).toContain("Reading source…");
       expect(savedRecord(second)).toBeNull();
       const select = container.querySelector<HTMLSelectElement>("#report-version-select")!;
       await act(async () => { select.focus(); select.value = first.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
       await act(async () => release());
-      await vi.waitFor(async () => { await act(async () => {}); expect(savedRecord(first)).not.toBeNull(); });
+      await act(async () => {});
       expect(document.activeElement).toBe(select);
-      expect(savedRecord(first).open).toBe(false);
+      expect(savedRecord(first)).toBeNull();
       expect(savedRecord(second)).toBeNull();
-      expect(container.textContent).not.toContain("Checking this reference…");
+      expect(container.querySelector('aside[aria-label="Referenced source"]')).toBeNull();
+      expect(container.textContent).not.toContain("Reading source…");
     } finally { release(); }
   });
 
