@@ -73,7 +73,8 @@ describe("selected immutable report review", () => {
     const verify = vi.spyOn(evidenceValidation, "verifyEvidenceBundle");
     try {
       await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
-      await vi.waitFor(async () => { await act(async () => {}); expect(container.querySelector('details[data-evidence-record-id]')).not.toBeNull(); });
+      await vi.waitFor(async () => { await act(async () => {}); expect(verify).toHaveBeenCalledTimes(1); });
+      expect(container.querySelector('details[data-evidence-record-id]')).toBeNull();
       // Citation links and exact evidence targets share one selected-version check.
       // Closed identity/readiness/memory/numeric panels must not start more passes.
       expect(verify).toHaveBeenCalledTimes(1);
@@ -112,6 +113,7 @@ describe("selected immutable report review", () => {
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: currentTask, language: "en" })));
     expect(container.textContent).toContain("Second frozen report.");
     expect(container.querySelector('[aria-label="Selected saved report v2"] h3')?.textContent).toBe("Sell");
+    await openSection("#selected-report-evidence");
     expect(container.textContent).toContain("Format validated");
 
     const select = container.querySelector("select")!;
@@ -277,6 +279,7 @@ describe("selected immutable report review", () => {
     expect(context().querySelector('time[datetime="2025-02-04T11:00:00.000Z"]')).not.toBeNull();
     expect(context().querySelector('time[datetime="2025-02-03"]')).not.toBeNull();
     const checks = container.querySelector("#selected-report-evidence")!;
+    await openSection("#selected-report-evidence");
     expect(checks.textContent).toContain("Format validated");
     await act(async () => { selected.value = first.id; selected.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(context().querySelector('time[datetime="2024-01-02T10:00:00.000Z"]')).not.toBeNull();
@@ -332,6 +335,7 @@ describe("selected immutable report review", () => {
       await act(async () => root.render(createElement(ReportVersionsPanel, { task: saved, language })));
       expect(container.querySelector<HTMLSelectElement>("#report-version-select")?.value).toBe(legacy.id);
       expect(container.textContent).not.toContain(language === "zh" ? "暂无已保存报告版本" : "No saved report versions yet.");
+      await openSection("#selected-report-evidence");
       expect(container.textContent).toContain(language === "zh" ? "历史版本未记录" : "Not recorded for this historical version");
       const preview = container.querySelector("#selected-report-body")!;
       expect(preview.textContent).toContain(language === "zh" ? "仅供研究参考，不构成金融、投资、法律或交易建议" : "for research only. It is not financial, investment, legal, or trading advice");

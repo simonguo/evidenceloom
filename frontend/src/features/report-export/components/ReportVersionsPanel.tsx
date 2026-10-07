@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { IdentityInspector } from "@/features/source-identity/components/IdentityInspector";
 import { FileText, Loader2 } from "lucide-react";
 import { SavedReportHeader } from "./SavedReportHeader";
@@ -16,7 +16,7 @@ import { OutputQualityPanel } from "@/features/output-quality/components/OutputQ
 import { ReportVersionPreview } from "./ReportVersionPreview";
 import { EvidenceInspector } from "@/features/evidence/components/EvidenceInspector";
 import { ReportVersionComparison } from "./ReportVersionComparison";
-import { savedEvidenceScope } from "../lib/saved-report-citations";
+import { navigateSavedEvidence, savedEvidenceScope, type SavedEvidenceNavigation, type SavedReportCitations } from "../lib/saved-report-citations";
 import { EvidenceVerificationScope } from "@/features/evidence/hooks/EvidenceVerificationScope";
 
 export function ReportVersionsPanel({
@@ -48,6 +48,19 @@ export function ReportVersionsPanel({
   const numericRef = useRef<HTMLDetailsElement>(null);
   const [checksOpen, setChecksOpen] = useState(false);
   const [numericOpen, setNumericOpen] = useState(false);
+  const [evidenceTarget, setEvidenceTarget] = useState<{ version: typeof selectedVersion; citations: SavedReportCitations; recordId: string }>();
+  const openEvidence = useCallback<SavedEvidenceNavigation>((citations, recordId) => {
+    if (!selectedVersion || citations.scopeId !== savedEvidenceScope(task.id, selectedVersion.id)) return;
+    if (evidenceRef.current) evidenceRef.current.open = true;
+    setChecksOpen(true);
+    setEvidenceTarget({ version: selectedVersion, citations, recordId });
+  }, [task.id, selectedVersion]);
+  useLayoutEffect(() => {
+    if (!checksOpen || !evidenceTarget || !selectedVersion || !evidenceRef.current || evidenceTarget.version !== selectedVersion
+      || evidenceTarget.citations.scopeId !== savedEvidenceScope(task.id, selectedVersion.id)) return;
+    navigateSavedEvidence(evidenceTarget.citations, evidenceTarget.recordId, evidenceRef.current.ownerDocument);
+    setEvidenceTarget(undefined);
+  }, [checksOpen, evidenceTarget, selectedVersion, task.id]);
   const captureReview = beginReview && selectedVersion ? () => beginReview(task, selectedVersion.id) : undefined;
   const saveReviews = onReviews ? captureReview ? (versionId: string, attachments: ReviewAttachment[], action?: unknown) => onReviews(task.id, versionId, attachments, action)
     : (versionId: string, attachments: ReviewAttachment[]) => onReviews(task.id, versionId, attachments) : undefined;
@@ -64,7 +77,7 @@ export function ReportVersionsPanel({
             <summary className="cursor-pointer text-sm font-medium text-zinc-200 focus-visible:outline focus-visible:outline-offset-4">
               {selectedVersion.reportSections.final_trade_decision?.trim() ? (zh ? "结论与依据" : "Conclusion and reasoning") : (zh ? "已有研究" : "Available research")}
             </summary>
-            <ReportVersionPreview version={selectedVersion} taskId={task.id} origin={task.origin} language={language} />
+            <ReportVersionPreview version={selectedVersion} taskId={task.id} origin={task.origin} language={language} onNavigateEvidence={openEvidence} />
           </details>
 
           <nav aria-label={zh ? "所选报告导览" : "Selected report navigation"} className="flex flex-wrap gap-2">
@@ -77,6 +90,7 @@ export function ReportVersionsPanel({
 
           <details ref={evidenceRef} onToggle={(event) => setChecksOpen(event.currentTarget.open)} id="selected-report-evidence" aria-label={zh ? "所选版本的证据与限制" : "Evidence and limitations for the selected version"} tabIndex={-1} className="scroll-mt-24 space-y-3 rounded-lg border border-zinc-800 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
             <summary className="cursor-pointer text-sm font-medium text-zinc-200">{zh ? "来源核查" : "Source checks"}</summary>
+            {checksOpen && <>
             <div className="grid gap-3 sm:grid-cols-3">
               <VersionFact label={zh ? "版本 ID" : "Version ID"} value={selectedVersion.id} />
               <VersionFact label={zh ? "分析日期" : "Analysis Date"} value={selectedVersion.task.analysisDate} />
@@ -87,7 +101,6 @@ export function ReportVersionsPanel({
             {selectedVersion.memoryBundle && onReviews && <ExportButton label={zh ? "读取保存的评估" : "Load saved evaluation"} icon={<FileText className="size-4" />} loading={review.loading} disabled={review.loading || Boolean(exporting) || Boolean(selectedVersion.memoryValidation)} onClick={() => void review.refresh()} />}
             <OutputQualityPanel quality={selectedVersion.outputQuality} language={language} />
             <EvidenceInspector key={`evidence:${selectedVersion.id}`} recordScope={savedEvidenceScope(task.id, selectedVersion.id)} bundle={selectedVersion.evidenceBundle} invalid={selectedVersion.evidenceValidation} reports={selectedVersion.reportSections} language={language} />
-            {checksOpen && <>
               <IdentityInspector key={`identity:${selectedVersion.id}`} snapshot={selectedVersion} language={language} />
               <ReadinessInspector snapshot={selectedVersion} language={language} />
               <MemoryInspector snapshot={selectedVersion} language={language} />

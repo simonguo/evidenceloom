@@ -9,6 +9,7 @@ import { EvidenceInspector } from "@/features/evidence/components/EvidenceInspec
 import { createFictionalDemoTask } from "../fixtures/fictional-demo";
 import { savedEvidenceScope } from "../lib/saved-report-citations";
 import { ReportVersionPreview } from "./ReportVersionPreview";
+import { ReportVersionsPanel } from "./ReportVersionsPanel";
 
 const recordId = `ev-${"a".repeat(32)}`;
 const missingId = `ev-${"b".repeat(32)}`;
@@ -66,6 +67,37 @@ describe("saved report citation navigation", () => {
     await vi.waitFor(async () => { await act(async () => {}); expect(citationLinks()).toHaveLength(1); });
   }
   const savedRecord = (version: ReportVersion, owner = taskId) => document.getElementById(`${savedEvidenceScope(owner, version.id)}:${recordId}`) as HTMLDetailsElement;
+
+  it("mounts saved checks on citation activation, releases them on close, and follows only the selected version", async () => {
+    const first = await savedVersion("deferred-first", `First [E:${recordId}].`);
+    const second = await savedVersion("deferred-second", `Second [E:${recordId}].`, 2);
+    const task = { ...createFictionalDemoTask("en"), id: taskId, reportVersions: [first, second] };
+    const frozen = JSON.stringify(task);
+    await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+    await waitForCitation();
+    const checks = container.querySelector<HTMLDetailsElement>("#selected-report-evidence")!;
+    expect(checks.open).toBe(false);
+    expect(checks.querySelector("section")).toBeNull();
+    expect(savedRecord(second)).toBeNull();
+    const oldLink = citationLinks()[0];
+    await act(async () => oldLink.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(checks.open).toBe(true);
+    expect(savedRecord(second).open).toBe(true);
+    expect(document.activeElement).toBe(savedRecord(second));
+    await act(async () => { checks.open = false; checks.dispatchEvent(new Event("toggle")); });
+    expect(savedRecord(second)).toBeNull();
+    const select = container.querySelector<HTMLSelectElement>("#report-version-select")!;
+    await act(async () => { select.value = first.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    await waitForCitation();
+    await act(async () => oldLink.click());
+    expect(checks.open).toBe(false);
+    expect(savedRecord(first)).toBeNull();
+    await act(async () => citationLinks()[0].click());
+    expect(savedRecord(first).open).toBe(true);
+    expect(document.activeElement).toBe(savedRecord(first));
+    expect(savedRecord(second)).toBeNull();
+    expect(JSON.stringify(task)).toBe(frozen);
+  });
 
   it("reads the saved decision first and parses secondary reports only when opened", async () => {
     const original = createFictionalDemoTask("en").reportVersions[0];
