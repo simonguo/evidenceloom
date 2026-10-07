@@ -50,6 +50,15 @@ class VendorUnavailableError(VendorError):
     """
 
 
+class UnavailableData(str):
+    """A public unavailable notice that still allows a configured fallback.
+
+    Adapters historically return these notices to direct callers. Keep that
+    string contract, but let routing recognize failure without interpreting
+    arbitrary news prose or throwing away a useful coverage explanation.
+    """
+
+
 class VendorNotConfiguredError(VendorError, ValueError):
     """A vendor was selected but its API key/configuration is missing.
 

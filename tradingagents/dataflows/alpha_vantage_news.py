@@ -6,6 +6,7 @@ from .config import get_config
 from .date_window import withhold_undisclosed_trades
 from tradingagents.evidence import observe_source
 from .evidence_utils import business_fields, source_attempt
+from .errors import UnavailableData
 
 
 def _observed_news(result, start_date, end_date, limit=None, *, requested_topics=None):
@@ -13,10 +14,10 @@ def _observed_news(result, start_date, end_date, limit=None, *, requested_topics
         payload = json.loads(result) if isinstance(result, str) else result
     except (json.JSONDecodeError, TypeError):
         source_attempt("alpha_vantage", "unavailable")
-        return "DATA_UNAVAILABLE: Alpha Vantage returned malformed news data."
+        return UnavailableData("DATA_UNAVAILABLE: Alpha Vantage returned malformed news data.")
     if not isinstance(payload, dict) or not isinstance(payload.get("feed"), list):
         source_attempt("alpha_vantage", "unavailable")
-        return "DATA_UNAVAILABLE: Alpha Vantage returned unexpected news data."
+        return UnavailableData("DATA_UNAVAILABLE: Alpha Vantage returned unexpected news data.")
     start = datetime.strptime(start_date, "%Y-%m-%d")
     end = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
     rows = []
@@ -183,7 +184,7 @@ def get_insider_transactions(symbol: str, curr_date: str | None = None) -> dict[
         payload = None
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         source_attempt("alpha_vantage", "unavailable")
-        return "DATA_UNAVAILABLE: Alpha Vantage returned unexpected insider data."
+        return UnavailableData("DATA_UNAVAILABLE: Alpha Vantage returned unexpected insider data.")
     allowed = (
         "transaction_date",
         "ticker",

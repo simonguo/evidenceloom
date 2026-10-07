@@ -28,7 +28,12 @@ from .akshare_fundamentals import (
     get_income_statement as get_akshare_income_statement,
 )
 from .alpha_vantage_common import AlphaVantageRateLimitError as AlphaVantageRateLimitError
-from .errors import NoMarketDataError, VendorNotConfiguredError, VendorUnavailableError
+from .errors import (
+    NoMarketDataError,
+    VendorNotConfiguredError,
+    VendorUnavailableError,
+    UnavailableData,
+)
 from .evidence_utils import attempt_count
 import logging
 import time
@@ -234,6 +239,7 @@ def _route_to_vendor(method: str, *args, **kwargs):
 
     last_no_data = None
     last_unavailable = None
+    unavailable_notice = None
     not_configured = None
     failed = None
     for vendor in chain:
@@ -248,6 +254,11 @@ def _route_to_vendor(method: str, *args, **kwargs):
 
         try:
             result = impl(*args, **kwargs)
+            if isinstance(result, UnavailableData):
+                record_attempt("unavailable")
+                last_unavailable = VendorUnavailableError("Adapter returned unavailable data")
+                unavailable_notice = result
+                continue
             record_attempt(_attempt_status(result))
             return result
         except VendorNotConfiguredError as exc:
@@ -267,7 +278,7 @@ def _route_to_vendor(method: str, *args, **kwargs):
             failed = exc
 
     if last_unavailable is not None or failed is not None:
-        return vendor_unavailable(method, last_unavailable or failed)
+        return unavailable_notice or vendor_unavailable(method, last_unavailable or failed)
     if last_no_data is not None:
         return no_data_available(last_no_data)
     if not_configured is not None:

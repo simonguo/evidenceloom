@@ -9,7 +9,7 @@ from dateutil.relativedelta import relativedelta
 
 from tradingagents.dataflows.config import get_config
 from tradingagents.dataflows.date_window import coverage_gap, in_window, to_utc
-from tradingagents.dataflows.errors import VendorUnavailableError
+from tradingagents.dataflows.errors import VendorUnavailableError, UnavailableData
 from tradingagents.dataflows.symbol_utils import normalize_symbol
 from tradingagents.dataflows.yfinance_common import yf_retry
 from tradingagents.evidence import observe_source
@@ -214,7 +214,9 @@ def get_news_yfinance(
     if filtered_count == 0:
         if discarded:
             source_attempt("yfinance", "unavailable")
-            return "DATA_UNAVAILABLE: Yahoo news contained malformed entries; no usable in-window articles were supplied."
+            return UnavailableData(
+                "DATA_UNAVAILABLE: Yahoo news contained malformed entries; no usable in-window articles were supplied."
+            )
         gap = coverage_gap(
             (a["pub_date"] for a in news),
             start_date,
@@ -223,7 +225,11 @@ def get_news_yfinance(
             f"news for {ticker}{resolved}",
         )
         source_attempt("yfinance", "unavailable" if gap else "empty")
-        return gap or f"No news found for {ticker}{resolved} between {start_date} and {end_date}"
+        return (
+            UnavailableData(gap)
+            if gap
+            else f"No news found for {ticker}{resolved} between {start_date} and {end_date}"
+        )
 
     return (
         f"## {ticker}{resolved} News, from {start_date} to {end_date}:\n\n"
@@ -304,12 +310,18 @@ def get_global_news_yfinance(
     if not news_str:
         if discarded:
             source_attempt("yfinance", "unavailable")
-            return "DATA_UNAVAILABLE: Yahoo news contained malformed entries; no usable in-window articles were supplied."
+            return UnavailableData(
+                "DATA_UNAVAILABLE: Yahoo news contained malformed entries; no usable in-window articles were supplied."
+            )
         # Results merge several fuzzy searches, so their timestamps prove no
         # continuous coverage; judge the window against the present only.
         gap = coverage_gap((), start_date, curr_date, "Yahoo Finance global news", "market news")
         source_attempt("yfinance", "unavailable" if gap else "empty")
-        return gap or f"No global news found between {start_date} and {curr_date}"
+        return (
+            UnavailableData(gap)
+            if gap
+            else f"No global news found between {start_date} and {curr_date}"
+        )
 
     return (
         f"## Global Market News, from {start_date} to {curr_date}:\n\n"
