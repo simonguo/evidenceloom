@@ -14,14 +14,17 @@ export function NativeAnalysisControls({ view, label, language, onWatch, onStop,
   onWatch: () => void; onStop: () => void; onResult: () => void; onCleanup: () => void; onDismiss: () => void;
 }) {
   const t = createTranslator(language);
+  const dismiss = () => { onDismiss(); document.getElementById(NATIVE_ANALYSIS_STATUS_ID)?.focus(); };
   const feedback = view.refreshing || view.refreshOutcome;
   const message = feedback
     ? view.refreshing ? "analysisRefreshing" : view.refreshOutcome === "interrupted" ? "analysisRefreshInterrupted" : view.refreshOutcome === "unavailable" ? "analysisRefreshUnavailable" : "analysisRefreshBlocked"
     : view.phase === "stopping" ? "analysisStopping" : view.phase === "cleanup_failed" ? "analysisCleanupUnconfirmed" : view.taskId === null ? "analysisRecoveryUnconfirmed" : "analysisRecoveryBlocked";
-  return <aside id={NATIVE_ANALYSIS_CONTROLS_ID} role="alert" aria-label={t("analysisRecoveryTitle")} className="fixed bottom-5 left-5 z-50 max-w-md rounded-lg border border-amber-800 bg-zinc-950 p-4 text-sm text-amber-100">
+  return <aside id={NATIVE_ANALYSIS_CONTROLS_ID} role="alert" aria-label={t("analysisRecoveryTitle")} onKeyDown={event => {
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); dismiss(); }
+  }} className="fixed bottom-5 left-5 right-5 z-50 max-w-md rounded-lg border border-amber-800 bg-zinc-950 p-4 text-sm text-amber-100">
     <div className="flex items-start justify-between gap-3">
       <p className="font-semibold">{label ?? t("analysisRecoveryTitle")}</p>
-      <button type="button" aria-label={t("dismissAnalysisRecovery")} title={t("dismissAnalysisRecovery")} className="inline-flex size-7 shrink-0 items-center justify-center rounded text-amber-200 transition hover:bg-amber-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300" onClick={() => { onDismiss(); document.getElementById(NATIVE_ANALYSIS_STATUS_ID)?.focus(); }}><X className="size-4" aria-hidden="true" /></button>
+      <button type="button" aria-label={t("dismissAnalysisRecovery")} title={t("dismissAnalysisRecovery")} className="inline-flex size-7 shrink-0 items-center justify-center rounded text-amber-200 transition hover:bg-amber-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300" onClick={dismiss}><X className="size-4" aria-hidden="true" /></button>
     </div>
     <p role={feedback ? "status" : undefined} aria-live={feedback ? "polite" : undefined} className="mt-2">{t(message)}</p>
     <div className="mt-3 flex flex-wrap gap-2">

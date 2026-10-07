@@ -124,7 +124,7 @@ describe("global native controls through the actual Provider", () => {
     await act(async () => center.retryNativeResult());
     expect(recoveryLoads).toBe(loadsAfterFailure + 1);
     expect(center.nativeAnalysis).not.toBeNull();
-    expect(center.notice).toContain("Refresh failed");
+    expect(center.notice).not.toContain("Refresh failed");
     expect(center.nativeAnalysis?.refreshOutcome).toBe("unavailable");
     expect(calls("query_analysis_attachment")).toHaveLength(oldAttachmentQueries);
     sqlUnavailable = false;
@@ -168,7 +168,7 @@ describe("global native controls through the actual Provider", () => {
     expect(center.nativeAnalysis?.phase).toBe("result_pending");
     expect(center.nativeAnalysis?.attached).toBe(true);
     expect(center.nativeAnalysis?.refreshOutcome).toBe("blocked");
-    expect(center.notice).toContain("Refresh completed");
+    expect(center.notice).not.toContain("Refresh completed");
     expect(fixture.calls.some((call) => ["reserve_analysis", "start_analysis", "stop_analysis"].includes(call.command))).toBe(false);
   });
 });

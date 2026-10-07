@@ -112,7 +112,8 @@ describe("desktop analysis recovery through the actual Provider and queue", () =
     expect(element.querySelector('[role="status"]')?.textContent).toBe("Checking analysis state…");
     await act(async () => { barrier.resolve(); await pending; });
     expect(element.querySelector('[role="status"]')?.textContent).toContain("previous run was interrupted");
-    expect(center.notice).toContain("Saved reports are retained"); expect(center.nativeAnalysis?.refreshing).toBe(false);
+    expect(center.notice).toBe(""); expect(center.nativeAnalysis?.refreshing).toBe(false);
+    expect(element.textContent?.split("Saved reports are retained")).toHaveLength(2);
     expect(center.nativeAnalysis?.refreshOutcome).toBe("interrupted");
     expect(center.getTask(saved.id)?.reportSections.market_report).toBe(originalReport);
     expect(interrupted).toMatchObject({ latestSeq: "118", appliedSeq: "104", sealedThroughSeq: null, cleanupState: "failed" });
@@ -166,6 +167,33 @@ describe("desktop analysis recovery through the actual Provider and queue", () =
     expect(element.querySelector("aside[role=alert]")?.textContent).toContain("previous run was interrupted");
     expect(reopen.getAttribute("aria-expanded")).toBe("true");
     expect(center.getTask(saved.id)?.reportSections).toEqual(saved.reportSections);
+    const dismiss = element.querySelector<HTMLButtonElement>('button[aria-label="Dismiss analysis status"]')!;
+    await act(async () => { dismiss.focus(); dismiss.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(element.querySelector("aside[role=alert]")).toBeNull();
+    expect(element.textContent).not.toContain("previous run was interrupted");
+    expect(document.activeElement).toBe(reopen);
+    expect(reopen.textContent).toBe("Queue paused");
+    expect(ipc.invoke.mock.calls).toHaveLength(ipcCount);
+    expect(center.nativeAnalysis?.refreshOutcome).toBe("interrupted");
+  });
+
+  it.each([false, true])("preserves an unrelated notice when a refresh finishes (unavailable=%s)", async (unavailable) => {
+    const failed = { ...task(), id: "owned-A", status: "error" as const };
+    rows = new Map([[failed.id, failed]]); heads.delete("owned-B"); refreshFailure = true;
+    await mount();
+    await act(async () => center.dismissNativeAnalysis());
+    const barrier = deferred<void>(); recoveryRead = barrier.promise;
+    refreshFailure = unavailable;
+    let pending!: Promise<void>;
+    await act(async () => { pending = center.retryNativeResult(); });
+    expect(element.querySelector("aside[role=alert]")).not.toBeNull();
+    await act(async () => center.setNotice("A separate report operation needs attention."));
+    await act(async () => { barrier.resolve(); await pending; });
+    expect(center.notice).toBe("A separate report operation needs attention.");
+    expect(element.textContent).toContain(center.notice);
+    if (unavailable) expect(center.nativeAnalysis?.refreshOutcome).toBe("unavailable");
+    else expect(center.nativeAnalysis).toBeNull();
+    expect(calls("reserve_analysis")).toHaveLength(0); expect(calls("start_analysis")).toHaveLength(0);
   });
   it("does not refresh a replacement Provider after a held bootstrap retry from the old lifetime resolves", async () => {
     const failed = { ...task(), id: "owned-A", status: "error" as const };

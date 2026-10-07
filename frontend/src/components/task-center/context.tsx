@@ -3,6 +3,7 @@
 import { NativeAnalysisControls } from "@/features/analysis-recovery/components/NativeAnalysisControls";
 import type { AnalysisRefreshOutcome, NativeAnalysisView } from "@/features/analysis-recovery/components/NativeAnalysisControls";
 import { AttachedRunConsumer, captureAttachment } from "@/features/analysis-recovery/lib/attachment";
+import { clearRecoveryNotice, recoveryBootstrapNotice, recoveryStorageNotice } from "@/features/analysis-recovery/lib/notices";
 import type { RecoveryPhase, RuntimeObservation } from "@/features/analysis-recovery/types";
 import { normalizeIdentityTasks, normalizeIdentityTaskFields, verifyIdentityTask } from "@/features/source-identity/lib/tasks";
 import { identityFromEvent } from "@/features/source-identity/lib/validation";
@@ -252,7 +253,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
             }
           }
           tasksRef.current = normalizedTasks; setTasks(normalizedTasks); mutations.seal();
-          try { await refreshAnalysisRecovery(); } catch { setNotice("Native analysis state could not be confirmed. Dispatch remains paused."); }
+          try { await refreshAnalysisRecovery(); } catch { setNotice(recoveryBootstrapNotice); }
           if (snapshot.secretMigrationError) setNotice(snapshot.secretMigrationError);
           else if (!legacy.tasks?.length || legacyImported || snapshot.storage?.legacyTaskImportAllowed) clearLegacyDesktopData();
         }
@@ -277,7 +278,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         if (mutationsRef.current !== mutations) return;
         setSettings(sessionSafeSettings(legacy.settings ?? defaultGlobalSettings()));
         setTasks(normalizeIdentityTasks(normalizeNumericTasks(normalizeReadinessTasks(normalizeMemoryTasks((displaySnapshot?.tasks ?? legacy.tasks ?? []).map(normalizeTaskRuntimeState))))));
-        setNotice("Desktop storage and native analysis state could not be confirmed. The displayed reports have not been confirmed saved. Dispatch remains paused.");
+        setNotice(recoveryStorageNotice);
         setNativeBlocked(nativeCutUnavailable || !recoveryRuntimeRef.current || !gateReady(recoveryRuntimeRef.current)); setRecoveryReady(false);
       }).finally(() => { bootstrapInFlight = undefined; if (mutationsRef.current === mutations) setHydrated(true); });
       return bootstrapInFlight;
@@ -545,7 +546,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         if (attachedRef.current !== session || mutationsRef.current !== mutations) return;
         if (runtime) { recoveryRuntimeRef.current = runtime; setNativeObservation(runtime); }
         setAttachmentPhase(phase); setRecoveryReady(phase === "ready" && !!runtime && gateReady(runtime));
-        if (phase === "ready") { setNativeBlocked(false); setAttached(false); setNotice(""); }
+        if (phase === "ready") { setNativeBlocked(false); setAttached(false); setNotice(clearRecoveryNotice); }
       },
     });
     attachedRef.current?.dispose(); attachedRef.current = session; setAttached(true); setAttachmentPhase("checking"); setRecoveryReady(false);
@@ -566,13 +567,12 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         if (mutationsRef.current !== lifetime) return;
         const ready = await refreshAnalysisRecovery();
         if (mutationsRef.current !== lifetime) return;
-        if (ready === true) { setNativeRefreshOutcome(null); setNotice(""); }
+        if (ready === true) { setNativeRefreshOutcome(null); setNotice(clearRecoveryNotice); }
         else {
           const outcome = recoveryInterruptedRef.current ? "interrupted" : "blocked";
           setNativeRefreshOutcome(outcome);
-          setNotice(t(outcome === "interrupted" ? "analysisRefreshInterrupted" : "analysisRefreshBlocked"));
         }
-      } catch { if (mutationsRef.current === lifetime) { setRecoveryReady(false); setNativeRefreshOutcome("unavailable"); setNotice(t("analysisRefreshUnavailable")); } }
+      } catch { if (mutationsRef.current === lifetime) { setRecoveryReady(false); setNativeRefreshOutcome("unavailable"); } }
       return;
     }
     try { await session.retryResult(); } catch { if (attachedRef.current === session) setNotice(t("analysisResultPending")); }
@@ -580,6 +580,8 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
   function retryNativeResult(): Promise<void> {
     if (nativeRefreshRef.current) return nativeRefreshRef.current;
     const lifetime = mutationsRef.current;
+    setDismissedNativeAnalysisScope(null);
+    setNotice(clearRecoveryNotice);
     setNativeRefreshing(true); setNativeRefreshOutcome(null);
     const attempt = retryNativeResultAttempt().finally(() => {
       if (nativeRefreshRef.current === attempt) {
