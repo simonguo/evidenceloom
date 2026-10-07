@@ -11,6 +11,7 @@ export function SegmentedControl({ items, value, onChange }: { items: Array<{ ke
               <button
                 key={item.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onChange(item.key)}
                 className={clsx(
                   "whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition",

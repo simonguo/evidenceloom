@@ -1,10 +1,10 @@
 "use client";
 
 import ReactMarkdown from "react-markdown";
-import type { ComponentProps } from "react";
+import { memo, type ComponentProps } from "react";
 import remarkGfm from "remark-gfm";
 
-export function ReportMarkdown({ content, remarkPlugins = [], components }: {
+export const ReportMarkdown = memo(function ReportMarkdown({ content, remarkPlugins = [], components }: {
   content: string;
   remarkPlugins?: ComponentProps<typeof ReactMarkdown>["remarkPlugins"];
   components?: ComponentProps<typeof ReactMarkdown>["components"];
@@ -18,4 +18,4 @@ export function ReportMarkdown({ content, remarkPlugins = [], components }: {
       {content}
     </ReactMarkdown>
   );
-}
+});

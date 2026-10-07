@@ -65,6 +65,17 @@ describe("saved report citation navigation", () => {
   }
   const savedRecord = (version: ReportVersion, owner = taskId) => document.getElementById(`${savedEvidenceScope(owner, version.id)}:${recordId}`) as HTMLDetailsElement;
 
+  it("reads the saved decision first and parses secondary reports only when opened", async () => {
+    const original = createFictionalDemoTask("en").reportVersions[0];
+    const version = { ...original, evidenceBundle: undefined, reportSections: { final_trade_decision: "OWNED-SAVED-DECISION", market_report: "OWNED-SECONDARY-RESEARCH" } };
+    const frozen = JSON.stringify(version);
+    await act(async () => root.render(createElement(ReportVersionPreview, { version, taskId, origin: "analysis", language: "en" })));
+    expect(container.textContent).toContain("OWNED-SAVED-DECISION"); expect(container.textContent).not.toContain("OWNED-SECONDARY-RESEARCH");
+    const secondary = [...container.querySelectorAll<HTMLDetailsElement>("details")].find((item) => item.getAttribute("aria-label"))!;
+    await act(async () => { secondary.open = true; secondary.dispatchEvent(new Event("toggle")); });
+    expect(secondary.textContent).toContain("OWNED-SECONDARY-RESEARCH"); expect(JSON.stringify(version)).toBe(frozen);
+  });
+
   it("opens and focuses the actual saved record on click or Enter without opening its live counterpart", async () => {
     const version = await savedVersion("version:one/owned", `Saved statement [E:${recordId}].`);
     const original = JSON.stringify(version);

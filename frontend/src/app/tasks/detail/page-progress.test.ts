@@ -27,6 +27,7 @@ describe("task detail shows confirmed agent activity", () => {
   };
   const newsCard = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("新闻分析师"))!;
   async function render() { await act(async () => root.render(createElement(Page))); }
+  async function openResearch() { await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "研究过程")!.click()); }
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); displayStatus = "result_pending";
     control.center.mockReturnValue({ getTask: () => task, getTaskIdentity: () => task.id, getTaskDisplayStatus: () => displayStatus, settings: { ...defaultGlobalSettings(), systemLanguage: "zh" },
@@ -37,7 +38,7 @@ describe("task detail shows confirmed agent activity", () => {
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
   it("marks a stale working snapshot as sync pending and keeps its saved process available", async () => {
-    await render();
+    await render(); await openResearch();
     expect(container.textContent).toContain("待确认结果"); expect(container.textContent).toContain("以下为上次确认的状态");
     expect(newsCard().textContent).toContain("待同步"); expect(newsCard().textContent).not.toContain("工作中");
     expect(newsCard().classList.contains("agent-card-working")).toBe(false);
@@ -49,7 +50,7 @@ describe("task detail shows confirmed agent activity", () => {
   });
 
   it("shows working only while native execution is running even when SQL normalizes the stored task to stopped", async () => {
-    displayStatus = "running"; await render();
+    displayStatus = "running"; await render(); await openResearch();
     expect(newsCard().textContent).toContain("工作中"); expect(newsCard().classList.contains("agent-card-working")).toBe(true);
     expect(container.textContent).not.toContain("以下为上次确认的状态");
     displayStatus = "stopped"; await render();

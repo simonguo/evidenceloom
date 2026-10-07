@@ -1,36 +1,26 @@
 "use client";
-import { IdentityInspector } from "@/features/source-identity/components/IdentityInspector";
-
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import clsx from "clsx";
-import { Activity, BarChart3, BrainCircuit, FileText, FlaskConical, Loader2, MoreHorizontal, Play, Square, Trash2, X } from "lucide-react";
+import { FileText, FlaskConical, Loader2, MoreHorizontal, Play, Square, Trash2, X } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { getRuntimeAdapter } from "@/lib/runtime";
 import { agentTeams, type OhlcvBar } from "@/lib/types";
 import { useTaskCenter } from "@/components/task-center/context";
 import {
   assetTypeLabel,
-  compactNumber,
-  depthLabel,
   formatDateTime,
-  formatDuration,
 } from "@/components/task-center/utils";
 import { AgentTeamCard } from "@/components/task-center/components/AgentTeamCard";
 import { AgentProcessDrawer } from "@/components/task-center/components/AgentProcessDrawer";
-import { MetricCard } from "@/components/task-center/components/MetricCard";
 import { Panel } from "@/components/task-center/components/Panel";
 import { SegmentedControl } from "@/components/task-center/components/SegmentedControl";
 import { StatusPill } from "@/components/task-center/components/StatusPill";
-import { EventStream } from "@/components/task-center/components/EventStream";
-import { DecisionSummaryCard } from "@/components/task-center/components/DecisionSummaryCard";
-import { ReportVersionsPanel } from "@/features/report-export";
-import { ReadinessInspector } from "@/features/research-readiness/components/ReadinessInspector";
-import { MemoryInspector } from "@/features/memory/components/MemoryInspector";
-import { OutputQualityPanel } from "@/features/output-quality/components/OutputQualityPanel";
-import { EvidenceInspector } from "@/features/evidence/components/EvidenceInspector";
+import { TaskDecisionReport } from "@/components/task-center/components/TaskDecisionReport";
+
+const ReportVersionsPanel = dynamic(() => import("@/features/report-export/components/ReportVersionsPanel").then((module) => module.ReportVersionsPanel));
+const TaskRunDetails = dynamic(() => import("@/components/task-center/components/TaskRunDetails").then((module) => module.TaskRunDetails));
 
 const CandlestickChart = dynamic(
   () => import("@/components/charts/CandlestickChart").then((module) => module.CandlestickChart),
@@ -75,6 +65,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   const identity = task && getTaskIdentity ? getTaskIdentity(task) : taskId;
   const selectionRef = useRef({ taskId, identity });
   const deletionAttemptRef = useRef<{ selection: { taskId: string; identity: object | string | undefined } } | null>(null);
+  const historyNavigationRef = useRef<typeof selectionRef.current | null>(null);
   if (selectionRef.current.taskId !== taskId || selectionRef.current.identity !== identity) selectionRef.current = { taskId, identity };
   const activeReports = Object.entries(task?.reportSections ?? {}).filter(([, content]) => Boolean(content));
 
@@ -130,10 +121,9 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   }, [activeTopTab, task?.origin, task?.ticker, task?.analysisDate, settings]);
 
   useEffect(() => {
-    if (task?.origin === "demo" && activeTopTab !== "overview") {
-      setActiveTopTab("overview");
-    }
-  }, [activeTopTab, task?.origin]);
+    historyNavigationRef.current = null;
+    setActiveTopTab(window.location.hash === "#report-history" ? "history" : "overview");
+  }, [taskId]);
 
   useEffect(() => {
     if (!reportDrawerOpen) return;
@@ -174,15 +164,20 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
     .filter((team) => team.agents.length > 0);
   const displayStatus = getTaskDisplayStatus?.(task) ?? task.status;
   const queuePosition = displayStatus === "queued" ? getQueuePosition(task.id) : null;
-  const topTabs = task.origin === "demo"
-    ? [{ key: "overview", label: settings.systemLanguage === "en" ? "Overview" : "任务概览" }]
-    : settings.systemLanguage === "en"
-      ? [{ key: "overview", label: "Overview" }, { key: "chart", label: "Candles" }]
-      : [{ key: "overview", label: "任务概览" }, { key: "chart", label: "K 线图" }];
+  const zh = settings.systemLanguage === "zh";
+  const topTabs = [
+    { key: "overview", label: zh ? "决策" : "Decision" },
+    { key: "research", label: zh ? "研究过程" : "Research" },
+    { key: "history", label: zh ? "报告历史" : "Report history" },
+    ...(task.origin === "demo" ? [] : [{ key: "chart", label: zh ? "K 线图" : "Candles" }]),
+    { key: "details", label: zh ? "运行与核查" : "Run details" },
+  ];
   const openAgentDrawer = (agent: string) => {
     setDrawerAgent(agent);
     setReportDrawerOpen(true);
   };
+  const openHistory = () => { historyNavigationRef.current = selectionRef.current; setActiveTopTab("history"); };
+  const changeTab = (tab: string) => { historyNavigationRef.current = null; setActiveTopTab(tab); };
 
   const reportDrawer = reportDrawerOpen && drawerAgent && mounted
     ? (
@@ -203,7 +198,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
       <section className="rounded-xl border border-zinc-900 bg-black p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="mb-2 text-xs font-medium text-zinc-400">{settings.systemLanguage === "zh" ? "当前任务" : "Current task"}</p>
+            <p className="mb-2 text-xs font-medium text-zinc-400">{zh ? "研究报告" : "Research report"}</p>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-3xl font-semibold text-white">{task.ticker}</h2>
               <StatusPill status={task.status} taskId={task.id} />
@@ -216,12 +211,15 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
             </div>
             {task.instrumentName && <div className="mt-2 text-lg font-medium text-zinc-300">{task.instrumentName}</div>}
             <p className="mt-2 text-sm text-zinc-500">
-              {task.analysisDate} · {assetTypeLabel(task.assetType, settings.systemLanguage)} · {depthLabel(task.researchDepth, settings.systemLanguage)} · {task.analysts.join(", ")} · {t("createdAt")} {formatDateTime(task.createdAt)}
+              {task.analysisDate} · {assetTypeLabel(task.assetType, settings.systemLanguage)} · {t("createdAt")} {formatDateTime(task.createdAt)}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {task.reportVersions.length > 0 && (
-              <a href="#saved-report-versions" className="inline-flex items-center gap-2 rounded-md border border-sky-800 px-3 py-2 text-sm text-sky-200 transition hover:border-sky-500 hover:bg-sky-950/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+              <a href="#report-history" onClick={(event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault(); openHistory();
+              }} className="inline-flex items-center gap-2 rounded-md border border-sky-800 px-3 py-2 text-sm text-sky-200 transition hover:border-sky-500 hover:bg-sky-950/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
                 <FileText className="size-4" aria-hidden="true" />
                 {settings.systemLanguage === "zh" ? "查看已存报告" : "View saved reports"}
               </a>
@@ -280,28 +278,22 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
           </div>
         )}
         <div className="mt-5 border-t border-zinc-900 pt-5">
-          <SegmentedControl items={topTabs} value={activeTopTab} onChange={setActiveTopTab} />
+          <SegmentedControl items={topTabs} value={activeTopTab} onChange={changeTab} />
           {activeTopTab === "overview" ? (
-            <div className="mt-5 space-y-5">
-              <div className="grid gap-3 sm:grid-cols-4">
-                <MetricCard icon={<Activity className="size-5" />} label={t("llm")} value={task.stats.llmCalls.toString()} description={t("metricLlmDescription")} />
-                <MetricCard icon={<BarChart3 className="size-5" />} label={t("tools")} value={task.stats.toolCalls.toString()} description={t("metricToolsDescription")} />
-                <MetricCard icon={<BrainCircuit className="size-5" />} label={t("tokens")} value={`${compactNumber(task.stats.tokensIn)}↑ ${compactNumber(task.stats.tokensOut)}↓`} description={t("metricTokensDescription")} />
-                <MetricCard icon={<Loader2 className={clsx("size-5", task.status === "running" && "animate-spin")} />} label={t("elapsed")} value={formatDuration(task.stats.elapsedSeconds)} description={t("metricElapsedDescription")} />
-              </div>
-              <DecisionSummaryCard
-                decision={task.decision}
-                error={task.error}
-                language={settings.systemLanguage}
-                hasDetails={Boolean(task.reportSections.final_trade_decision?.trim())}
-                onOpen={() => openAgentDrawer("Portfolio Manager")}
-              />
-              <OutputQualityPanel quality={task.outputQuality} language={settings.systemLanguage} />
-              <IdentityInspector snapshot={task} language={settings.systemLanguage} />
-      <ReadinessInspector snapshot={task} language={settings.systemLanguage} />
-              <EvidenceInspector bundle={task.evidenceBundle} invalid={task.evidenceValidation} reports={task.reportSections} checkReportCitations={task.status === "completed"} language={settings.systemLanguage} />
-              <MemoryInspector snapshot={task} language={settings.systemLanguage} />
-            </div>
+            <div className="mt-5"><TaskDecisionReport task={task} status={displayStatus} language={settings.systemLanguage} onHistory={openHistory} onResearch={() => changeTab("research")} /></div>
+          ) : activeTopTab === "history" ? (
+            <div id="report-history" aria-label={zh ? "报告历史" : "Report history"} tabIndex={-1} ref={(node) => {
+              if (node && historyNavigationRef.current === selectionRef.current) {
+                historyNavigationRef.current = null; node.focus(); node.scrollIntoView?.({ block: "start" });
+              }
+            }} className="mt-5 scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} /></div>
+          ) : activeTopTab === "details" ? (
+            <div className="mt-5"><TaskRunDetails task={task} language={settings.systemLanguage} /></div>
+          ) : activeTopTab === "research" ? (
+            <div className="mt-5"><Panel title={t("agentProgressReports")}>
+              {(displayStatus === "result_pending" || displayStatus === "cleanup_failed") && <p role="status" className="mb-5 rounded-lg border border-amber-900/70 bg-amber-950/20 px-4 py-3 text-sm text-amber-200">{t("agentProgressUnconfirmed")}</p>}
+              {visibleTeams.length === 0 && activeReports.length === 0 ? <p className="text-sm text-zinc-500">{t("workflowEmpty")}</p> : <div className="grid gap-4 lg:grid-cols-2">{visibleTeams.map((team) => <AgentTeamCard key={team.team} team={team.team} agents={team.agents} statuses={task.agentStatuses} taskStatus={displayStatus} activeReports={activeReports.map(([key]) => key)} activeAgent={drawerAgent} language={settings.systemLanguage} onSelectAgent={openAgentDrawer} />)}</div>}
+            </Panel></div>
           ) : (
             <div className="mt-5">
               {chartLoading ? (
@@ -322,37 +314,6 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
             </div>
           )}
         </div>
-      </section>
-
-      <ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} />
-
-      <section className="space-y-6">
-        <Panel title={t("agentProgressReports")} sticky>
-          {(displayStatus === "result_pending" || displayStatus === "cleanup_failed") && <p role="status" className="mb-5 rounded-lg border border-amber-900/70 bg-amber-950/20 px-4 py-3 text-sm text-amber-200">{t("agentProgressUnconfirmed")}</p>}
-          {visibleTeams.length === 0 && activeReports.length === 0 ? <p className="text-sm text-zinc-500">{t("workflowEmpty")}</p> : (
-            <div className="space-y-5">
-              <div className="grid gap-4 lg:grid-cols-2">
-                {visibleTeams.map((team) => (
-                  <AgentTeamCard
-                    key={team.team}
-                    team={team.team}
-                    agents={team.agents}
-                    statuses={task.agentStatuses}
-                    taskStatus={displayStatus}
-                    activeReports={activeReports.map(([key]) => key)}
-                    activeAgent={drawerAgent}
-                    language={settings.systemLanguage}
-                    onSelectAgent={openAgentDrawer}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-        </Panel>
-
-        <Panel title={t("eventStream")} sticky>
-          <EventStream key={task.id} logs={task.logs} language={settings.systemLanguage} />
-        </Panel>
       </section>
 
       {reportDrawer}

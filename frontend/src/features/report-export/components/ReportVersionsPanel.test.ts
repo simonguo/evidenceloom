@@ -7,6 +7,7 @@ import { ReportVersionsPanel } from "./ReportVersionsPanel";
 import { numericFixture } from "@/features/numeric-review/fixtures/fictional-numeric";
 import { proxyTargetMemoryTask, targetMemoryReviewFor } from "@/features/memory/fixtures/target-memory";
 import { loadTasks } from "@/features/persistence/local-storage";
+import * as evidenceValidation from "@/features/evidence/lib/validation";
 
 const { saveTextExport } = vi.hoisted(() => ({ saveTextExport: vi.fn() }));
 vi.mock("@/lib/runtime", () => ({ getRuntimeAdapter: () => ({ saveTextExport }) }));
@@ -14,6 +15,10 @@ vi.mock("@/lib/runtime", () => ({ getRuntimeAdapter: () => ({ saveTextExport }) 
 describe("selected immutable report review", () => {
   let container: HTMLDivElement;
   let root: Root;
+  async function openSection(id: string) {
+    const section = container.querySelector<HTMLDetailsElement>(id)!;
+    await act(async () => { section.open = true; section.dispatchEvent(new Event("toggle")); });
+  }
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -27,6 +32,8 @@ describe("selected immutable report review", () => {
   it("replaces the combined saved numeric panel on legacy selection and restores only the selected receipt", async () => {
     const task = numericFixture(), saved = task.reportVersions[0], legacy = task.reportVersions[1];
     await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "zh" })));
+    expect(container.textContent).not.toContain(saved.numericReviews![0].review_id);
+    await openSection("#selected-report-review");
     const numericHeadings = () => [...container.querySelectorAll("h4")].filter((heading) => heading.textContent === "保存数值字段审阅");
     await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain(saved.numericReviews![0].review_id); });
     expect(numericHeadings()).toHaveLength(1);
@@ -44,6 +51,21 @@ describe("selected immutable report review", () => {
     expect(container.textContent).toContain("所选数值相符");
     expect(container.textContent).not.toContain("此历史版本没有冻结原文快照，不能创建数值审阅。");
     expect(container.textContent).toContain("审阅选中的报告 v2");
+  });
+
+  it("does not run hidden attachment and numeric verification when reading a saved report", async () => {
+    const task = numericFixture();
+    const verify = vi.spyOn(evidenceValidation, "verifyEvidenceBundle");
+    try {
+      await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+      await vi.waitFor(async () => { await act(async () => {}); expect(container.querySelector('details[data-evidence-record-id]')).not.toBeNull(); });
+      // Citation links and their exact evidence targets each verify the selected bundle.
+      // Closed identity/readiness/memory/numeric panels must not start more passes.
+      expect(verify).toHaveBeenCalledTimes(2);
+      await openSection("#selected-report-review");
+      await vi.waitFor(async () => { await act(async () => {}); expect(verify.mock.calls.length).toBeGreaterThan(2); });
+      expect(container.textContent).toContain("Numeric");
+    } finally { verify.mockRestore(); }
   });
 
   afterEach(async () => {
@@ -102,6 +124,8 @@ describe("selected immutable report review", () => {
       createdAt: "2025-02-13T12:05:00.000000Z", memoryBundle: undefined, evidenceBundle: undefined, evaluationReviews: [], legacy: true };
     task.reportVersions = [legacy, current];
     await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+    expect(container.querySelector('[aria-label="Immutable research memory"]')).toBeNull();
+    await openSection("#selected-report-evidence");
     await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain("US500 → ^GSPC"); });
     expect(container.textContent).toContain("Later evaluation review");
     const select = container.querySelector<HTMLSelectElement>("#report-version-select")!;
@@ -247,6 +271,10 @@ describe("selected immutable report review", () => {
       for (const href of ["#selected-report-evidence", "#selected-report-review"]) {
         expect(navigation.querySelector(`a[href="${href}"]`)).not.toBeNull();
         expect(container.querySelector(href)?.getAttribute("tabindex")).toBe("-1");
+        const disclosure = container.querySelector<HTMLDetailsElement>(href)!;
+        disclosure.open = false;
+        await act(async () => navigation.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!.click());
+        expect(disclosure.open).toBe(true); expect(document.activeElement).toBe(disclosure);
       }
     }
   });
@@ -261,7 +289,7 @@ describe("selected immutable report review", () => {
       expect(container.querySelector("#selected-report-body")).toBeNull();
       expect(container.textContent).not.toContain("COMPLETED-BUT-NOT-A-SAVED-VERSION");
       expect(container.textContent).toContain(language === "zh" ? "暂无已保存报告版本" : "No saved report versions yet.");
-      expect(container.textContent).toContain(language === "zh" ? "已保存的报告正文按版本保留" : "Saved report text is retained by version");
+      expect(container.textContent).toContain(language === "zh" ? "选择报告日期，查看当时的结论与研究" : "Choose a report date to review its conclusion and research");
       const legacy = { ...original.reportVersions[0], legacy: true, run: null, id: "persisted-legacy-guide", runId: "persisted-legacy-run" };
       const saved = { ...unsaved, reportVersions: [legacy] };
       await act(async () => root.render(createElement(ReportVersionsPanel, { task: saved, language })));

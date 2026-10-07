@@ -22,6 +22,10 @@ describe("scoped saved request review UI", () => {
     vi.restoreAllMocks();
   });
   const settled = async () => {
+    const checks = container.querySelector<HTMLDetailsElement>("#selected-report-evidence");
+    if (checks && !checks.open) {
+      await act(async () => { checks.open = true; checks.dispatchEvent(new Event("toggle")); });
+    }
     await vi.waitFor(async () => {
       await act(async () => {});
       expect(container.textContent).toContain("Provider request: unknown");

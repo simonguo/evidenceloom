@@ -37,6 +37,11 @@ const labels = {
   },
 } as const;
 
+export function buildReportPreview(version: ReportVersion, origin: "analysis" | "demo", language: SystemLanguage) {
+  return { sections: buildSections(version, language), disclaimer: labels[language].disclaimer,
+    fictionalNotice: origin === "demo" ? labels[language].fictional : "" };
+}
+
 export function buildReportDocument(
   taskId: string,
   origin: "analysis" | "demo",
