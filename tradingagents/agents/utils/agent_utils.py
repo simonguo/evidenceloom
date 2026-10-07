@@ -2,9 +2,9 @@ import functools
 import logging
 from typing import Any, Mapping, Optional
 
-import yfinance as yf
 from langchain_core.messages import HumanMessage, RemoveMessage
 from tradingagents.dataflows.symbol_utils import normalize_symbol
+from tradingagents.dataflows.instrument_identity import fetch_identity_info
 
 # Import tools from separate utility files
 from tradingagents.agents.utils.core_stock_tools import get_stock_data
@@ -88,14 +88,14 @@ def _cached_instrument_identity(ticker: str) -> dict:
     the price action to a narrative and invent an identity that then cascaded
     through every downstream agent.
 
-    Best-effort by design: if yfinance is unavailable, rate-limited, or doesn't
+    Best-effort by design: if Yahoo is unavailable, rate-limited, or doesn't
     recognise the ticker, we return ``{}`` and the caller falls back to
     ticker-only context rather than failing before analysis starts. Cached so
     the lookup happens at most once per ticker per process.
     """
     # Exceptions and empty responses are deliberately not cached; a transient
     # outage must not remove identity information for the rest of the process.
-    info = yf.Ticker(ticker).info or {}
+    info = fetch_identity_info(ticker)
 
     identity: dict[str, str] = {}
     company_name = _clean_identity_value(info.get("longName")) or _clean_identity_value(

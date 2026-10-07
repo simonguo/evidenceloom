@@ -333,9 +333,7 @@ def test_sanitized_identity_context_hash_stays_valid_on_fresh_run_and_resume(
         "https://named-user:password@example.com/profile?token=private-query "
         "http://127.0.0.1/private /Users/researcher/private.txt"
     )
-    monkeypatch.setattr(
-        agent_utils.yf, "Ticker", lambda _: type("Ticker", (), {"info": {"longName": company}})()
-    )
+    monkeypatch.setattr(agent_utils, "fetch_identity_info", lambda _: {"longName": company})
     agent_utils.resolve_instrument_identity.cache_clear()
     settings = {
         "checkpoint_enabled": True,

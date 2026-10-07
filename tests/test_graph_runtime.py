@@ -147,9 +147,7 @@ def offline(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(sentiment_analyst, "fetch_stocktwits_messages", lambda *a, **k: "no posts")
     monkeypatch.setattr(sentiment_analyst, "fetch_reddit_posts", lambda *a, **k: "no posts")
-    monkeypatch.setattr(
-        context.yf, "Ticker", lambda s: type("T", (), {"info": {"longName": "NVIDIA"}})()
-    )
+    monkeypatch.setattr(context, "fetch_identity_info", lambda s: {"longName": "NVIDIA"})
     context.resolve_instrument_identity.cache_clear()
     return called
 
@@ -514,10 +512,10 @@ def test_failed_identity_lookup_can_recover_on_the_next_attempt(monkeypatch):
         calls.append(1)
         if len(calls) == 1:
             raise RuntimeError("temporary lookup failure")
-        return type("Ticker", (), {"info": {"longName": "Correct Company"}})()
+        return {"longName": "Correct Company"}
 
     context.resolve_instrument_identity.cache_clear()
-    monkeypatch.setattr(context.yf, "Ticker", ticker)
+    monkeypatch.setattr(context, "fetch_identity_info", ticker)
     assert context.resolve_instrument_identity("AAPL") == {}
     assert context.resolve_instrument_identity("AAPL")["company_name"] == "Correct Company"
     assert context.resolve_instrument_identity("AAPL")["company_name"] == "Correct Company"

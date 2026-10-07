@@ -647,7 +647,7 @@ class TradingAgentsGraph:
                     normalized_data=identity,
                     historical_availability="unknown",
                     transformations=(
-                        "Selected current Yahoo identity metadata, possibly from process cache; no historical identity vintage is established",
+                        "Selected current Yahoo search identity metadata with a unique exact symbol match, possibly from process cache; no historical identity vintage is established",
                     ),
                 )
                 return source_instrument_context
