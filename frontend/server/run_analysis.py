@@ -20,14 +20,14 @@ if __name__ == "__main__":
         raise SystemExit(_bootstrap_status)
 
 try:
-    from cli.main import (
+    from cli.analysis_progress import (
         ANALYST_ORDER,
         MessageBuffer,
         classify_message_type,
         update_analyst_statuses,
     )
     from cli.stats_handler import StatsCallbackHandler
-    from cli.utils import detect_asset_type, normalize_ticker_symbol
+    from cli.symbols import detect_asset_type, normalize_ticker_symbol
     from tradingagents.default_config import DEFAULT_CONFIG, validate_holding_period_days
     from tradingagents.agents.utils.output_quality import (
         merge_output_quality,

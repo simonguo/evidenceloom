@@ -90,6 +90,15 @@ import runpy
 import socket
 import sys
 
+class BlockTerminalUI:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname in {'cli.main', 'cli.utils'} or fullname.split('.')[0] in {
+            'typer', 'questionary', 'prompt_toolkit',
+        }:
+            raise RuntimeError('Desktop runner attempted to initialize terminal UI')
+
+sys.meta_path.insert(0, BlockTerminalUI())
+
 def no_network(*args, **kwargs):
     raise RuntimeError('Runtime probe attempted a network request')
 
@@ -124,6 +133,23 @@ runpy.run_path(sys.argv[1], run_name='__main__')
     assert event.keys() == {"type", "timestamp"}
     assert event["type"] == "runtime_ready"
     assert result.stderr == ""
+
+
+def test_terminal_and_desktop_use_the_same_progress_implementation():
+    from cli import analysis_progress, main, symbols, utils
+    from frontend.server import run_analysis as runner
+
+    for name in (
+        "ANALYST_ORDER",
+        "MessageBuffer",
+        "classify_message_type",
+        "update_analyst_statuses",
+    ):
+        assert getattr(main, name) is getattr(analysis_progress, name)
+        assert getattr(runner, name) is getattr(analysis_progress, name)
+    for name in ("detect_asset_type", "normalize_ticker_symbol"):
+        assert getattr(utils, name) is getattr(symbols, name)
+        assert getattr(runner, name) is getattr(symbols, name)
 
 
 @pytest.mark.parametrize(
