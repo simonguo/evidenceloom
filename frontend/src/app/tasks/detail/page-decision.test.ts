@@ -16,7 +16,7 @@ vi.mock("@/components/task-center/components/TaskRunDetails", () => ({ TaskRunDe
 describe("decision-first task report", () => {
   let element: HTMLDivElement, root: Root, status: TaskDisplayStatus, saved: boolean;
   const task = { ...createEmptyTask({ ...defaultTaskDraft(), ticker: "FICT" }, "owned-decision"), status: "completed" as const, decision: "BUY", reportSections: { final_trade_decision: "## 决策依据\n\n虚构的决策依据与风险。", market_report: "独立的市场研究。" } };
-  const click = async (label: string) => act(async () => [...element.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === label)!.click());
+  const click = async (label: string) => act(async () => [...element.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === label)!.click());
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); status = "completed"; saved = false; control.pendingHistory = null; control.history.mockClear(); control.details.mockClear();
     task.reportSections.final_trade_decision = "## 决策依据\n\n虚构的决策依据与风险。";
@@ -31,10 +31,27 @@ describe("decision-first task report", () => {
     expect(element.querySelector('[aria-label="决策理由与风险"]')?.textContent).toContain("虚构的决策依据与风险");
     expect(control.history).not.toHaveBeenCalled(); expect(control.details).not.toHaveBeenCalled();
     expect(element.textContent).not.toContain("输出格式质量"); expect(element.textContent).not.toContain("不可变研究记忆");
+    expect(element.textContent).not.toContain("运行与核查"); expect(element.textContent).not.toContain("技术详情");
     await click("报告历史"); expect(control.history).toHaveBeenCalled(); expect(control.details).not.toHaveBeenCalled();
     expect(element.querySelector('[aria-label="决策理由与风险"]')).toBeNull();
-    await click("运行与核查"); expect(control.details).toHaveBeenCalled();
-    await click("决策"); expect(element.querySelector('[aria-label="决策理由与风险"]')?.textContent).toContain("虚构的决策依据与风险");
+    await act(async () => element.querySelector<HTMLButtonElement>('[aria-label="更多任务操作"]')!.click());
+    await click("技术详情"); expect(control.details).toHaveBeenCalled();
+    expect(document.activeElement).toBe(element.querySelector("#task-technical-heading"));
+    expect(element.querySelector('[aria-label="更多任务操作"]')?.getAttribute("aria-expanded")).toBe("false");
+    await click("返回决策"); expect(element.querySelector('[aria-label="决策理由与风险"]')?.textContent).toContain("虚构的决策依据与风险");
+    expect(document.activeElement?.textContent).toBe("决策");
+  });
+  it("dismisses the extra actions with Escape without loading technical details", async () => {
+    await act(async () => root.render(createElement(Page)));
+    const more = element.querySelector<HTMLButtonElement>('[aria-label="更多任务操作"]')!;
+    await act(async () => more.click());
+    const details = [...element.querySelectorAll("button")].find(button => button.textContent?.trim() === "技术详情")!;
+    details.focus();
+    await act(async () => details.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+    expect(control.details).not.toHaveBeenCalled();
+    expect(element.querySelector('[aria-label="投资结论"]')).not.toBeNull();
   });
   it("keeps the task and selected tab visible while a report panel loads", async () => {
     let release!: () => void;

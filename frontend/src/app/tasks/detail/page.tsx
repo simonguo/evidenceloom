@@ -3,7 +3,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { FileText, Loader2, MoreHorizontal, Play, Square, Trash2, X } from "lucide-react";
+import { ArrowLeft, FileText, Loader2, MoreHorizontal, Play, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { getRuntimeAdapter } from "@/lib/runtime";
 import { agentTeams, type OhlcvBar } from "@/lib/types";
@@ -58,6 +58,9 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   const [drawerAgent, setDrawerAgent] = useState("");
   const [mounted, setMounted] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const technicalHeadingRef = useRef<HTMLHeadingElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const pageMountedRef = useRef(false);
   const identity = task && getTaskIdentity ? getTaskIdentity(task) : taskId;
   const selectionRef = useRef({ taskId, identity });
@@ -119,8 +122,13 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
 
   useEffect(() => {
     historyNavigationRef.current = null;
+    setMenuOpen(false);
     setActiveTopTab(window.location.hash === "#report-history" ? "history" : "overview");
   }, [taskId]);
+
+  useEffect(() => {
+    if (activeTopTab === "details") technicalHeadingRef.current?.focus();
+  }, [activeTopTab]);
 
   useEffect(() => {
     if (!reportDrawerOpen) return;
@@ -167,7 +175,6 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
     { key: "research", label: zh ? "研究过程" : "Research" },
     { key: "history", label: zh ? "报告历史" : "Report history" },
     ...(task.origin === "demo" ? [] : [{ key: "chart", label: zh ? "K 线图" : "Candles" }]),
-    { key: "details", label: zh ? "运行与核查" : "Run details" },
   ];
   const openAgentDrawer = (agent: string) => {
     setDrawerAgent(agent);
@@ -224,12 +231,19 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
                 <Play className="size-4" /> {t("addToQueue")}
               </button>
             )}
-            <div className="relative" ref={menuRef}>
-              <button type="button" aria-label={zh ? "更多任务操作" : "More task actions"} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="inline-flex items-center justify-center rounded-md border border-zinc-800 bg-transparent p-2 text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900">
+            <div className="relative" ref={menuRef} onKeyDown={(event) => {
+              if (event.key === "Escape" && menuOpen) {
+                event.preventDefault(); setMenuOpen(false); menuButtonRef.current?.focus();
+              }
+            }}>
+              <button ref={menuButtonRef} type="button" aria-label={zh ? "更多任务操作" : "More task actions"} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="inline-flex items-center justify-center rounded-md border border-zinc-800 bg-transparent p-2 text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900">
                 <MoreHorizontal className="size-5" />
               </button>
               {menuOpen && (
                 <div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 py-1 shadow-xl">
+                  <button type="button" onClick={() => { setMenuOpen(false); changeTab("details"); }} className="flex w-full items-center gap-2 px-3 py-2 text-sm text-zinc-300 transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300">
+                    <SlidersHorizontal className="size-4" aria-hidden="true" /> {zh ? "技术详情" : "Technical details"}
+                  </button>
                   <button type="button" onClick={async () => {
                     const selected = selectionRef.current;
                     if (deletionAttemptRef.current?.selection === selected) return;
@@ -251,7 +265,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
             </div>
         </TaskReportHeading>
         <div className="mt-4">
-          <div className="border-b border-zinc-800 pb-3"><SegmentedControl items={topTabs} value={activeTopTab} onChange={changeTab} /></div>
+          <div ref={tabsRef} className="border-b border-zinc-800 pb-3"><SegmentedControl items={topTabs} value={activeTopTab} onChange={changeTab} /></div>
           {activeTopTab === "overview" ? (
             <div className="mt-5"><TaskDecisionReport task={task} status={displayStatus} language={settings.systemLanguage} onHistory={openHistory} onResearch={() => changeTab("research")} /></div>
           ) : activeTopTab === "history" ? (
@@ -261,7 +275,13 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
               }
             }} className="mt-5 scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Suspense fallback={<TaskPanelLoading label={zh ? "正在加载报告…" : "Loading reports…"} />}><ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} /></Suspense></div>
           ) : activeTopTab === "details" ? (
-            <div className="mt-5"><Suspense fallback={<TaskPanelLoading label={zh ? "正在加载运行详情…" : "Loading run details…"} />}><TaskRunDetails task={task} language={settings.systemLanguage} /></Suspense></div>
+            <section className="mt-5 space-y-5" aria-labelledby="task-technical-heading">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 id="task-technical-heading" ref={technicalHeadingRef} tabIndex={-1} className="text-base font-semibold text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">{zh ? "技术详情" : "Technical details"}</h3>
+                <button type="button" onClick={() => { changeTab("overview"); tabsRef.current?.querySelector("button")?.focus(); }} className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-sky-300 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><ArrowLeft className="size-4" aria-hidden="true" />{zh ? "返回决策" : "Back to decision"}</button>
+              </div>
+              <Suspense fallback={<TaskPanelLoading label={zh ? "正在加载技术详情…" : "Loading technical details…"} />}><TaskRunDetails task={task} language={settings.systemLanguage} /></Suspense>
+            </section>
           ) : activeTopTab === "research" ? (
             <div className="mt-5"><Panel title={t("agentProgressReports")}>
               {(displayStatus === "result_pending" || displayStatus === "cleanup_failed") && <p role="status" className="mb-5 rounded-lg border border-amber-900/70 bg-amber-950/20 px-4 py-3 text-sm text-amber-200">{t("agentProgressUnconfirmed")}</p>}
