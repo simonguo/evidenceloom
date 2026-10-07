@@ -34,7 +34,6 @@ from tests.test_memory_target_binding import (
     OBSERVED,
     history,
     prices,
-    rehash_contract,
     saved,
     snapshot,
 )
@@ -469,15 +468,15 @@ def test_fair_scheduler_restart_reaches_sixth_with_first_five_pending(tmp_path, 
     queued = [snapshot(run_id=f"{n:08d}-0000-4000-8000-000000000000") for n in range(1, 7)]
     store = MemoryStore(path)
     for item in queued:
-        if item["run_id"] != queued[-1]["run_id"]:
-            item = rehash_contract(
-                item, lambda contract: contract.update(holding_period_days=10000)
-            )
         store.record_decision(item)
     attempted = []
 
     def evaluate(item):
         attempted.append(item["run_id"])
+        # All windows may be ready, but the first five still lack provider data.
+        # Immature windows are filtered before taking any scheduler slots.
+        if item["run_id"] != queued[-1]["run_id"]:
+            return {"outcome": None}
         return evaluation.evaluate_decision(item, observed_at=OBSERVED, history_fetcher=history())
 
     monkeypatch.setattr(research_memory, "evaluate_decision", evaluate)

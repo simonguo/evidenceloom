@@ -19,11 +19,28 @@ from tradingagents.memory.schema import (
     make_component,
     instrument_key,
     now_utc,
+    utc_timestamp,
     validate_bundle,
 )
 from tradingagents.memory.store import MemoryStore
 
 logger = logging.getLogger(__name__)
+
+
+def _review_window_can_have_elapsed(snapshot, observed_at):
+    """A scheduling lower bound, not evidence that the trading window is complete."""
+    contract = snapshot["contract"]
+    if snapshot["outcome"] is not None or contract["evaluation_mode"] != "prospective_reference":
+        return True
+    # The frozen evaluator only admits unique dates strictly after the recorded
+    # UTC date and strictly before the observed UTC date. Holding N intervals
+    # needs N + 1 such rows. Local zones, weekends and holidays can only reduce
+    # that count; no exchange calendar or provider call is needed for this bound.
+    elapsed_dates = (
+        utc_timestamp(observed_at).date()
+        - utc_timestamp(snapshot["decision"]["recorded_at"]).date()
+    ).days
+    return elapsed_dates >= contract["holding_period_days"] + 2
 
 
 class ResearchMemory:
@@ -37,6 +54,7 @@ class ResearchMemory:
 
     def settle_pending(self, instrument):
         """Review at most five previous runs; legacy prose is never evaluated."""
+        observed_at = now_utc()
         pending = [
             item
             for item in self.store.list_decisions()
@@ -44,6 +62,7 @@ class ResearchMemory:
             and item["reflection"] is None
             and (item["outcome"] is None or item["outcome"]["status"] == "available")
             and settlement_eligibility(item)["status"] == "eligible"
+            and _review_window_can_have_elapsed(item, observed_at)
         ]
         pending_by_id = {item["run_id"]: item for item in pending}
         try:
