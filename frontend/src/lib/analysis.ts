@@ -39,15 +39,21 @@ export const defaultGlobalSettings = (): GlobalSettings => ({
   alphaVantageConfigured: false,
 });
 
-export const defaultTaskDraft = (): NewTaskDraft => ({
-  ticker: "SPY",
-  instrumentName: "SPDR S&P 500 ETF Trust",
-  analysisDate: new Date().toISOString().slice(0, 10),
-  assetType: "stock",
-  researchDepth: 1,
-  analysts: ["market", "social", "news", "fundamentals"],
-  outputLanguage: "中文",
-});
+export const defaultTaskDraft = (): NewTaskDraft => {
+  // The backend validates research dates against the host's local calendar.
+  // UTC remains appropriate for event timestamps, but can shift this date by a day.
+  const today = new Date();
+  const analysisDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  return {
+    ticker: "SPY",
+    instrumentName: "SPDR S&P 500 ETF Trust",
+    analysisDate,
+    assetType: "stock",
+    researchDepth: 1,
+    analysts: ["market", "social", "news", "fundamentals"],
+    outputLanguage: "中文",
+  };
+};
 
 export const defaultAnalysisForm = (): AnalysisForm => ({
   ...defaultGlobalSettings(),
