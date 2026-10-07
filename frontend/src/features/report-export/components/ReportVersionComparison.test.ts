@@ -57,6 +57,12 @@ describe("saved report comparison interaction", () => {
     expect(selector("Target").value).toBe(newer.id);
     const baseline = container.querySelector('[aria-label="Baseline v1"]')!;
     const target = container.querySelector('[aria-label="Target v2"]')!;
+    expect(baseline.textContent).toContain("No final conclusion saved");
+    expect(baseline.textContent).not.toContain("Buy");
+    expect(baseline.querySelector('[aria-label="Output format quality"]')).toBeNull();
+    expect(target.textContent).toContain("An attachment has a recorded validation error");
+    await toggle(baseline.querySelector("details")!, true);
+    await toggle(target.querySelector("details")!, true);
     expect(baseline.textContent).toContain("saved-1"); expect(baseline.textContent).toContain("run-1");
     expect(baseline.textContent).toContain("FICTIONAL-1"); expect(baseline.textContent).toContain("2025-02-11");
     expect(baseline.textContent).toContain("Buy"); expect(baseline.textContent).toContain("Text fallback · format unvalidated");
@@ -66,6 +72,22 @@ describe("saved report comparison interaction", () => {
     expect(target.textContent).toContain("Saved · not revalidated here");
     expect(baseline.querySelector('section[aria-label="Output format quality"] > h5')?.textContent).toBe("Output format quality");
     expect(container.textContent).toContain("do not establish better research");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("leads with saved decisions and keeps technical records out of the initial comparison", async () => {
+    const older = saved(1, { decision: "Buy", reportSections: { market_report: "OLD MARKET", final_trade_decision: "Original buy reasoning." } });
+    const newer = saved(2, { decision: "Hold", reportSections: { market_report: "NEW MARKET", final_trade_decision: "Original hold reasoning." } });
+    await render([older, newer]); await toggle(container.querySelector("details")!, true);
+    expect(container.querySelector('[aria-label="Baseline v1"]')?.textContent).toContain("Buy");
+    expect(container.querySelector('[aria-label="Target v2"]')?.textContent).toContain("Hold");
+    expect(container.textContent).toContain("Original buy reasoning.");
+    expect(container.textContent).toContain("Original hold reasoning.");
+    expect(container.textContent).not.toContain("OLD MARKET");
+    expect(container.textContent).not.toContain("Output format quality");
+    expect(container.textContent).not.toContain("Run ID");
+    expect(selector("Target").selectedOptions[0].textContent).toBe("2025-02-12 · v2");
+    expect(container.querySelector('summary[id$="final_trade_decision"]')?.parentElement?.hasAttribute("open")).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -86,7 +108,7 @@ describe("saved report comparison interaction", () => {
     expect(container.textContent).toContain("Recorded null"); expect(container.textContent).toContain("Section not recorded");
     expect(container.textContent).toContain("Recorded empty string"); expect(container.textContent).toContain("Whitespace-only string");
     expect(container.querySelectorAll("nav a")).toHaveLength(7);
-    expect(container.querySelectorAll("nav a")[0].textContent).toContain("Changed");
+    expect(container.querySelector('nav a[href$="market_report"]')!.textContent).toContain("Changed");
     const sides = container.querySelector('summary[id$="market_report"]')!.parentElement!.querySelectorAll("section");
     expect(sides[0].getAttribute("aria-label")).toBe("Baseline v1 · Market Analysis");
     expect(sides[1].getAttribute("aria-label")).toBe("Target v2 · Market Analysis");
@@ -99,7 +121,9 @@ describe("saved report comparison interaction", () => {
     await toggle(container.querySelector("details")!, true);
     expect(container.querySelectorAll("pre")).toHaveLength(2);
     expect(container.textContent).not.toContain("NEWS");
-    expect(container.textContent).not.toContain("DECISION");
+    expect(container.textContent).toContain("DECISION");
+    expect(container.textContent).not.toContain("MARKET");
+    expect(container.querySelector("nav a")?.textContent).toContain("Portfolio Decision");
     const news = container.querySelector('summary[id$="news_report"]')!.parentElement as HTMLDetailsElement;
     await toggle(news, true);
     const baseline = news.querySelector('[aria-label="Baseline v1 · News Analysis"]')!;
@@ -155,12 +179,13 @@ describe("saved report comparison interaction", () => {
     await select("Baseline", "saved-1");
     await toggle(container.querySelector('[aria-label="Baseline v1 · Market Analysis"] details')!, true);
     await toggle(container.querySelector('[aria-label="Target v3"] > details')!, true);
+    await toggle(container.querySelector('[aria-label="Target v3"] details details')!, true);
     await select("Baseline", "saved-2"); await select("Target", "saved-2");
     expect(container.querySelector('[aria-label="Baseline v2 · Market Analysis"] details')).toBeNull();
-    expect(container.querySelector('[aria-label="Target v2"] > details')).toBeNull();
+    expect(container.querySelector('[aria-label="Target v2"] details details')).toBeNull();
     await select("Baseline", "saved-1"); await select("Target", "saved-3");
     expect((container.querySelector('[aria-label="Baseline v1 · Market Analysis"] details') as HTMLDetailsElement).open).toBe(true);
-    expect((container.querySelector('[aria-label="Target v3"] > details') as HTMLDetailsElement).open).toBe(true);
+    expect((container.querySelector('[aria-label="Target v3"] details details') as HTMLDetailsElement).open).toBe(true);
   });
 
   it("uses unique label and navigation IDs across panels, opens linked sections, and changes locale without resetting selection", async () => {
@@ -180,7 +205,7 @@ describe("saved report comparison interaction", () => {
     await render(versions, "task", "zh");
     expect(selector("基线版本").value).toBe("saved-1"); expect(selector("目标版本").value).toBe("saved-3");
     expect(container.querySelector('nav[aria-label="报告章节比较"]')).not.toBeNull();
-    expect(container.textContent).toContain("内容变化不证明研究更好");
+    expect(container.textContent).toContain("文字变化不代表研究质量提升");
   });
 
   it("does not substitute live content when saved history is absent or has only one version", async () => {
@@ -197,10 +222,10 @@ describe("saved report comparison interaction", () => {
     expect(container.textContent).toContain("Unsupported saved section value · unavailable");
     expect(container.textContent).not.toContain("UNTRUSTED-OBJECT-BODY");
     expect(container.querySelector('[aria-label="Baseline v1 · Market Analysis"] pre')).toBeNull();
-    expect(container.querySelectorAll("nav a")[0].textContent).toContain("Cannot compare");
+    expect(container.querySelector('nav a[href$="market_report"]')!.textContent).toContain("Cannot compare");
     await render([{ ...malformed, reportSections: null } as unknown as ReportVersion, saved(2)]);
     expect(container.textContent).toContain("7 sections could not be compared.");
-    expect(container.querySelectorAll("nav a")[0].textContent).not.toContain("Same");
+    expect(container.querySelector('nav a[href$="market_report"]')!.textContent).not.toContain("Same");
   });
 
   it("blocks ambiguous version IDs instead of presenting either duplicate as the selected owner", async () => {

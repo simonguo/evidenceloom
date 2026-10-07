@@ -1,11 +1,12 @@
 export const comparisonLabels = {
   en: {
     title: "Compare saved report versions", baseline: "Baseline", target: "Target",
-    description: "Compare original saved text from two versions of this task. Changes do not establish better research, factual accuracy, or expert approval. Comparison choices are independent of single-version review and export.",
+    description: "Compare the saved conclusions and reasoning. Text changes alone do not establish better research.",
+    details: "Version details", noConclusion: "No final conclusion saved", reviewConclusion: "Review the conclusion", attachmentError: "An attachment has a recorded validation error. See version details.",
     needsVersions: "Two saved report versions are needed for comparison.",
     duplicateIds: "Saved version IDs are duplicated. Comparison is unavailable because version ownership is ambiguous.",
     unavailableIds: "Some saved versions have unsupported or missing IDs and cannot be selected for comparison.",
-    unavailableMetadata: "Some saved version metadata is unavailable. Original section text is shown independently; missing context is not reconstructed.",
+    unavailableMetadata: "Some saved version metadata is unavailable.",
     sameVersion: "Both sides select the same saved version.",
     navigation: "Report section comparison", changed: "Changed", same: "Same", unavailable: "Cannot compare",
     changeCount: (count: number, unavailable: number) => `${count} of 7 original sections changed.${unavailable ? ` ${unavailable} sections could not be compared.` : ""}`,
@@ -26,11 +27,12 @@ export const comparisonLabels = {
   },
   zh: {
     title: "比较保存的报告版本", baseline: "基线版本", target: "目标版本",
-    description: "比较同一任务两个版本保存的原始文本。内容变化不证明研究更好、事实准确或获得专家认可。比较选项独立于单版本审阅与导出。",
+    description: "对照两次保存的结论与依据。文字变化不代表研究质量提升。",
+    details: "版本详情", noConclusion: "未保存最终结论", reviewConclusion: "查看决策依据", attachmentError: "附件存在已记录的校验错误，可在版本详情查看。",
     needsVersions: "保存两个报告版本后即可比较。", sameVersion: "两侧选择了同一个保存版本。",
     duplicateIds: "保存的版本 ID 重复，无法明确版本归属，暂不能比较。",
     unavailableIds: "部分保存版本的 ID 缺失或不受支持，不能选入比较。",
-    unavailableMetadata: "部分保存的版本元数据不可用。原始章节文本独立显示，不会补造缺失的上下文。",
+    unavailableMetadata: "部分报告信息未记录。",
     navigation: "报告章节比较", changed: "有变化", same: "相同", unavailable: "无法比较",
     changeCount: (count: number, unavailable: number) => `7 个原始章节中有 ${count} 个发生变化。${unavailable ? `${unavailable} 个章节无法比较。` : ""}`,
     sections: {

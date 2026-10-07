@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import type { ReportVersion, SystemLanguage } from "@/lib/types";
+import { localizedDecision } from "@/components/task-center/utils";
+import { originalSection } from "../lib/comparison";
 import { OutputQualityPanel } from "@/features/output-quality/components/OutputQualityPanel";
 import { comparisonLabels } from "../lib/comparison-labels";
 import { comparisonMetadata, comparisonVersionLabel, publicComparisonManifest, recordedValidationReason } from "../lib/comparison-metadata";
@@ -11,9 +13,13 @@ export function ComparisonVersionSummary({ version, side, language }: {
 }) {
   const text = comparisonLabels[language];
   const [manifestOpen, setManifestOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const metadata = comparisonMetadata(version);
   const versionLabel = comparisonVersionLabel(version, text.unknown);
-  const manifest = publicComparisonManifest(version.run);
+  const manifest = detailsOpen ? publicComparisonManifest(version.run) : null;
+  const final = originalSection(version.reportSections, "final_trade_decision");
+  const conclusion = final.state === "text"
+    ? localizedDecision(metadata.rating ?? "", language) || text.reviewConclusion : text.noConclusion;
   const rows = [
     [text.versionId, metadata.id ?? text.unknown], [text.runId, metadata.runId ?? text.unknown],
     [text.instrument, [metadata.ticker, metadata.instrumentName].filter(Boolean).join(" · ") || text.unknown],
@@ -32,8 +38,17 @@ export function ComparisonVersionSummary({ version, side, language }: {
 
   return (
     <section className="min-w-0 space-y-3 rounded-lg border border-zinc-800 p-4" aria-label={`${text[side]} ${versionLabel}`}>
-      <h4 className="font-semibold text-zinc-100">{text[side]} · {versionLabel}</h4>
-      {metadata.unavailable && <p role="status" className="text-sm text-amber-200">{text.unavailableMetadata}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+        <h4>{text[side]} · {versionLabel}</h4>
+        <span>{metadata.analysisDate ?? text.unknown}</span>
+      </div>
+      <p className="text-sm text-zinc-400">{[metadata.ticker, metadata.instrumentName].filter(Boolean).join(" · ") || text.unknown}</p>
+      <p className="text-2xl font-semibold tracking-tight text-white">{conclusion}</p>
+      {metadata.unavailable && <p role="status" className="text-xs text-amber-200">{text.unavailableMetadata}</p>}
+      {attachments.some(attachment => attachment.invalid) && <p className="text-xs text-amber-200">{text.attachmentError}</p>}
+      <details open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} className="border-t border-zinc-800 pt-3">
+        <summary className="cursor-pointer text-xs text-zinc-400 focus-visible:outline focus-visible:outline-offset-4">{text.details}</summary>
+        {detailsOpen && <div className="mt-4 space-y-4">
       <dl className="space-y-2 text-sm">
         {rows.map(([label, value]) => (
           <div key={label} className="min-w-0">
@@ -63,6 +78,8 @@ export function ComparisonVersionSummary({ version, side, language }: {
           ))}
         </dl>
       </section>
+        </div>}
+      </details>
     </section>
   );
 }

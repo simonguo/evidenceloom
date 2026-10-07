@@ -229,6 +229,10 @@ describe("selected immutable report review", () => {
     await act(async () => { disclosure.open = true; disclosure.dispatchEvent(new Event("toggle")); });
     const baseline = container.querySelector('[aria-label="Baseline v1"]')!;
     expect(baseline.textContent).toContain("Some saved version metadata is unavailable");
+    const versionDetails = baseline.querySelector<HTMLDetailsElement>("details")!;
+    await act(async () => { versionDetails.open = true; versionDetails.dispatchEvent(new Event("toggle")); });
+    const market = disclosure.querySelector('summary[id$="market_report"]')!.parentElement as HTMLDetailsElement;
+    await act(async () => { market.open = true; market.dispatchEvent(new Event("toggle")); });
     const instrument = [...baseline.querySelectorAll("dt")].find(dt => dt.textContent === "Instrument")!;
     expect(instrument.nextElementSibling?.textContent).toBe("Not recorded · unknown");
     expect(container.querySelector('[aria-label="Baseline v1 · Market Analysis"] pre')?.textContent).toBe("OLD-EXACT\r\n");
@@ -255,6 +259,9 @@ describe("selected immutable report review", () => {
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: retained, language: "en" })));
     const disclosure = [...container.querySelectorAll<HTMLDetailsElement>("details")].find(d => d.querySelector(":scope > summary")?.textContent === "Compare saved report versions")!;
     await act(async () => { disclosure.open = true; disclosure.dispatchEvent(new Event("toggle")); });
+    const versionDetails = [...disclosure.querySelectorAll<HTMLDetailsElement>("details")].filter(item => item.querySelector("summary")?.textContent === "Version details");
+    expect(versionDetails).toHaveLength(2);
+    for (const item of versionDetails) await act(async () => { item.open = true; item.dispatchEvent(new Event("toggle")); });
     const manifests = [...disclosure.querySelectorAll<HTMLDetailsElement>("details")].filter((item) => item.querySelector("summary")?.textContent === "Saved run manifest");
     expect(manifests).toHaveLength(2);
     for (const manifest of manifests) await act(async () => { manifest.open = true; manifest.dispatchEvent(new Event("toggle")); });

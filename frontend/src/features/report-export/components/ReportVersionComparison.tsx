@@ -15,11 +15,14 @@ export function ReportVersionComparison({ taskId, reportVersions, language }: {
   const text = comparisonLabels[language];
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [openSections, setOpenSections] = useState<Partial<Record<ReportSectionKey, boolean>>>({ market_report: true });
+  const [openSections, setOpenSections] = useState<Partial<Record<ReportSectionKey, boolean>>>({});
   const comparison = useReportComparison(taskId, reportVersions);
   const { baseline, target } = comparison;
   const sections = useMemo(() => open && !comparison.ambiguous && baseline && target
-    ? compareReportSections(baseline, target) : [], [open, comparison.ambiguous, baseline, target]);
+    ? compareReportSections(baseline, target).sort((a, b) => Number(b.key === "final_trade_decision") - Number(a.key === "final_trade_decision"))
+    : [], [open, comparison.ambiguous, baseline, target]);
+  const primarySection = sections.find(section => section.baseline.state === "text" || section.target.state === "text")?.key ?? "market_report";
+  const sectionOpen = (key: ReportSectionKey) => openSections[key] ?? key === primarySection;
 
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="mt-4 rounded-lg border border-zinc-800 p-4">
@@ -58,7 +61,7 @@ export function ReportVersionComparison({ taskId, reportVersions, language }: {
               </nav>
               <div className="space-y-3">
                 {sections.map((section) => (
-                  <details key={section.key} open={Boolean(openSections[section.key])}
+                  <details key={section.key} open={sectionOpen(section.key)}
                     onToggle={(event) => {
                       const expanded = event.currentTarget.open;
                       setOpenSections((previous) => previous[section.key] === expanded ? previous : { ...previous, [section.key]: expanded });
@@ -67,8 +70,8 @@ export function ReportVersionComparison({ taskId, reportVersions, language }: {
                       {text.sections[section.key]} · {text[section.status]}
                     </summary>
                     <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                      <OriginalSectionText visible={Boolean(openSections[section.key])} side="baseline" version={baseline} section={section.baseline} sectionKey={section.key} language={language} />
-                      <OriginalSectionText visible={Boolean(openSections[section.key])} side="target" version={target} section={section.target} sectionKey={section.key} language={language} />
+                      <OriginalSectionText visible={sectionOpen(section.key)} side="baseline" version={baseline} section={section.baseline} sectionKey={section.key} language={language} />
+                      <OriginalSectionText visible={sectionOpen(section.key)} side="target" version={target} section={section.target} sectionKey={section.key} language={language} />
                     </div>
                   </details>
                 ))}
@@ -89,7 +92,7 @@ function VersionSelector({ id, label, versions, value, unknown, onChange }: {
       <label htmlFor={id} className="mb-2 block text-sm font-medium text-zinc-200">{label}</label>
       <select id={id} value={value} onChange={(event) => onChange(event.target.value)}
         className="min-h-10 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-visible:outline focus-visible:outline-offset-4">
-        {versions.map((version) => <option key={version.id} value={version.id}>{comparisonVersionLabel(version, unknown)} · {savedMetadataText(version.createdAt) ?? unknown} · {version.id}</option>)}
+        {versions.map((version) => <option key={version.id} value={version.id}>{savedMetadataText(version.task?.analysisDate) ?? unknown} · {comparisonVersionLabel(version, unknown)}</option>)}
       </select>
     </div>
   );
