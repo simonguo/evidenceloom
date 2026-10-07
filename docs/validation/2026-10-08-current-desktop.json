@@ -1,0 +1,166 @@
+{
+  "sourceCommit": "302e2d9af5b8ac19e1be0c3ad3b5cf8274886683",
+  "target": "x86_64-apple-darwin",
+  "buildId": "454ed03b1fb488461dfb060cb809b2607b984d7d8809c2001e9682c61e81b339",
+  "build": {
+    "exitCode": 0,
+    "seconds": 330.63302104198374
+  },
+  "desktopAcceptance": {
+    "steps": [
+      {
+        "step": "renderer_ready",
+        "verdict": "pass"
+      },
+      {
+        "step": "settings_saved",
+        "verdict": "pass"
+      },
+      {
+        "step": "a_started",
+        "verdict": "pass"
+      },
+      {
+        "step": "b_queued",
+        "verdict": "pass"
+      },
+      {
+        "step": "a_stopped",
+        "verdict": "pass"
+      },
+      {
+        "step": "b_saved",
+        "verdict": "pass"
+      },
+      {
+        "step": "c_started",
+        "verdict": "pass"
+      },
+      {
+        "step": "d_queued",
+        "verdict": "pass"
+      },
+      {
+        "step": "realm_reloaded",
+        "verdict": "pass"
+      },
+      {
+        "step": "b_report_restored",
+        "verdict": "pass"
+      },
+      {
+        "step": "c_stopped",
+        "verdict": "pass"
+      },
+      {
+        "step": "d_saved",
+        "verdict": "pass"
+      },
+      {
+        "step": "complete",
+        "verdict": "pass"
+      }
+    ],
+    "sqlTasks": [
+      {
+        "slot": "a",
+        "workerOutcome": "cancelled",
+        "resultState": "projected",
+        "cleanupState": "confirmed",
+        "hasSavedReport": false,
+        "sealedAndApplied": true
+      },
+      {
+        "slot": "b",
+        "workerOutcome": "succeeded",
+        "resultState": "projected",
+        "cleanupState": "confirmed",
+        "hasSavedReport": true,
+        "sealedAndApplied": true
+      },
+      {
+        "slot": "c",
+        "workerOutcome": "cancelled",
+        "resultState": "projected",
+        "cleanupState": "confirmed",
+        "hasSavedReport": false,
+        "sealedAndApplied": true
+      },
+      {
+        "slot": "d",
+        "workerOutcome": "succeeded",
+        "resultState": "projected",
+        "cleanupState": "confirmed",
+        "hasSavedReport": true,
+        "sealedAndApplied": true
+      }
+    ],
+    "nativeTasks": {
+      "closed": true,
+      "accepted": 186,
+      "joined": 186,
+      "pending": 0,
+      "panicked": false
+    },
+    "unsettledJournalCount": 0,
+    "exitCode": 0,
+    "launcherIntervened": false,
+    "appOutputBytes": {
+      "stderr": 0,
+      "stdout": 0
+    }
+  },
+  "limitations": [
+    "Four fictional tasks and two short reports; not a long-report or large-history performance benchmark.",
+    "No real provider, live LLM, user database, signing, installation, Windows or ARM-native acceptance.",
+    "DOM assertions come from the compiled acceptance driver; direct UI inspection missed the automatically closed window.",
+    "Process-table observation found no owned matches after exit; it is not a historical proof for every descendant."
+  ],
+  "artifacts": [
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/build/output/acceptance-output-proof.json",
+      "bytes": 2735,
+      "sha256": "94e02a0f5336b79638ea8d104d4231442ceec7a21b0f2d8583b2b0f537ce8863"
+    },
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/build-result.json",
+      "bytes": 46,
+      "sha256": "f498ec1d24520b168f0f5dfad2e30f59c031c5a8be341559e6426a84ae1c2ee9"
+    },
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/step-observations.json",
+      "bytes": 1572,
+      "sha256": "ab35d73bfb72e89a4f5df93c8993aa0d3b87f6be1cff1f4ce0b00a8b53f20d01"
+    },
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/owned-process-observation.json",
+      "bytes": 206,
+      "sha256": "ca070c1750079c8e6f3d1b114d20df8a7b05aad47a0ef957ec93efc2965722de"
+    },
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/build/sessions/launcher-session-ae0feb8db2771ade246a579b14e3e87b/records/app-start.json",
+      "bytes": 862,
+      "sha256": "fb9e92a40a7c53f03add96c78cc5fca26a1f413ee7c494ecd60a75e2e3981128"
+    },
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/build/sessions/launcher-session-ae0feb8db2771ade246a579b14e3e87b/records/launcher-terminal.json",
+      "bytes": 719,
+      "sha256": "ddf2e31b427fd7e817a91cf3e698fbd3f276bbebbb3fe3f3211ba6ee1d578ea7"
+    },
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/build/sessions/launcher-session-ae0feb8db2771ade246a579b14e3e87b/records/native-shutdown.bytes.json",
+      "bytes": 1113,
+      "sha256": "99c10f4743eef2cab21cb3e601c45d3da65821303ef44a65c1091f8e1ae62a75"
+    },
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/build/sessions/launcher-session-ae0feb8db2771ade246a579b14e3e87b/records/independent-sql-audit.json",
+      "bytes": 5149,
+      "sha256": "1a330b0a20ae5b615a8692e879a3650213cfbac7d30ff7c7323239aedae25485"
+    },
+    {
+      "path": "evidenceloom-validation/desktop-acceptance-package/root-native-current-01/build/sessions/launcher-session-ae0feb8db2771ade246a579b14e3e87b/owned-root/control/checkpoints.jsonl",
+      "bytes": 18786,
+      "sha256": "3c456785a160aa32768ac434dff5bb7df99a27f1d3fce95af4edc2a7e63116eb"
+    }
+  ]
+}
