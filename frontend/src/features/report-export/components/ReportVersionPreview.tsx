@@ -8,6 +8,8 @@ import { useSavedReportCitations } from "../hooks/useSavedReportCitations";
 import { navigateSavedEvidence, remarkSavedReportCitations, savedEvidenceHref } from "../lib/saved-report-citations";
 import type { SavedReportCitations } from "../lib/saved-report-citations";
 import { decisionFirstPlugins } from "@/components/task-center/decision-report/decision-first-markdown";
+import { createTranslator } from "@/lib/i18n";
+import { compactNumber, formatDuration } from "@/components/task-center/utils";
 
 export function ReportVersionPreview({
   version, taskId, origin, language,
@@ -19,7 +21,17 @@ export function ReportVersionPreview({
 }) {
   const [metadataOpen, setMetadataOpen] = useState(false);
   const document = useMemo(() => buildReportPreview(version, origin, language), [origin, version, language]);
-  const metadata = useMemo(() => metadataOpen ? buildReportMetadata(taskId, version, language) : [], [metadataOpen, taskId, version, language]);
+  const metadata = useMemo(() => {
+    if (!metadataOpen) return [];
+    const t = createTranslator(language);
+    return [
+      [t("llm"), String(version.stats.llmCalls)],
+      [t("tools"), String(version.stats.toolCalls)],
+      [t("tokens"), `${compactNumber(version.stats.tokensIn)}↑ ${compactNumber(version.stats.tokensOut)}↓`],
+      [t("elapsed"), formatDuration(version.stats.elapsedSeconds)],
+      ...buildReportMetadata(taskId, version, language),
+    ];
+  }, [metadataOpen, taskId, version, language]);
   const citations = useSavedReportCitations(taskId, version);
   const primary = document.sections.find((section) => section.id === "risk-and-portfolio") ?? document.sections[0];
   return (

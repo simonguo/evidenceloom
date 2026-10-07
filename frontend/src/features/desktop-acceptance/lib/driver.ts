@@ -143,6 +143,37 @@ export async function waitForOriginalWorker(
   throw new DriverFault("deadline_exceeded");
 }
 
+/** Opens current report controls and verifies the selected saved version, not live task metrics. */
+export async function inspectSavedReport(version: ReportVersion, language: "zh" | "en",
+  wait: <T>(read: () => Promise<T | null> | T | null) => Promise<T>) {
+  const history = await wait(() => [...document.querySelectorAll<HTMLAnchorElement>('main a[href="#report-history"]')].find(visible) ?? null);
+  history.click();
+  const select = await wait(() => {
+    const control = document.querySelector<HTMLSelectElement>("#report-version-select");
+    return control && visible(control) ? control : null;
+  });
+  requireDriver([...select.options].length === 1 && select.value === version.id, "report_mismatch");
+  const body = document.querySelector<HTMLDetailsElement>("#selected-report-body");
+  requireDriver(body && visible(body), "report_mismatch");
+  if (!body.open) body.querySelector("summary")?.click();
+  const preview = await wait(() => [...body.querySelectorAll<HTMLElement>("[aria-label]")].find(candidate => candidate.getAttribute("aria-label") === (language === "zh" ? `报告版本 v${version.versionNumber} 预览` : `Report version v${version.versionNumber} preview`) && visible(candidate)) ?? null);
+  const metadataTitle = language === "zh" ? "版本与运行配置" : "Version and run metadata";
+  const metadataSummary = [...preview.querySelectorAll<HTMLElement>("details > summary")].find(candidate => normalized(candidate.textContent ?? "") === metadataTitle && visible(candidate));
+  const metadata = metadataSummary?.parentElement;
+  requireDriver(metadata instanceof HTMLDetailsElement, "report_mismatch");
+  if (!metadata.open) metadataSummary!.click();
+  const text = await wait(() => normalized(metadata.textContent ?? "").includes(version.id) && [...preview.querySelectorAll(".report-markdown p")].some(p => visible(p) && normalized(p.textContent ?? "") === FIXTURE_REPORT) ? normalized(preview.textContent ?? "") : null);
+  const t = createTranslator(language);
+  const metrics = [[t("llm"), String(version.stats.llmCalls)], [t("tools"), String(version.stats.toolCalls)], [t("tokens"), `${compactNumber(version.stats.tokensIn)}↑ ${compactNumber(version.stats.tokensOut)}↓`], [t("elapsed"), formatDuration(version.stats.elapsedSeconds)]];
+  for (const [label, value] of metrics) {
+    const terms = [...metadata.querySelectorAll("dt")].filter(term => visible(term) && normalized(term.textContent ?? "") === label);
+    requireDriver(terms.length === 1, "report_mismatch");
+    const actual = terms[0].nextElementSibling;
+    requireDriver(actual?.tagName === "DD" && visible(actual) && normalized(actual.textContent ?? "") === value, "report_mismatch");
+  }
+  return { text, metrics };
+}
+
 /** Executes original UI handlers; read-only recovery queries and private controls are separate. */
 export async function runPrivateDriver(readView: () => DriverView, signal: AbortSignal) {
   const bootstrap = readBootstrap(window); const realm = freshRealmNonce(); const started = Date.now();
@@ -253,20 +284,7 @@ export async function runPrivateDriver(readView: () => DriverView, signal: Abort
   }
   async function rendered(slot: "b" | "d", version: ReportVersion): Promise<string> {
     reportFingerprint(version); const taskId = viewTask(slot).id; await navigate(taskDetailHref(taskId), taskId);
-    const select = await wait(() => document.querySelector<HTMLSelectElement>("#report-version-select"));
-    requireDriver([...select.options].length === 1 && select.value === version.id, "report_mismatch");
-    const language = readView().settings.systemLanguage; const title = language === "zh" ? `审阅选中的报告 v${version.versionNumber}` : `Review selected report v${version.versionNumber}`;
-    const summary = await wait(() => [...document.querySelectorAll<HTMLElement>("main details > summary")].find(candidate => normalized(candidate.textContent ?? "") === title && visible(candidate)) ?? null);
-    const details = summary.parentElement; requireDriver(details instanceof HTMLDetailsElement, "report_mismatch"); if (!details.open) summary.click();
-    const preview = await wait(() => [...document.querySelectorAll<HTMLElement>("main [aria-label]")].find(candidate => candidate.getAttribute("aria-label") === (language === "zh" ? `报告版本 v${version.versionNumber} 预览` : `Report version v${version.versionNumber} preview`) && visible(candidate)) ?? null);
-    const metadataDetails = preview.querySelector("details"); requireDriver(metadataDetails, "report_mismatch"); if (!metadataDetails.open) metadataDetails.querySelector("summary")?.click();
-    const text = await wait(() => normalized(preview.textContent ?? "").includes(version.id) && [...preview.querySelectorAll(".report-markdown p")].some(p => normalized(p.textContent ?? "") === FIXTURE_REPORT) ? normalized(preview.textContent ?? "") : null);
-    const t = createTranslator(language); const expected = [[t("llm"), String(version.stats.llmCalls)], [t("tools"), String(version.stats.toolCalls)], [t("tokens"), `${compactNumber(version.stats.tokensIn)}↑ ${compactNumber(version.stats.tokensOut)}↓`], [t("elapsed"), formatDuration(version.stats.elapsedSeconds)]];
-    for (const [label, value] of expected) {
-      const info = [...document.querySelectorAll<HTMLButtonElement>("main button[title]")].find(candidate => candidate.title === label && visible(candidate));
-      const actual = info?.parentElement?.parentElement?.querySelector(".text-lg"); requireDriver(actual && visible(actual) && normalized(actual.textContent ?? "") === value, "report_mismatch");
-    }
-    return digest({ versionId: version.id, text, metrics: expected });
+    return digest({ versionId: version.id, ...await inspectSavedReport(version, readView().settings.systemLanguage, wait) });
   }
   try {
     await bounded(api.verifyBuildAsset()); await wait(() => readView().hydrated && readView().storageState === "ready" ? true : null);
