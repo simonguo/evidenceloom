@@ -66,7 +66,7 @@ function SavedReportSection({ section, primary = false, citations, language }: {
     const plugins = section.id === "risk-and-portfolio" ? decisionFirstPlugins : [];
     return <ReportMarkdown content={section.content} remarkPlugins={citations ? [...plugins, [remarkSavedReportCitations, citations]] : plugins} components={citations ? {
             a: ({ node, href, children, ...props }) => {
-              const recordId = node?.properties["dataSavedEvidenceId"] ?? node?.properties["data-saved-evidence-id"];
+              const recordId = node?.properties["dataEvidenceId"] ?? node?.properties["data-evidence-id"];
               const target = typeof recordId === "string" ? citations.targets.get(recordId) : undefined;
               if (typeof recordId !== "string" || !target || href !== savedEvidenceHref(target)) {
                 return <a {...props} href={href}>{children}</a>;

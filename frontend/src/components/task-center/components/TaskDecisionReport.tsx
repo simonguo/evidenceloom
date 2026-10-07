@@ -3,7 +3,7 @@ import type { AnalysisTask, SystemLanguage } from "@/lib/types";
 import type { TaskDisplayStatus } from "../queue/task-display-status";
 import { localizedDecision } from "../utils";
 import { ReportMarkdown } from "./ReportMarkdown";
-import { decisionFirstPlugins } from "../decision-report/decision-first-markdown";
+import { DecisionReportBody } from "../decision-report/DecisionReportBody";
 
 export function TaskDecisionReport({ task, status, language, onHistory, onResearch }: {
   task: AnalysisTask; status: TaskDisplayStatus; language: SystemLanguage;
@@ -31,7 +31,7 @@ export function TaskDecisionReport({ task, status, language, onHistory, onResear
         <button type="button" onClick={onResearch} className="inline-flex items-center gap-2 rounded-md border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:border-zinc-500">{working && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}{zh ? "查看研究过程" : "View research"}<ArrowUpRight className="size-4" aria-hidden="true" /></button>
       </div>}
       {complete && finalReport && <article aria-label={zh ? "决策理由与风险" : "Decision reasoning and risks"} className="mt-5 border-t border-zinc-800 pt-5">
-        <ReportMarkdown content={finalReport} remarkPlugins={decisionFirstPlugins} />
+        <DecisionReportBody task={task} language={language} />
       </article>}
     </div>
     {complete && task.reportSections.trader_investment_plan?.trim() && <details className="rounded-xl border border-zinc-800 p-5">
