@@ -14,12 +14,13 @@ export function savedEvidenceScope(taskId: string, versionId: string): string {
 
 export { reportEvidenceHref as savedEvidenceHref, remarkReportCitations as remarkSavedReportCitations } from "@/features/evidence/lib/report-citations";
 
-export function savedReportCitations(taskId: string, versionId: string, verifiedBundle: EvidenceBundle): SavedReportCitations {
+/** Target addresses and reading numbers; this mapping does not verify evidence. */
+export function savedReportCitations(taskId: string, versionId: string, bundle: EvidenceBundle): SavedReportCitations {
   const scopeId = savedEvidenceScope(taskId, versionId);
   return {
     scopeId,
-    targets: new Map(verifiedBundle.records.map(({ id }) => [id, `${scopeId}:${id}`] as const)),
-    numbers: new Map(verifiedBundle.records.map(({ id }, index) => [id, index + 1] as const)),
+    targets: new Map(bundle.records.map(({ id }) => [id, `${scopeId}:${id}`] as const)),
+    numbers: new Map(bundle.records.map(({ id }, index) => [id, index + 1] as const)),
   };
 }
 

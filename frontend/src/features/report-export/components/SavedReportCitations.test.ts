@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReportVersion } from "@/lib/types";
 import type { EvidenceBundle } from "@/features/evidence/types";
 import { citationReferences, sha256 } from "@/features/evidence/lib/validation";
+import * as evidenceValidation from "@/features/evidence/lib/validation";
 import { EvidenceInspector } from "@/features/evidence/components/EvidenceInspector";
 import { createFictionalDemoTask } from "../fixtures/fictional-demo";
 import { savedEvidenceScope } from "../lib/saved-report-citations";
@@ -82,6 +83,7 @@ describe("saved report citation navigation", () => {
     const oldLink = citationLinks()[0];
     await act(async () => oldLink.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     expect(checks.open).toBe(true);
+    await vi.waitFor(async () => { await act(async () => {}); expect(savedRecord(second)).not.toBeNull(); });
     expect(savedRecord(second).open).toBe(true);
     expect(document.activeElement).toBe(savedRecord(second));
     await act(async () => { checks.open = false; checks.dispatchEvent(new Event("toggle")); });
@@ -93,10 +95,66 @@ describe("saved report citation navigation", () => {
     expect(checks.open).toBe(false);
     expect(savedRecord(first)).toBeNull();
     await act(async () => citationLinks()[0].click());
+    await vi.waitFor(async () => { await act(async () => {}); expect(savedRecord(first)).not.toBeNull(); });
     expect(savedRecord(first).open).toBe(true);
     expect(document.activeElement).toBe(savedRecord(first));
     expect(savedRecord(second)).toBeNull();
     expect(JSON.stringify(task)).toBe(frozen);
+  });
+
+  it("reads without hashing but verifies deferred references before exposing their source", async () => {
+    const valid = await savedVersion("deferred-corrupt", `Statement [E:${recordId}].`);
+    const version = { ...valid, evidenceBundle: { ...valid.evidenceBundle!, bundle_sha256: "0".repeat(64) } };
+    const task = { ...createFictionalDemoTask("en"), id: taskId, reportVersions: [version] };
+    const verify = vi.spyOn(evidenceValidation, "verifyEvidenceBundle");
+    try {
+      await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+      await waitForCitation();
+      expect(verify).not.toHaveBeenCalled();
+      expect(savedRecord(version)).toBeNull();
+      await act(async () => citationLinks()[0].click());
+      await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain("This reference cannot be checked."); });
+      expect(verify).toHaveBeenCalled();
+      expect(savedRecord(version)).toBeNull();
+      expect(document.activeElement?.textContent).toContain("This reference cannot be checked.");
+      expect(container.textContent).not.toContain("Fictional saved input for deferred-corrupt");
+    } finally { verify.mockRestore(); }
+  });
+
+  it("does not let a late verification move focus after the reader switches versions", async () => {
+    const first = await savedVersion("late-first", `First [E:${recordId}].`);
+    const second = await savedVersion("late-second", `Second [E:${recordId}].`, 2);
+    const task = { ...createFictionalDemoTask("en"), id: taskId, reportVersions: [first, second] };
+    const digest = webcrypto.subtle.digest.bind(webcrypto.subtle);
+    let release!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    vi.stubGlobal("crypto", { subtle: { digest: async (...args: Parameters<typeof digest>) => { await blocked; return digest(...args); } } });
+    try {
+      await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+      await waitForCitation();
+      await act(async () => citationLinks()[0].click());
+      expect(container.textContent).toContain("Checking this reference…");
+      expect(savedRecord(second)).toBeNull();
+      const select = container.querySelector<HTMLSelectElement>("#report-version-select")!;
+      await act(async () => { select.focus(); select.value = first.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
+      await act(async () => release());
+      await vi.waitFor(async () => { await act(async () => {}); expect(savedRecord(first)).not.toBeNull(); });
+      expect(document.activeElement).toBe(select);
+      expect(savedRecord(first).open).toBe(false);
+      expect(savedRecord(second)).toBeNull();
+      expect(container.textContent).not.toContain("Checking this reference…");
+    } finally { release(); }
+  });
+
+  it("keeps malformed deferred target lists as plain report text", async () => {
+    const valid = await savedVersion("malformed-targets", `Saved statement [E:${recordId}].`);
+    for (const records of [null, [null], [{ id: 12 }], [{ id: "not-a-record-id" }]]) {
+      const version = { ...valid, evidenceBundle: { ...valid.evidenceBundle!, records } } as unknown as ReportVersion;
+      const task = { ...createFictionalDemoTask("en"), id: taskId, reportVersions: [version] };
+      await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+      expect(citationLinks()).toHaveLength(0);
+      expect(container.querySelector("#selected-report-body")?.textContent).toContain(`[E:${recordId}]`);
+    }
   });
 
   it("reads the saved decision first and parses secondary reports only when opened", async () => {

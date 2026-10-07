@@ -34,7 +34,7 @@ export function ReportVersionPreview({
       ...buildReportMetadata(taskId, version, language),
     ];
   }, [metadataOpen, taskId, version, language]);
-  const citations = useSavedReportCitations(taskId, version);
+  const citations = useSavedReportCitations(taskId, version, Boolean(onNavigateEvidence));
   const primary = document.sections.find((section) => section.id === "risk-and-portfolio") ?? document.sections[0];
   return (
     <div className="mt-4 space-y-5" aria-label={language === "zh" ? `报告版本 v${version.versionNumber} 预览` : `Report version v${version.versionNumber} preview`}>

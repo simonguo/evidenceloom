@@ -73,11 +73,9 @@ describe("selected immutable report review", () => {
     const verify = vi.spyOn(evidenceValidation, "verifyEvidenceBundle");
     try {
       await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
-      await vi.waitFor(async () => { await act(async () => {}); expect(verify).toHaveBeenCalledTimes(1); });
+      expect(verify).not.toHaveBeenCalled();
       expect(container.querySelector('details[data-evidence-record-id]')).toBeNull();
-      // Citation links and exact evidence targets share one selected-version check.
-      // Closed identity/readiness/memory/numeric panels must not start more passes.
-      expect(verify).toHaveBeenCalledTimes(1);
+      // Reading numbers must not start evidence or hidden attachment checks.
       await openSection("#selected-report-review");
       await vi.waitFor(async () => { await act(async () => {}); expect(verify.mock.calls.length).toBeGreaterThan(1); });
       expect(container.textContent).toContain("Numeric");
