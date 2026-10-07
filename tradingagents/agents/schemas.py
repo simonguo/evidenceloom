@@ -88,22 +88,26 @@ class ResearchPlan(BaseModel):
         description=(
             "The investment recommendation. Exactly one of Buy / Overweight / "
             "Hold / Underweight / Sell. Conflicting arguments alone are not a reason "
-            "to Hold: choose the stronger side, sized by how decisively it wins. "
+            "to Hold: choose the stronger supported side. "
             "Choose Hold when the evidence remains balanced or too thin to support a call."
         ),
     )
     rationale: str = Field(
         description=(
-            "Conversational summary of the key points from both sides of the "
-            "debate, ending with which arguments led to the recommendation. "
-            "Speak naturally, as if to a teammate."
+            "Two or three short sentences: the decisive supported reason and the "
+            "strongest counterargument or material gap. Select one driving fact and "
+            "one counterfact, with each fact's own relevant supplied citation. Keep dates "
+            "and units, but do not copy every figure, retell the debate or repeat the rating. "
+            "Aim for at most 180 Chinese characters or 100 English words, excluding citations."
         ),
     )
     strategic_actions: str = Field(
         description=(
-            "Concrete steps for the trader to implement the recommendation, "
-            "including sizing against a standard allocation. The research team does not see "
-            "the caller's holdings; the trader applies the actual position."
+            "At most two conditional next steps, including evidence that would change "
+            "the view. Qualitative directions only: caller holdings, cash, risk budget "
+            "and standard allocation are unknown. Do not invent allocation percentages, "
+            "multipliers, trade sizes, price targets or stops. Aim for at most 120 Chinese "
+            "characters or 80 English words, excluding citations."
         ),
     )
 
@@ -136,7 +140,11 @@ class TraderProposal(BaseModel):
     """
 
     action: TraderAction = Field(
-        description="The transaction direction. Exactly one of Buy / Hold / Sell.",
+        description=(
+            "The action supported now, exactly Buy / Hold / Sell. Choose Hold when a "
+            "material prerequisite in the plan is still unconfirmed; do not issue a "
+            "Buy/Sell conditional on a future confirmation as if it were actionable now."
+        ),
     )
     reasoning: str = Field(
         description=(
@@ -146,15 +154,27 @@ class TraderProposal(BaseModel):
     )
     entry_price: Optional[float] = Field(
         default=None,
-        description="Optional entry target as an absolute price in the quote currency, never a percentage or range; omit it when unsupported.",
+        description=(
+            "Optional entry target as an absolute price in the quote currency, never a "
+            "percentage or range. Omit when unsupported, based on a provisional observation, "
+            "or when a material trade prerequisite is unconfirmed."
+        ),
     )
     stop_loss: Optional[float] = Field(
         default=None,
-        description="Optional stop-loss as an absolute price in the quote currency; convert a percentage distance to its price or omit it.",
+        description=(
+            "Optional stop-loss as an absolute price in the quote currency. Require a "
+            "supported dated basis and execution rationale; an indicator is not automatically "
+            "a stop. Omit when unsupported or a material trade prerequisite is unconfirmed."
+        ),
     )
     position_sizing: Optional[str] = Field(
         default=None,
-        description="Optional sizing guidance, e.g. '5% of portfolio'.",
+        description=(
+            "Optional sizing guidance supported by explicitly supplied caller portfolio "
+            "and risk constraints. Omit when those constraints are missing. An assumed "
+            "standard allocation in an upstream research plan is not a caller constraint."
+        ),
     )
 
     @field_validator("entry_price", "stop_loss", mode="before")

@@ -55,8 +55,9 @@ def portfolio_context(state: dict) -> str:
         return context
     return (
         "Portfolio context: not provided. You do not know the caller's current "
-        "holdings or cash, so do not assume a flat book. Give direction and sizing "
-        "guidance the caller can apply to their own position."
+        "holdings, cash, risk budget or standard allocation; do not assume a flat book "
+        "or invent allocation percentages, multipliers or trade sizes. Give qualitative "
+        "direction and conditions; omit quantitative sizing until caller constraints are supplied."
     )
 
 

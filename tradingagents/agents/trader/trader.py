@@ -41,6 +41,20 @@ def create_trader(llm):
                     "Ground entry and stop-loss in the technical market report. State them as "
                     "absolute prices in the quote currency, never percentages or ranges; "
                     "convert a percentage distance to its absolute price or omit the field. "
+                    "Keep the proposal concise: two to four sentences explaining the action, "
+                    "the main risk and a condition for reassessment. Preserve dates and citations. "
+                    "Treat the research plan as a proposal, not proof of facts or caller holdings. "
+                    "Reject unsupported allocations or price levels in that plan. Without explicit "
+                    "caller portfolio and risk constraints, omit position_sizing and do not put "
+                    "assumed allocation percentages or trade sizes in the reasoning. "
+                    "Choose the action supported now, not the action that might be appropriate "
+                    "after an unconfirmed prerequisite. If the plan requires confirmation of "
+                    "a completed close, event or other material condition that is still missing, "
+                    "choose Hold and omit entry_price and stop_loss until that condition is met. "
+                    "Do not use provisional observations as completed closes or execution prices. "
+                    "An indicator value alone is not a validated entry or stop; preserve its date "
+                    "and require the stated execution rationale. For plain-text output, begin with "
+                    "Action: Buy, Action: Hold or Action: Sell as appropriate. "
                     + NO_EXTERNAL_TOOLS
                     + get_language_instruction()
                 ),

@@ -201,6 +201,30 @@ def _structured_rm_llm(captured: dict, plan: ResearchPlan | None = None):
 
 @pytest.mark.unit
 class TestResearchManagerAgent:
+    @pytest.mark.parametrize("structured", [True, False])
+    def test_manager_receives_original_briefs_beside_debate_interpretations(self, structured):
+        """A debater's distorted claim must not be the manager's only input."""
+        captured = {}
+        llm = _structured_rm_llm(captured)
+        if not structured:
+            llm.with_structured_output.side_effect = NotImplementedError("provider unsupported")
+            llm.invoke.side_effect = lambda prompt: captured.__setitem__("prompt", prompt) or MagicMock(
+                content="Recommendation: Hold\nEvidence is incomplete."
+            )
+        state = _make_rm_state()
+        state["market_report"] = "Close 100 on Jan 5; Jan 6 row is provisional. [E:market]"
+        state["fundamentals_report"] = "No published filing was retrieved. [E:filing-gap]"
+        state["investment_debate_state"]["history"] = "Bull: Jan 6 closed at 120."
+        original_debate = dict(state["investment_debate_state"])
+        result = create_research_manager(llm)(state)
+        prompt = captured["prompt"]
+        assert state["market_report"] in prompt
+        assert state["fundamentals_report"] in prompt
+        assert original_debate["history"] in prompt
+        assert "News brief was not produced." in prompt
+        assert state["investment_debate_state"] == original_debate
+        assert result["investment_debate_state"]["history"] == original_debate["history"]
+
     def test_structured_path_produces_rendered_markdown(self):
         captured = {}
         plan = ResearchPlan(
