@@ -36,9 +36,8 @@ import {
 import {
   appendCompletedReportVersion,
   ensureLegacyReportVersion,
-  FICTIONAL_DEMO_TASK_ID,
-  getOrCreateFictionalDemoTask,
-} from "@/features/report-export";
+} from "@/features/report-export/lib/versioning";
+import { FICTIONAL_DEMO_TASK_ID, getOrCreateFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 import { normalizeSettingsForSave } from "@/features/settings/lib/normalize-settings";
 import { mergeEventOutputQuality, normalizeTaskOutputQuality } from "@/features/output-quality/lib/quality";
 import { evidenceFromEvent, evidenceMatchesSnapshot, normalizeTaskEvidence, verifyTaskEvidence } from "@/features/evidence/lib/validation";

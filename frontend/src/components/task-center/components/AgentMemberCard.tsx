@@ -1,7 +1,8 @@
 import clsx from "clsx";
+import { avatarUrl } from "../avatars/avatar-url";
 import type { AgentStatus, SystemLanguage } from "@/lib/types";
 import { agentStatusDotStyle, agentStatusTextStyle } from "../constants";
-import { agentLabel, agentRole, agentWorkStateLabel, avatarUrl } from "../utils";
+import { agentLabel, agentRole, agentWorkStateLabel } from "../utils";
 import { agentDisplayStatus, type TaskDisplayStatus } from "../queue/task-display-status";
 
 export function AgentMemberCard({

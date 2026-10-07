@@ -1,0 +1,14 @@
+{
+  "Market Analyst": "market-analyst",
+  "Sentiment Analyst": "sentiment-analyst",
+  "News Analyst": "news-analyst",
+  "Fundamentals Analyst": "fundamentals-analyst",
+  "Bull Researcher": "bull-researcher",
+  "Bear Researcher": "bear-researcher",
+  "Research Manager": "research-manager",
+  "Trader": "trader",
+  "Aggressive Analyst": "aggressive-analyst",
+  "Neutral Analyst": "neutral-analyst",
+  "Conservative Analyst": "conservative-analyst",
+  "Portfolio Manager": "portfolio-manager"
+}

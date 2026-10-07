@@ -6,11 +6,11 @@ import { createEmptyTask, defaultGlobalSettings, defaultTaskDraft } from "@/lib/
 import type { TaskDisplayStatus } from "@/components/task-center/queue/task-display-status";
 import { createFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 
-const control = vi.hoisted(() => ({ center: vi.fn(), history: vi.fn(), details: vi.fn() }));
+const control = vi.hoisted(() => ({ center: vi.fn(), history: vi.fn(), details: vi.fn(), pendingHistory: null as Promise<void> | null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams({ id: "owned-decision" }) }));
 vi.mock("next/dynamic", () => ({ default: (load: () => Promise<ComponentType>) => lazy(async () => ({ default: await load() })) }));
 vi.mock("@/components/task-center/context", () => ({ useTaskCenter: control.center }));
-vi.mock("@/features/report-export/components/ReportVersionsPanel", () => ({ ReportVersionsPanel: () => { control.history(); return createElement("p", null, "Owned saved report history"); } }));
+vi.mock("@/features/report-export/components/ReportVersionsPanel", () => ({ ReportVersionsPanel: () => { control.history(); if (control.pendingHistory) throw control.pendingHistory; return createElement("p", null, "Owned saved report history"); } }));
 vi.mock("@/components/task-center/components/TaskRunDetails", () => ({ TaskRunDetails: () => { control.details(); return createElement("p", null, "Owned run details"); } }));
 
 describe("decision-first task report", () => {
@@ -18,7 +18,7 @@ describe("decision-first task report", () => {
   const task = { ...createEmptyTask({ ...defaultTaskDraft(), ticker: "FICT" }, "owned-decision"), status: "completed" as const, decision: "BUY", reportSections: { final_trade_decision: "## 决策依据\n\n虚构的决策依据与风险。", market_report: "独立的市场研究。" } };
   const click = async (label: string) => act(async () => [...element.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === label)!.click());
   beforeEach(() => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); status = "completed"; saved = false; control.history.mockClear(); control.details.mockClear();
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); status = "completed"; saved = false; control.pendingHistory = null; control.history.mockClear(); control.details.mockClear();
     task.reportSections.final_trade_decision = "## 决策依据\n\n虚构的决策依据与风险。";
     control.center.mockImplementation(() => ({ getTask: () => saved ? { ...task, reportVersions: createFictionalDemoTask("zh").reportVersions } : task, getTaskIdentity: () => task.id, getTaskDisplayStatus: () => status,
       settings: { ...defaultGlobalSettings(), systemLanguage: "zh" }, hydrated: true, setActiveTaskId: vi.fn(), getQueuePosition: vi.fn(), queueTask: vi.fn() }));
@@ -35,6 +35,22 @@ describe("decision-first task report", () => {
     expect(element.querySelector('[aria-label="决策理由与风险"]')).toBeNull();
     await click("运行与核查"); expect(control.details).toHaveBeenCalled();
     await click("决策"); expect(element.querySelector('[aria-label="决策理由与风险"]')?.textContent).toContain("虚构的决策依据与风险");
+  });
+  it("keeps the task and selected tab visible while a report panel loads", async () => {
+    let release!: () => void;
+    control.pendingHistory = new Promise<void>((resolve) => { release = resolve; });
+    await act(async () => root.render(createElement(Page)));
+    await click("报告历史");
+    expect(element.querySelector("#report-history")?.textContent).toContain("正在加载报告");
+    expect([...element.querySelectorAll("h2")].some((heading) => heading.textContent === "FICT")).toBe(true);
+    const historyTab = () => [...element.querySelectorAll("button")].find(button => button.textContent === "报告历史")!;
+    expect(historyTab().getAttribute("aria-pressed")).toBe("true");
+    await click("决策");
+    expect(element.querySelector('[aria-label="投资结论"]')).not.toBeNull();
+    await click("报告历史");
+    await act(async () => { control.pendingHistory = null; release(); });
+    expect(element.querySelector("#report-history")?.textContent).toContain("Owned saved report history");
+    expect(historyTab().getAttribute("aria-pressed")).toBe("true");
   });
   it("does not present retained output as a final conclusion while the run is stopped or unconfirmed", async () => {
     for (const state of ["stopped", "result_pending", "cleanup_failed"] as const) {

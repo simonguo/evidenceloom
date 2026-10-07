@@ -13,11 +13,10 @@
     "build:tauri": "node ../scripts/build_desktop_frontend.mjs",
     "tauri": "cd .. && npm --prefix frontend exec -- tauri",
     "tauri:dev": "cd .. && scripts/ensure_sidecar_placeholder.sh && npm --prefix frontend exec -- tauri dev",
-    "tauri:build": "cd .. && npm --prefix frontend exec -- tauri build"
+    "tauri:build": "cd .. && npm --prefix frontend exec -- tauri build",
+    "generate:avatars": "node scripts/generate-agent-avatars.mjs"
   },
   "dependencies": {
-    "@dicebear/collection": "^9.4.3",
-    "@dicebear/core": "^9.4.3",
     "@tauri-apps/api": "^2.11.1",
     "clsx": "^2.1.1",
     "lightweight-charts": "^5.2.0",
@@ -31,6 +30,8 @@
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@dicebear/collection": "^9.4.3",
+    "@dicebear/core": "^9.4.3",
     "@tailwindcss/typography": "^0.5.16",
     "@tauri-apps/cli": "^2.11.4",
     "@types/node": "^22.10.2",

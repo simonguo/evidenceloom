@@ -1,5 +1,3 @@
-import { createAvatar } from "@dicebear/core";
-import { avataaars } from "@dicebear/collection";
 import { createTranslator } from "@/lib/i18n";
 import type { AnalysisTask, AssetType, SystemLanguage } from "@/lib/types";
 import {
@@ -89,22 +87,6 @@ export function agentWorkStateLabel(status: AgentDisplayStatus, language: System
   if (status === "sync_pending") return t("agentSyncPending");
   if (status === "stopped") return t("agentStopped");
   return t("agentQueued");
-}
-
-const avatarCache = new Map<string, string>();
-
-export function avatarUrl(seed: string) {
-  const cached = avatarCache.get(seed);
-  if (cached) return cached;
-
-  const dataUri = createAvatar(avataaars, {
-    seed,
-    backgroundColor: ["18181b", "27272a", "0f172a", "1f2937"],
-    radius: 50,
-    size: 96,
-  }).toDataUri();
-  avatarCache.set(seed, dataUri);
-  return dataUri;
 }
 
 export function depthLabel(depth: number, language: SystemLanguage) {

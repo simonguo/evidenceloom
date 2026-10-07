@@ -18,6 +18,7 @@ import { Panel } from "@/components/task-center/components/Panel";
 import { SegmentedControl } from "@/components/task-center/components/SegmentedControl";
 import { StatusPill } from "@/components/task-center/components/StatusPill";
 import { TaskDecisionReport } from "@/components/task-center/components/TaskDecisionReport";
+import { TaskPanelLoading } from "@/components/task-center/components/TaskPanelLoading";
 
 const ReportVersionsPanel = dynamic(() => import("@/features/report-export/components/ReportVersionsPanel").then((module) => module.ReportVersionsPanel));
 const TaskRunDetails = dynamic(() => import("@/components/task-center/components/TaskRunDetails").then((module) => module.TaskRunDetails));
@@ -286,9 +287,9 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
               if (node && historyNavigationRef.current === selectionRef.current) {
                 historyNavigationRef.current = null; node.focus(); node.scrollIntoView?.({ block: "start" });
               }
-            }} className="mt-5 scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} /></div>
+            }} className="mt-5 scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Suspense fallback={<TaskPanelLoading label={zh ? "正在加载报告…" : "Loading reports…"} />}><ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} /></Suspense></div>
           ) : activeTopTab === "details" ? (
-            <div className="mt-5"><TaskRunDetails task={task} language={settings.systemLanguage} /></div>
+            <div className="mt-5"><Suspense fallback={<TaskPanelLoading label={zh ? "正在加载运行详情…" : "Loading run details…"} />}><TaskRunDetails task={task} language={settings.systemLanguage} /></Suspense></div>
           ) : activeTopTab === "research" ? (
             <div className="mt-5"><Panel title={t("agentProgressReports")}>
               {(displayStatus === "result_pending" || displayStatus === "cleanup_failed") && <p role="status" className="mb-5 rounded-lg border border-amber-900/70 bg-amber-950/20 px-4 py-3 text-sm text-amber-200">{t("agentProgressUnconfirmed")}</p>}
