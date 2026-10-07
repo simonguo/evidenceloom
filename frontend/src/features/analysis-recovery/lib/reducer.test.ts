@@ -5,6 +5,25 @@ import { recoveryMessages } from "./protocol";
 import { ensureLegacyReportVersion } from "@/features/report-export/lib/versioning";
 
 describe("committed desktop journal reduction", () => {
+  it("preserves reduced logs and isolates input edits while research checks are pending", async () => {
+    const h = header(), input = task();
+    input.status = "running";
+    input.logs = [{ id: "retained-log", timestamp: "literal time", type: "Agent", agent: "Market Analyst", message: "  既有研究\r\n".repeat(1000) }];
+    const originalLog = structuredClone(input.logs[0]);
+    const rows = [envelope(h, 2, "analysis", { event: { type: "progress", message: "New journal message", agent: "Market Analyst" } })];
+    const pending = reduceJournalPage(input, h, rows);
+    input.logs[0].message = "Later caller edit";
+    if (rows[0].kind === "analysis") rows[0].payload.event.message = "Later event edit";
+    const result = await pending;
+    expect(result.task.logs).toHaveLength(2);
+    expect(result.task.logs[0]).toMatchObject({ id: rows[0].seed.logId, message: "New journal message", agent: "Market Analyst" });
+    expect(result.task.logs[1]).toEqual(originalLog);
+    expect(result.task.status).toBe("running");
+    expect(result.progress.terminalObserved).toBe(false);
+    expect(Object.isFrozen(result.task.logs[1])).toBe(true);
+    expect(() => { result.task.logs[1].message = "Returned result edit"; }).toThrow(TypeError);
+    expect(input.logs[0].message).toBe("Later caller edit");
+  });
   it.each(["expired", "completed"])("preserves stored legacy history with omitted review fields when a run is %s", async (outcome) => {
     const h = header(), prior = ensureLegacyReportVersion({ ...task(), status: "completed", reportSections: { market_report: "Original historical report" } });
     Reflect.deleteProperty(prior.reportVersions[0], "evaluationReviews");

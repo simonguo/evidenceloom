@@ -112,7 +112,10 @@ export async function reduceJournalPage(input: AnalysisTask, inputHeader: Journa
   }
   // Previously committed versions are native immutable history. Verification may
   // add defaults for display, but a projection must preserve their original shape.
-  task = await verifyIdentityTask(await verifyNumericTask(await verifyTaskReadiness(await verifyTaskMemory(await verifyTaskEvidence(normalizeTaskEvidence({ ...task, reportVersions: task.reportVersions.slice(retainedVersions.length) }))))));
-  task = { ...task, reportVersions: [...retainedVersions, ...task.reportVersions] };
+  // Logs are already detached at entry and reduced above. They are not research
+  // validation inputs; keep them out of each validator's defensive deep copy.
+  const logs = task.logs;
+  task = await verifyIdentityTask(await verifyNumericTask(await verifyTaskReadiness(await verifyTaskMemory(await verifyTaskEvidence(normalizeTaskEvidence({ ...task, logs: [], reportVersions: task.reportVersions.slice(retainedVersions.length) }))))));
+  task = { ...task, logs, reportVersions: [...retainedVersions, ...task.reportVersions] };
   return detached({ task, progress });
 }
