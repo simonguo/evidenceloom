@@ -650,31 +650,9 @@ def validate_readiness(value, evidence, *, rating=None, final_text=None):
         _fail()
 
 
-def withheld_decision(assessment):
-    reasons = sorted(
-        {
-            reason
-            for check in assessment["checks"]
-            if check["required"] and check["status"] != "passed"
-            for reason in check["reason_codes"]
-        }
-    )
-    refs = sorted(
-        {
-            item
-            for check in assessment["checks"]
-            if check["required"]
-            for item in check["evidence_ids"]
-        }
-    )
-    return (
-        "Rating: REVIEW\n\n"
-        "Research input checks require human review before a directional recommendation.\n"
-        "Reasons: " + ", ".join(reasons) + ".\n"
-        "Earlier analyst reports and debate remain exploratory research.\n"
-        + (
-            "Saved input references: " + " ".join(f"[E:{item}]" for item in refs)
-            if refs
-            else "No required source receipt was recorded."
-        )
+def withheld_decision(assessment, *, output_language="English", unsafe_requests=()):
+    from tradingagents.research.review_brief import render_review_brief
+
+    return render_review_brief(
+        assessment, output_language=output_language, unsafe_requests=unsafe_requests
     )

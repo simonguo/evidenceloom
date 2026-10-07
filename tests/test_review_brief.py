@@ -1,0 +1,119 @@
+"""User-facing withheld decisions retain the deterministic REVIEW gate."""
+
+from copy import deepcopy
+
+import pytest
+
+from tests.test_research_readiness import fictional_bundle
+from tradingagents.agents.utils.rating import extract_rating
+from tradingagents.dataflows.config import run_config
+from tradingagents.research.readiness import (
+    REASONS,
+    assess_readiness,
+    validate_readiness,
+    withheld_decision,
+)
+from tradingagents.research.review_brief import REASON_LABELS
+
+
+def test_thin_history_explains_the_gap_in_chinese_without_advisory_noise(tmp_path):
+    evidence, policy = fictional_bundle(tmp_path, row_count=20)
+    assessment = assess_readiness(evidence, policy)
+    original = deepcopy(assessment)
+    text = withheld_decision(assessment, output_language="简体中文")
+    assert "历史行情不足以计算所需指标" in text
+    assert "下一步" in text
+    assert "补齐并核对以上资料后重新分析" in text
+    assert "交易日历" not in text
+    assert "数据版本" not in text
+    assert not any(code in text for code in REASONS)
+    assert extract_rating(text) == "REVIEW"
+    assert assessment == original
+    validate_readiness(assessment, evidence, rating="REVIEW", final_text=text)
+
+
+def test_historical_review_names_the_time_limitation_and_preserves_real_references(tmp_path):
+    evidence, policy = fictional_bundle(tmp_path, historical=True)
+    assessment = assess_readiness(evidence, policy)
+    text = withheld_decision(assessment, output_language="zh")
+    assert "无法确认资料在研究日期当时已公开" in text
+    assert f"[E:{evidence['records'][0]['id']}]" in text
+    assert extract_rating(text) == "REVIEW"
+    validate_readiness(assessment, evidence, rating="REVIEW", final_text=text)
+
+
+def test_duplicate_market_failures_are_not_repeated_as_indicator_failures(tmp_path):
+    evidence, policy = fictional_bundle(tmp_path, snapshot=False)
+    text = withheld_decision(assess_readiness(evidence, policy), output_language="zh")
+    assert text.count("缺少经过核对的行情") == 1
+    assert "技术指标：" not in text
+    assert "市场资料" in text
+    assert "未获取到该项研究资料" in text
+
+
+def test_known_failure_reasons_all_have_plain_language_descriptions():
+    assert set(REASON_LABELS) == REASONS
+    for reason in REASONS:
+        assessment = {
+            "checks": [
+                {
+                    "key": "market_verification",
+                    "required": True,
+                    "status": "unknown",
+                    "reason_codes": [reason],
+                    "evidence_ids": [],
+                }
+            ]
+        }
+        for language in ("English", "zh"):
+            text = withheld_decision(assessment, output_language=language)
+            assert reason not in text
+            assert extract_rating(text) == "REVIEW"
+    assert "Next step" in withheld_decision(assessment)
+
+
+@pytest.mark.parametrize(
+    "language,heading", [("English", "Recommendation withheld"), ("zh", "暂不形成买卖建议")]
+)
+@pytest.mark.parametrize("mode", ["missing_contract", "thin_inputs", "unsafe_request", "both"])
+def test_graph_uses_localized_brief_for_every_withheld_path(
+    tmp_path, monkeypatch, language, heading, mode
+):
+    from tradingagents.graph import setup
+    from tradingagents.graph.conditional_logic import ConditionalLogic
+    from tests.test_graph_runtime import ScriptedModel
+
+    evidence, policy = fictional_bundle(
+        tmp_path, row_count=2 if mode in {"thin_inputs", "both"} else 250
+    )
+    calls = []
+
+    def manager(state):
+        calls.append(True)
+        return {"final_rating": "Buy", "final_trade_decision": "Rating: Buy"}
+
+    monkeypatch.setattr(setup, "create_portfolio_manager", lambda model: manager)
+    if mode in {"unsafe_request", "both"}:
+        monkeypatch.setattr(
+            setup, "unsafe_effective_request_ids", lambda bundle: [evidence["records"][0]["id"]]
+        )
+    model = ScriptedModel(structured=True)
+    workflow = setup.GraphSetup(model, model, {}, ConditionalLogic()).setup_graph(["market"])
+    state = {"risk_debate_state": {}}
+    if mode != "missing_contract":
+        state.update(evidence_bundle=evidence, research_readiness_policy=policy)
+    with run_config({"output_language": language}):
+        result = workflow.nodes["Portfolio Manager"].runnable.invoke(state)
+    text = result["final_trade_decision"]
+    assert heading in text
+    assert calls == []
+    assert result["final_rating"] == extract_rating(text) == "REVIEW"
+    assert result["risk_debate_state"]["judge_decision"] == text
+    if mode in {"unsafe_request", "both"}:
+        assert (
+            "核对证券代码和交易所" if language == "zh" else "Check the symbol and exchange"
+        ) in text
+    if mode in {"thin_inputs", "both"}:
+        assert ("历史行情不足" if language == "zh" else "price history is too short") in text
+    if "research_readiness" in result:
+        validate_readiness(result["research_readiness"], evidence, rating="REVIEW", final_text=text)

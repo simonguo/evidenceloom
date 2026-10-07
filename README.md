@@ -81,7 +81,7 @@ Selected analysts run concurrently up to `TRADINGAGENTS_ANALYST_CONCURRENCY_LIMI
 
 `TRADINGAGENTS_HOLDING_PERIOD_DAYS` must be a positive integer (default 5). Settlement uses completed daily closes and waits until the exit date has passed in both local time and UTC, so a live candle cannot permanently settle a memory entry. This can delay settlement until the following day.
 
-The Portfolio Manager's explicit rating is authoritative. A decision with no readable rating displays **REVIEW** and can be filtered separately. Historical tools enforce the run's instrument and cutoff date; financial records without a known publication date are withheld for historical runs. Missing historical data remains a limitation rather than a reconstructed filing vintage.
+The Portfolio Manager's explicit rating is authoritative. A decision with no readable rating retains **REVIEW** and displays **No recommendation** (暂不判断); it can be filtered separately. Historical tools enforce the run's instrument and cutoff date; financial records without a known publication date are withheld for historical runs. Missing historical data remains a limitation rather than a reconstructed filing vintage.
 
 Run the Docker CLI environment:
 

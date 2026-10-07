@@ -53,6 +53,17 @@ describe("decision-first task report", () => {
     expect(control.details).not.toHaveBeenCalled();
     expect(element.querySelector('[aria-label="投资结论"]')).not.toBeNull();
   });
+  it("presents REVIEW as no recommendation instead of an actionable hold", async () => {
+    const center = control.center();
+    control.center.mockReturnValue({ ...center, getTask: () => ({ ...task, decision: "REVIEW", reportSections: {
+      final_trade_decision: "Rating: REVIEW\n\n## 暂不形成买卖建议\n\n历史行情不足。\n\n## 下一步\n\n补齐资料后重新分析。",
+    } }) });
+    await act(async () => root.render(createElement(Page)));
+    expect(element.querySelector('[aria-label="投资结论"] h3')?.textContent).toBe("暂不判断");
+    expect(element.querySelector('[aria-label="决策理由与风险"]')?.textContent).toContain("补齐资料后重新分析");
+    expect(element.querySelector('[aria-label="决策理由与风险"]')?.textContent).not.toContain("Rating: REVIEW");
+    expect(control.details).not.toHaveBeenCalled();
+  });
   it("keeps the task and selected tab visible while a report panel loads", async () => {
     let release!: () => void;
     control.pendingHistory = new Promise<void>((resolve) => { release = resolve; });

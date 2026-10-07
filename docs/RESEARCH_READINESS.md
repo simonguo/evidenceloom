@@ -4,6 +4,8 @@ Research input checks are separate from model output format, citation resolution
 
 The deterministic gate reads saved EvidenceBundle records before the Portfolio Manager. It performs no model call, provider request, repair fetch or extra tool round. Reports with insufficient or unverified required inputs receive `REVIEW` with explicit reasons, rather than treating a lack of evidence as a balanced `Hold`. Unselected analyst domains remain `not_selected`; their sources are not acquired silently.
 
+The final report explains withheld recommendations in the selected output language: unresolved inputs and a next step. Required failures with identical reasons are grouped; market failures inherited by the indicator check are not repeated. A small set of relevant saved references supports source navigation, while the complete checks, reason codes and references remain in the assessment. Instrument-request conflicts and missing contracts use the same reader-facing format. This presentation does not change the gate or its `REVIEW` rating.
+
 ## Envelope
 
 The exact fields are:

@@ -16,3 +16,20 @@ export function remarkDecisionFirst() {
   };
 }
 export const decisionFirstPlugins = [remarkDecisionFirst];
+
+/** The page header already shows this exact rating; keep conflicts and saved text intact. */
+export function remarkDecisionLabel({ rating }: { rating: string }) {
+  return (tree: MarkdownNode) => {
+    const nodes = tree.children;
+    if (!nodes?.length) return;
+    const index = nodes[0].type === "heading" && decisionHeadings.has(text(nodes[0]).trim().toLowerCase()) ? 1 : 0;
+    const node = nodes[index];
+    if (node?.type !== "paragraph") return;
+    const match = text(node).trim().match(/^Rating:\s*(Buy|Overweight|Hold|Underweight|Sell|REVIEW)$/i);
+    if (match && match[1].toLowerCase() === rating.trim().toLowerCase()) nodes.splice(index, 1);
+  };
+}
+
+export function decisionReportPlugins(rating: string) {
+  return [...decisionFirstPlugins, [remarkDecisionLabel, { rating }] as [typeof remarkDecisionLabel, { rating: string }]];
+}

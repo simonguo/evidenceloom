@@ -22,6 +22,7 @@ from tradingagents.agents import (
     create_sentiment_analyst,
     create_trader,
 )
+from tradingagents.dataflows.config import get_config
 from tradingagents.agents.analysts.turn import WRAP_UP
 from tradingagents.agents.utils.agent_states import AgentState
 from tradingagents.agents.utils.output_quality import sanitize_output_quality
@@ -181,9 +182,8 @@ class GraphSetup:
             if not evidence or not policy:
                 # Embedded callers without a frozen capture cannot establish
                 # input readiness from model prose or a completed execution.
-                text = (
-                    "Rating: REVIEW\n\nNo frozen research input contract is available. "
-                    "Earlier analyst reports and debate require human review."
+                text = withheld_decision(
+                    None, output_language=get_config().get("output_language", "English")
                 )
                 return {
                     "final_rating": "REVIEW",
@@ -203,15 +203,10 @@ class GraphSetup:
             if assessment["recommendation_allowed"] and not unsafe_requests:
                 result = portfolio_manager_node(state)
             else:
-                text = (
-                    "Rating: REVIEW\n\n"
-                    "Saved effective tool requests require human review before a directional recommendation.\n"
-                    "Provider requests and returned entity identity remain unverified.\n"
-                    "Earlier reports and debate remain exploratory research.\n"
-                    "Saved request references: "
-                    + " ".join(f"[E:{item}]" for item in unsafe_requests)
-                    if unsafe_requests
-                    else withheld_decision(assessment)
+                text = withheld_decision(
+                    assessment,
+                    output_language=get_config().get("output_language", "English"),
+                    unsafe_requests=unsafe_requests,
                 )
                 result = {
                     "final_rating": "REVIEW",
