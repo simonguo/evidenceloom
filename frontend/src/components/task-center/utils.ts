@@ -125,6 +125,7 @@ export function taskDetailHref(taskId: string) {
 export function pageTitle(pathname: string, language: SystemLanguage) {
   const t = createTranslator(language);
   if (pathname === "/") return t("tasks");
+  if (pathname === "/office") return language === "zh" ? "投研作战室" : "Research office";
   if (pathname === "/tasks/new") return t("newTask");
   if (pathname === "/tasks/detail") return t("taskDetails");
   if (pathname === "/diagnostics") return t("diagnostics");

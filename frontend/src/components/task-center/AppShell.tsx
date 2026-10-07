@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
-import { Activity, ArrowLeft, Home, Plus, Settings, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeft, Box, Home, Plus, Settings, type LucideIcon } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { isTauriRuntime } from "@/lib/runtime";
 import type { AnalysisTask, SystemLanguage } from "@/lib/types";
@@ -35,6 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const executionStatus = executionTask ? getTaskDisplayStatus?.(executionTask) ?? executionTask.status : null;
   const workspaceItems = [
     { href: "/", label: t("workspace"), icon: Home },
+    { href: "/office", label: settings.systemLanguage === "zh" ? "投研作战室" : "Research office", icon: Box },
     { href: "/tasks/new", label: t("newTask"), icon: Plus },
   ];
   const systemItems = [
@@ -115,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {mobileNavItems.map((item) => {
               const Icon = item.icon;
               const active = isActiveNavItem(item.href, pathname);
-              return <Link key={item.href} href={item.href} className={clsx("inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm", active ? "bg-zinc-900 text-white" : "text-zinc-400")}><Icon className="size-4" />{item.label}</Link>;
+              return <Link key={item.href} href={item.href} prefetch={item.href === "/office" ? false : undefined} className={clsx("inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm", active ? "bg-zinc-900 text-white" : "text-zinc-400")}><Icon className="size-4" />{item.label}</Link>;
             })}
           </nav>
         </header>
@@ -153,7 +154,7 @@ function SidebarNavItem({ item, pathname }: { item: { href: string; label: strin
   const Icon = item.icon;
   const active = isActiveNavItem(item.href, pathname);
   return (
-    <Link key={item.href} href={item.href} className={clsx("group flex items-center gap-3 rounded-md px-3 py-2 text-sm transition", active ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-950 hover:text-zinc-100")}>
+    <Link key={item.href} href={item.href} prefetch={item.href === "/office" ? false : undefined} className={clsx("group flex items-center gap-3 rounded-md px-3 py-2 text-sm transition", active ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-950 hover:text-zinc-100")}>
       <Icon className="size-4" />
       <span className="flex-1">{item.label}</span>
     </Link>
