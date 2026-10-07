@@ -22,10 +22,11 @@ it("stops animation on authoritative stop, reduced motion and offscreen; release
   vi.stubGlobal("matchMedia", () => motion);
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
   const seat: OfficeSeat = { agent: "Market Analyst", team: "Analyst Team", number: 1, x: 0, z: 0, state: "in_progress" };
-  const render = async (state: OfficeSeat["state"]) => act(async () => root.render(createElement(OfficeScene, { seats: [{ ...seat, state }], selected: seat.agent, language: "en", paused: false, onSelect: () => {} })));
+  const render = async (state: OfficeSeat["state"], paused = false) => act(async () => root.render(createElement(OfficeScene, { seats: [{ ...seat, state }], selected: seat.agent, language: "en", paused, onSelect: () => {} })));
   const step = (time: number) => { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(cb => cb(time)); };
   try {
     await render("in_progress"); step(0); expect(office.render).toHaveBeenLastCalledWith(0, true); expect(frames.size).toBe(1);
+    await render("in_progress", true); step(20); expect(office.render).toHaveBeenLastCalledWith(20, false); expect(frames.size).toBe(0);
     await render("stopped"); step(40); expect(office.render).toHaveBeenLastCalledWith(40, false); expect(frames.size).toBe(0);
     await render("in_progress");
     motion.matches = true; motion.dispatchEvent(new Event("change")); step(80);

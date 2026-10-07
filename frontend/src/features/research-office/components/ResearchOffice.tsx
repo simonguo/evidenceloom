@@ -22,6 +22,7 @@ export function ResearchOffice({ task, status, language }: { task: AnalysisTask;
   const selected = !following && seats.some(seat => seat.agent === pinned && seat.state !== "not_selected") ? pinned : officeFocus(seats);
   const selectRole = (agent: string) => { setPinned(agent); setFollowing(false); };
   const [threeD, setThreeD] = useState(true), [paused, setPaused] = useState(false), [drawerOpen, setDrawerOpen] = useState(false);
+  const openRole = (agent: string) => { selectRole(agent); setDrawerOpen(true); };
   const seat = seats.find(item => item.agent === selected && item.state !== "not_selected");
   const working = seats.filter(item => item.state === "in_progress").length;
   const delivered = seats.filter(item => item.state === "completed").length;
@@ -43,21 +44,21 @@ export function ResearchOffice({ task, status, language }: { task: AnalysisTask;
         <button type="button" onClick={() => setThreeD(value => !value)} aria-pressed={threeD} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-200">{threeD ? <List className="size-3.5" /> : <Box className="size-3.5" />}{zh ? (threeD ? "仅看列表" : "显示 3D") : (threeD ? "List only" : "Show 3D")}</button>
       </div>
     </div>
-    {threeD && <OfficeScene seats={seats} selected={selected} language={language} paused={paused} onSelect={selectRole} />}
+    {threeD && <OfficeScene seats={seats} selected={selected} language={language} paused={paused || drawerOpen} onSelect={openRole} />}
     <div className="flex flex-wrap gap-x-5 gap-y-2 border-y border-slate-800 px-5 py-3 text-xs text-slate-400">
       {(["in_progress", "completed", "pending", "sync_pending", "error"] as const).map(state => <span key={state} className="inline-flex items-center gap-2"><i className="size-2 rounded-full" style={{ backgroundColor: officeColors[state] }} />{stateLabel(state)}</span>)}
     </div>
     <div className="grid gap-6 p-5 xl:grid-cols-[1fr_280px]">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[...new Set(seats.map(item => item.team))].map(team => <section key={team}><h3 className="mb-2 text-xs font-medium text-slate-400">{teamLabel(team, language)}</h3><div className="space-y-1.5">
-          {seats.filter(item => item.team === team).map(item => <button key={item.agent} type="button" disabled={item.state === "not_selected"} onClick={() => selectRole(item.agent)} aria-pressed={selected === item.agent}
+          {seats.filter(item => item.team === team).map(item => <button key={item.agent} type="button" disabled={item.state === "not_selected"} onClick={() => openRole(item.agent)} aria-pressed={selected === item.agent} aria-haspopup="dialog" title={zh ? "查看研究与进展" : "View research and progress"}
             className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-xs disabled:opacity-40 ${selected === item.agent ? "border-sky-600 bg-sky-950/40" : "border-slate-800 hover:border-slate-600"}`}>
             <span className="text-slate-200"><span className="mr-2 text-slate-500">{String(item.number).padStart(2, "0")}</span>{agentLabel(item.agent, language)}</span><span style={{ color: officeColors[item.state] }}>{stateLabel(item.state)}</span>
           </button>)}
         </div></section>)}
       </div>
       <aside className="rounded-xl border border-slate-800 bg-slate-900/40 p-4" aria-label={zh ? "选中角色" : "Selected role"}>
-        {seat ? <><p className="text-xs text-sky-300">{stateLabel(seat.state)}</p><h3 className="mt-2 font-semibold text-white">{agentLabel(seat.agent, language)}</h3><p className="mt-3 text-sm leading-6 text-slate-400">{agentRole(seat.agent, language)}</p><button type="button" onClick={() => { selectRole(seat.agent); setDrawerOpen(true); }} className="mt-5 inline-flex items-center gap-2 text-sm text-sky-300 hover:text-sky-100">{zh ? "查看研究与进展" : "View research and progress"}<ArrowUpRight className="size-4" /></button></> : <p className="text-sm leading-6 text-slate-400">{zh ? "角色进度将在分析开始后显示。" : "Role progress will appear when analysis starts."}</p>}
+        {seat ? <><p className="text-xs text-sky-300">{stateLabel(seat.state)}</p><h3 className="mt-2 font-semibold text-white">{agentLabel(seat.agent, language)}</h3><p className="mt-3 text-sm leading-6 text-slate-400">{agentRole(seat.agent, language)}</p><button type="button" aria-haspopup="dialog" onClick={() => openRole(seat.agent)} className="mt-5 inline-flex items-center gap-2 text-sm text-sky-300 hover:text-sky-100">{zh ? "查看研究与进展" : "View research and progress"}<ArrowUpRight className="size-4" /></button></> : <p className="text-sm leading-6 text-slate-400">{zh ? "角色进度将在分析开始后显示。" : "Role progress will appear when analysis starts."}</p>}
       </aside>
     </div>
     {drawerOpen && seat && <AgentProcessDrawer task={task} taskStatus={status} agent={seat.agent} language={language} activeReports={Object.entries(task.reportSections).filter(([, value]) => Boolean(value))} onSelectAgent={selectRole} onClose={() => setDrawerOpen(false)} />}

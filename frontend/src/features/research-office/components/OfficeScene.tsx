@@ -62,7 +62,7 @@ export function OfficeScene({ seats, selected, language, paused, onSelect }: {
         const seat = seats.find(item => item.agent === label.agent)!;
         const state = seat.state === "not_selected" ? (zh ? "未参与" : "Not assigned") : agentWorkStateLabel(seat.state, language);
         return <button key={label.agent} type="button" disabled={seat.state === "not_selected"} onClick={() => onSelect(label.agent)}
-          aria-label={`${seat.number}. ${agentLabel(label.agent, language)} · ${state}`} aria-pressed={selected === label.agent}
+          aria-label={`${seat.number}. ${agentLabel(label.agent, language)} · ${state}`} aria-pressed={selected === label.agent} aria-haspopup="dialog" title={zh ? "查看研究与进展" : "View research and progress"}
           style={{ left: `${label.left}%`, top: `${label.top}%`, borderColor: officeColors[seat.state] }}
           className="absolute -translate-x-1/2 -translate-y-1/2 rounded-md border bg-slate-950/90 px-2 py-1 text-xs text-slate-100 shadow-lg transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 disabled:opacity-40">
           <span style={{ color: officeColors[seat.state] }}>{String(seat.number).padStart(2, "0")}</span><span className="ml-1.5 hidden lg:inline">{agentLabel(label.agent, language)}</span>
