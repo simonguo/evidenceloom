@@ -1,12 +1,13 @@
 import memoryFixture from "../../../../../tests/fixtures/memory_bundle_v1.json";
 import evidenceFixture from "../../../../../tests/fixtures/memory_evidence_bundle_v1.json";
-import type { AnalysisTask } from "@/lib/types";
+import demoMemory from "@/features/report-export/fixtures/demo-memory.json";
+import type { AnalysisTask, SystemLanguage } from "@/lib/types";
 import type { EvidenceBundle } from "@/features/evidence/types";
 import type { MemoryBundle } from "../types";
 
 /** An offline, dated example. Its opaque numeric payloads are Python-generated. */
-export function attachFictionalMemory(task: AnalysisTask): AnalysisTask {
-  const memory = structuredClone(memoryFixture) as MemoryBundle;
+export function attachFictionalMemory(task: AnalysisTask, language?: SystemLanguage): AnalysisTask {
+  const memory = structuredClone(language ? { ...memoryFixture, ...demoMemory[language] } : memoryFixture) as MemoryBundle;
   const evidence = structuredClone(evidenceFixture) as EvidenceBundle;
   const text = memory.decision_snapshot.artifacts[memory.decision_snapshot.decision.decision_text_sha256].payload;
   const reportSections = { ...task.reportSections, final_trade_decision: text };

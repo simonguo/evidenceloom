@@ -1,0 +1,138 @@
+{
+  "zh": {
+    "decision_snapshot": {
+      "schema_version": 1,
+      "run_id": "11111111-1111-4111-8111-111111111111",
+      "decision": {
+        "schema_version": 1,
+        "decision_id": "11111111-1111-4111-8111-111111111111",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "instrument": "EVDM.TEST",
+        "asset_type": "stock",
+        "analysis_date": "2025-02-14",
+        "research_started_at": "2025-02-14T11:59:00.000000Z",
+        "research_as_of": "2025-02-14T23:59:59.999999Z",
+        "recorded_at": "2025-02-14T12:05:00.000000Z",
+        "analysis_calendar_date": "2025-02-14",
+        "host_utc_offset": "+00:00",
+        "rating": "Hold",
+        "decision_text_sha256": "b8151ebedbf2a7d6e49e5c8ef9b2b953e108197c22fdb226129b5b1cf01e2e34",
+        "contract_sha256": "335c4c7a0a9a52077090a5450472dd23f247e5f57ae7eb717e4833855ea42232",
+        "evidence_bundle_sha256": "b9a1f561d85816ec6944d67313705db48df8fe11dc50066b39b0327dded1d60e",
+        "decision_sha256": "21cb554b795acbf0d7da206eebfd4e94becfe2dd57833caecf5a82af2bab7291"
+      },
+      "contract": {
+        "schema_version": 1,
+        "analysis_date": "2025-02-14",
+        "research_calendar_date": "2025-02-14",
+        "host_utc_offset": "+00:00",
+        "resolved_benchmark": "FICTIONAL.TEST",
+        "holding_period_days": 2,
+        "evaluation_mode": "prospective_reference",
+        "not_evaluable_reason": null,
+        "evaluator_version": "common-daily-adjusted-close-v1",
+        "evaluator_code_sha256": "774dfabc8b246fe8885aa923b27a2a1e91d8e9bbf07df9a86fb1a41d0eddba4e",
+        "effective_history_parameters": {
+          "interval": "1d",
+          "auto_adjust": false,
+          "back_adjust": false,
+          "actions": true,
+          "repair": false,
+          "rounding": false,
+          "keepna": true,
+          "prepost": false
+        },
+        "decision_text_sha256": "b8151ebedbf2a7d6e49e5c8ef9b2b953e108197c22fdb226129b5b1cf01e2e34",
+        "holding_period_unit": "common_complete_provider_daily_rows",
+        "policy_version": "common-daily-close-v1",
+        "entry_policy": "first_common_complete_date_after_recorded_source_and_utc_dates",
+        "exit_policy": "holding_count_common_row_transitions",
+        "alignment_policy": "identical_session_date_no_fill",
+        "session_policy": "provider_daily_rows_timezone_required",
+        "completion_policy": "date_elapsed_in_source_timezone_and_utc",
+        "price_basis": "provider_adjusted_close",
+        "return_policy": "simple_return_difference_no_fx",
+        "contract_sha256": "335c4c7a0a9a52077090a5450472dd23f247e5f57ae7eb717e4833855ea42232"
+      },
+      "outcome": null,
+      "reflection": null,
+      "artifacts": {
+        "b8151ebedbf2a7d6e49e5c8ef9b2b953e108197c22fdb226129b5b1cf01e2e34": {
+          "kind": "text",
+          "payload": "## 最终决策\n\n**持有／观望，暂不新增仓位。** 当前增长预期与交付风险大致平衡，尚不足以支持追高。\n\n## 关键依据\n\n- **价格尚未突破。** 虚构收盘价 42.60 仍在 41.20–44.10 区间内，成交量仅为近 20 日均值的 78%。\n- **增长与盈利质量分化。** 虚构收入增长 12%，但毛利率从 31% 降到 28%。\n- **新产线仍需验证。** 试产进展带来机会，两家客户推迟验收则增加交付的不确定性。\n\n## 主要风险\n\n交付继续延迟或毛利率进一步下滑，会削弱当前持有判断。即使价格突破，若缺少成交量与客户验收的确认，也可能只是短期波动。\n\n## 改变判断的条件\n\n- **考虑转向积极：** 价格站稳虚构区间上沿 44.10，成交量改善，且客户验收得到确认。\n- **重新评估持有：** 交付与毛利率同时恶化，或价格跌破虚构区间下沿 41.20。\n- **下一步：** 更新行情和交付信息，再判断是否满足以上条件。\n\n*本例的证券、价格、财务数字与事件全部虚构。研究资料截止于 2025-02-14。*",
+          "sha256": "b8151ebedbf2a7d6e49e5c8ef9b2b953e108197c22fdb226129b5b1cf01e2e34"
+        }
+      },
+      "snapshot_sha256": "3a02c878a63b07130d843cae464572258fb0c2c41ac9eadcc598a9b2618b6dd5"
+    },
+    "bundle_sha256": "22e77bef98e2d372921f40763ee4cb222ac88697bdabe69c5ed838641cdc74aa"
+  },
+  "en": {
+    "decision_snapshot": {
+      "schema_version": 1,
+      "run_id": "11111111-1111-4111-8111-111111111111",
+      "decision": {
+        "schema_version": 1,
+        "decision_id": "11111111-1111-4111-8111-111111111111",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "instrument": "EVDM.TEST",
+        "asset_type": "stock",
+        "analysis_date": "2025-02-14",
+        "research_started_at": "2025-02-14T11:59:00.000000Z",
+        "research_as_of": "2025-02-14T23:59:59.999999Z",
+        "recorded_at": "2025-02-14T12:05:00.000000Z",
+        "analysis_calendar_date": "2025-02-14",
+        "host_utc_offset": "+00:00",
+        "rating": "Hold",
+        "decision_text_sha256": "18d482aa14c5b44061345fed217199c00378f64f94be1d05f7530a524a25580d",
+        "contract_sha256": "5643719469a243d68fa6ff699c79630426efe894b546ebbfc90df451cac5cd5e",
+        "evidence_bundle_sha256": "b9a1f561d85816ec6944d67313705db48df8fe11dc50066b39b0327dded1d60e",
+        "decision_sha256": "cf0ed8851f2fe41396339185876dcdc27137c7f04f38c19e6f83b0e6a3378b65"
+      },
+      "contract": {
+        "schema_version": 1,
+        "analysis_date": "2025-02-14",
+        "research_calendar_date": "2025-02-14",
+        "host_utc_offset": "+00:00",
+        "resolved_benchmark": "FICTIONAL.TEST",
+        "holding_period_days": 2,
+        "evaluation_mode": "prospective_reference",
+        "not_evaluable_reason": null,
+        "evaluator_version": "common-daily-adjusted-close-v1",
+        "evaluator_code_sha256": "774dfabc8b246fe8885aa923b27a2a1e91d8e9bbf07df9a86fb1a41d0eddba4e",
+        "effective_history_parameters": {
+          "interval": "1d",
+          "auto_adjust": false,
+          "back_adjust": false,
+          "actions": true,
+          "repair": false,
+          "rounding": false,
+          "keepna": true,
+          "prepost": false
+        },
+        "decision_text_sha256": "18d482aa14c5b44061345fed217199c00378f64f94be1d05f7530a524a25580d",
+        "holding_period_unit": "common_complete_provider_daily_rows",
+        "policy_version": "common-daily-close-v1",
+        "entry_policy": "first_common_complete_date_after_recorded_source_and_utc_dates",
+        "exit_policy": "holding_count_common_row_transitions",
+        "alignment_policy": "identical_session_date_no_fill",
+        "session_policy": "provider_daily_rows_timezone_required",
+        "completion_policy": "date_elapsed_in_source_timezone_and_utc",
+        "price_basis": "provider_adjusted_close",
+        "return_policy": "simple_return_difference_no_fx",
+        "contract_sha256": "5643719469a243d68fa6ff699c79630426efe894b546ebbfc90df451cac5cd5e"
+      },
+      "outcome": null,
+      "reflection": null,
+      "artifacts": {
+        "18d482aa14c5b44061345fed217199c00378f64f94be1d05f7530a524a25580d": {
+          "kind": "text",
+          "payload": "## Final decision\n\n**Hold / wait. Do not add exposure yet.** Growth expectations and delivery risks are balanced, with insufficient confirmation to chase the price.\n\n## Key reasons\n\n- **No confirmed breakout.** The fictional close of 42.60 remains within the 41.20–44.10 range; volume is only 78% of its twenty-day average.\n- **Growth is not translating into stronger margins.** Fictional revenue grew 12%, while gross margin fell from 31% to 28%.\n- **The new production line needs validation.** Trial production offers upside, but two customers postponed acceptance, increasing delivery uncertainty.\n\n## Main risks\n\nFurther delivery delays or margin deterioration would weaken the hold thesis. A price breakout without stronger volume and customer acceptance could be short-lived.\n\n## What would change the view\n\n- **Consider a more positive view:** a sustained move above the fictional range high of 44.10, stronger volume, and confirmed customer acceptance.\n- **Reassess the hold:** delivery and margins deteriorate together, or price falls below the fictional range low of 41.20.\n- **Next step:** refresh market and delivery information before evaluating these conditions.\n\n*All securities, prices, financial figures, and events in this example are fictional. Research data ends on 2025-02-14.*",
+          "sha256": "18d482aa14c5b44061345fed217199c00378f64f94be1d05f7530a524a25580d"
+        }
+      },
+      "snapshot_sha256": "f8b5f252036e3a9ed0b36568c78130fa1e4102f8f8c9a16868b145cd17160ed4"
+    },
+    "bundle_sha256": "d3aece8e5fd09f4cff8b76e92dd59cdaa66b2059e37f08f0af13d8fa741435cf"
+  }
+}

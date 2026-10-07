@@ -1,3 +1,4 @@
+import conclusions from "./demo-conclusions.json";
 import type { AnalysisTask, ReportVersion, SystemLanguage } from "@/lib/types";
 import { attachFictionalMemory } from "@/features/memory/fixtures/fictional-memory";
 
@@ -52,23 +53,7 @@ EVDM.TEST 在虚构的星港交易所收于 42.60，近 20 个交易日围绕 41
 **Reasoning**: 当前缺少成交量和交付进展的双重确认。保留观察名单，不在箱体中部新增仓位。
 
 FINAL TRANSACTION PROPOSAL: **HOLD**`,
-      final_trade_decision: `### Aggressive Analyst Analysis
-若新产线提前达产，44.10 上方可能出现快速重估。
-
-### Conservative Analyst Analysis
-交付延期与毛利率下降同时出现时，应优先保护资本。
-
-### Neutral Analyst Analysis
-用价格突破和客户验收作为两个独立触发器，可以降低单一叙事误导。
-
-### Portfolio Manager Decision
-**Rating**: Hold
-
-**Executive Summary**: 暂不建立新仓位；等待虚构价格站稳 44.10 且交付得到确认。
-
-**Investment Thesis**: 当前证据显示增长与执行风险大致平衡。报告行情截止于 2025-02-14，任何后续判断都必须先刷新数据。
-
-**Time Horizon**: 4–8 weeks`,
+      final_trade_decision: conclusions.zh,
     },
   },
   en: {
@@ -118,23 +103,7 @@ Margin compression, delivery risk, and weak volume make a breakout premature.
 **Reasoning**: Neither volume nor delivery progress confirms a trade. Keep the instrument on a watchlist and avoid adding exposure in the middle of the range.
 
 FINAL TRANSACTION PROPOSAL: **HOLD**`,
-      final_trade_decision: `### Aggressive Analyst Analysis
-Early ramp completion could create a rapid repricing above 44.10.
-
-### Conservative Analyst Analysis
-Delivery delays combined with margin pressure favor capital preservation.
-
-### Neutral Analyst Analysis
-Using price and customer acceptance as independent triggers reduces narrative risk.
-
-### Portfolio Manager Decision
-**Rating**: Hold
-
-**Executive Summary**: Do not initiate a position. Wait for a fictional close above 44.10 and delivery confirmation.
-
-**Investment Thesis**: Growth and execution evidence are balanced. Market data ends on 2025-02-14; any later decision must refresh the data first.
-
-**Time Horizon**: 4–8 weeks`,
+      final_trade_decision: conclusions.en,
     },
   },
 } as const;
@@ -144,7 +113,7 @@ export function getOrCreateFictionalDemoTask(
   language: SystemLanguage,
 ): AnalysisTask {
   return tasks.find((task) => task.id === FICTIONAL_DEMO_TASK_ID)
-    ?? createFictionalDemoTask(language, true);
+    ?? attachFictionalMemory(createFictionalDemoTask(language), language);
 }
 
 export function createFictionalDemoTask(language: SystemLanguage, includeMemory = false): AnalysisTask {
