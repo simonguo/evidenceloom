@@ -153,16 +153,26 @@ export async function inspectSavedReport(version: ReportVersion, language: "zh" 
     return control && visible(control) ? control : null;
   });
   requireDriver([...select.options].length === 1 && select.value === version.id, "report_mismatch");
-  const body = document.querySelector<HTMLDetailsElement>("#selected-report-body");
+  const back = [...document.querySelectorAll<HTMLButtonElement>("#saved-report-versions button")].find(candidate => visible(candidate) && candidate.textContent === (language === "zh" ? "返回报告" : "Back to report"));
+  if (back) back.click();
+  const body = await wait(() => document.querySelector<HTMLDetailsElement>("#selected-report-body"));
   requireDriver(body && visible(body), "report_mismatch");
   if (!body.open) body.querySelector("summary")?.click();
   const preview = await wait(() => [...body.querySelectorAll<HTMLElement>("[aria-label]")].find(candidate => candidate.getAttribute("aria-label") === (language === "zh" ? `报告版本 v${version.versionNumber} 预览` : `Report version v${version.versionNumber} preview`) && visible(candidate)) ?? null);
-  const technical = document.querySelector<HTMLDetailsElement>("#selected-report-evidence");
+  const previewText = await wait(() => [...preview.querySelectorAll(".report-markdown p")].some(p => visible(p) && normalized(p.textContent ?? "") === FIXTURE_REPORT) ? normalized(preview.textContent ?? "") : null);
+  const menu = document.querySelector<HTMLElement>(language === "zh" ? 'summary[aria-label="更多报告操作"]' : 'summary[aria-label="More report actions"]');
+  requireDriver(menu && visible(menu), "control_unavailable");
+  menu.click();
+  const technicalLink = await wait(() => {
+    const link = document.querySelector<HTMLAnchorElement>('a[href="#selected-report-evidence"]');
+    return link && visible(link) ? link : null;
+  });
+  technicalLink.click();
+  const technical = await wait(() => document.querySelector<HTMLElement>("#selected-report-evidence"));
   requireDriver(technical && visible(technical), "report_mismatch");
-  if (!technical.open) technical.querySelector("summary")?.click();
   const metadataTitle = language === "zh" ? "版本与运行配置" : "Version and run metadata";
   const metadata = await wait(() => [...technical.querySelectorAll<HTMLElement>("section[aria-label]")].find(candidate => candidate.getAttribute("aria-label") === metadataTitle && visible(candidate)) ?? null);
-  const text = await wait(() => normalized(metadata.textContent ?? "").includes(version.id) && [...preview.querySelectorAll(".report-markdown p")].some(p => visible(p) && normalized(p.textContent ?? "") === FIXTURE_REPORT) ? normalized(`${preview.textContent ?? ""} ${metadata.textContent ?? ""}`) : null);
+  const text = await wait(() => normalized(metadata.textContent ?? "").includes(version.id) ? normalized(`${previewText} ${metadata.textContent ?? ""}`) : null);
   const t = createTranslator(language);
   const metrics = [[t("llm"), String(version.stats.llmCalls)], [t("tools"), String(version.stats.toolCalls)], [t("tokens"), `${compactNumber(version.stats.tokensIn)}↑ ${compactNumber(version.stats.tokensOut)}↓`], [t("elapsed"), formatDuration(version.stats.elapsedSeconds)]];
   for (const [label, value] of metrics) {

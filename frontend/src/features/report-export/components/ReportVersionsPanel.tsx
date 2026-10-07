@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IdentityInspector } from "@/features/source-identity/components/IdentityInspector";
-import { FileText, Loader2 } from "lucide-react";
+import { ArrowLeft, FileText, Loader2 } from "lucide-react";
+import { SavedReportToolsMenu, savedReportTools, type SavedReportView } from "./SavedReportToolsMenu";
 import { SavedReportHeader } from "./SavedReportHeader";
 import type { AnalysisTask, GlobalSettings, SystemLanguage } from "@/lib/types";
 import { NumericReviewPanel } from "@/features/numeric-review/components/NumericReviewPanel";
@@ -46,10 +47,18 @@ export function ReportVersionsPanel({
   } = useReportExport(task, language);
   const zh = language === "zh";
   const previewRef = useRef<HTMLDetailsElement>(null);
-  const evidenceRef = useRef<HTMLDetailsElement>(null);
-  const numericRef = useRef<HTMLDetailsElement>(null);
-  const [checksOpen, setChecksOpen] = useState(false);
-  const [numericOpen, setNumericOpen] = useState(false);
+  const toolHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusViewRef = useRef(false);
+  const [view, setView] = useState<SavedReportView>("reading");
+  const checksOpen = view === "technical";
+  const numericOpen = view === "numeric";
+  const activeTool = savedReportTools.find(tool => tool.view === view);
+  useEffect(() => {
+    if (!focusViewRef.current) return;
+    focusViewRef.current = false;
+    const target = view === "reading" ? previewRef.current : toolHeadingRef.current;
+    target?.focus(); target?.scrollIntoView?.({ block: "nearest" });
+  }, [view]);
   const [sourceRequest, setSourceRequest] = useState<SavedSourceRequest>();
   const activeSource = sourceRequest && selectedVersion && sourceRequest.version === selectedVersion
     && sourceRequest.citations.scopeId === savedEvidenceScope(task.id, selectedVersion.id) ? sourceRequest : undefined;
@@ -57,6 +66,14 @@ export function ReportVersionsPanel({
     if (!selectedVersion || citations.scopeId !== savedEvidenceScope(task.id, selectedVersion.id)) return;
     setSourceRequest({ version: selectedVersion, citations, recordId, trigger });
   }, [task.id, selectedVersion]);
+  const changeView = (next: SavedReportView) => {
+    setSourceRequest(undefined);
+    focusViewRef.current = true;
+    if (next === view) {
+      toolHeadingRef.current?.focus(); focusViewRef.current = false;
+    }
+    setView(next);
+  };
   const closeSource = () => {
     setSourceRequest(undefined);
     if (activeSource?.trigger.isConnected) activeSource.trigger.focus();
@@ -71,28 +88,22 @@ export function ReportVersionsPanel({
       {!selectedVersion && <p className="text-sm text-zinc-400">{zh ? "选择报告日期，查看当时的结论与研究。" : "Choose a report date to review its conclusion and research."}</p>}
       {selectedVersion ? (
         <EvidenceVerificationScope bundle={selectedVersion.evidenceBundle} invalid={selectedVersion.evidenceValidation} reports={selectedVersion.reportSections} enabled={checksOpen || numericOpen || Boolean(activeSource)}>
-        <SavedReportHeader version={selectedVersion} versions={versions} language={language} exporting={exporting} onSelect={(id) => { setSourceRequest(undefined); setSelectedVersionId(id); }} onExport={(format) => void exportVersion(format)} />
+        <SavedReportHeader version={selectedVersion} versions={versions} language={language} exporting={exporting} onSelect={(id) => { setSourceRequest(undefined); setSelectedVersionId(id); }} onExport={(format) => void exportVersion(format)} actions={<SavedReportToolsMenu language={language} onSelect={changeView} />} />
         <div className="mt-4 space-y-5">
-          <details open id="selected-report-body" key={`preview:${selectedVersion.id}`} ref={previewRef} tabIndex={-1} className="scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+          {view === "reading" && <details open id="selected-report-body" key={`preview:${selectedVersion.id}`} ref={previewRef} tabIndex={-1} className="scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
             <summary className="cursor-pointer text-sm font-medium text-zinc-200 focus-visible:outline focus-visible:outline-offset-4">
               {selectedVersion.reportSections.final_trade_decision?.trim() ? (zh ? "结论与依据" : "Conclusion and reasoning") : (zh ? "已有研究" : "Available research")}
             </summary>
             <ReportVersionPreview version={selectedVersion} taskId={task.id} origin={task.origin} language={language} onNavigateEvidence={openEvidence} />
-          </details>
+          </details>}
 
           {activeSource && <SavedReportSource request={activeSource} language={language} onClose={closeSource} />}
 
-          <nav aria-label={zh ? "所选报告导览" : "Selected report navigation"} className="flex flex-wrap gap-2">
-            <a href="#selected-report-body" onClick={() => {
-              if (previewRef.current) { previewRef.current.open = true; previewRef.current.focus(); }
-            }} className="rounded-md border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">{zh ? "报告正文" : "Report text"}</a>
-            <a href="#selected-report-evidence" onClick={() => { if (evidenceRef.current) { evidenceRef.current.open = true; evidenceRef.current.focus(); } }} className="rounded-md border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">{zh ? "技术详情" : "Technical details"}</a>
-            <a href="#selected-report-review" onClick={() => { if (numericRef.current) { numericRef.current.open = true; numericRef.current.focus(); } }} className="rounded-md border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">{zh ? "数值审阅" : "Numeric review"}</a>
-          </nav>
-
-          <details ref={evidenceRef} onToggle={(event) => setChecksOpen(event.currentTarget.open)} id="selected-report-evidence" aria-label={zh ? "所选报告的技术详情" : "Technical details for the selected report"} tabIndex={-1} className="scroll-mt-24 space-y-3 rounded-lg border border-zinc-800 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
-            <summary className="cursor-pointer text-sm font-medium text-zinc-200">{zh ? "技术详情" : "Technical details"}</summary>
-            {checksOpen && <>
+          {activeTool && <div className="flex flex-wrap items-center justify-between gap-3">
+            <h4 ref={toolHeadingRef} tabIndex={-1} className="text-base font-medium text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">{activeTool[language]}</h4>
+            <button type="button" onClick={() => changeView("reading")} className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-sky-300 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><ArrowLeft className="size-4" aria-hidden="true" />{zh ? "返回报告" : "Back to report"}</button>
+          </div>}
+          {checksOpen && <section id="selected-report-evidence" aria-label={zh ? "所选报告的技术详情" : "Technical details for the selected report"} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-3">
               <VersionFact label={zh ? "版本 ID" : "Version ID"} value={selectedVersion.id} />
               <VersionFact label={zh ? "分析日期" : "Analysis Date"} value={selectedVersion.task.analysisDate} />
@@ -107,13 +118,14 @@ export function ReportVersionsPanel({
               <IdentityInspector key={`identity:${selectedVersion.id}`} snapshot={selectedVersion} language={language} />
               <ReadinessInspector snapshot={selectedVersion} language={language} />
               <MemoryInspector snapshot={selectedVersion} language={language} />
-            </>}
-          </details>
+          </section>}
 
-          <details ref={numericRef} onToggle={(event) => setNumericOpen(event.currentTarget.open)} id="selected-report-review" aria-label={zh ? "所选版本的数值审阅" : "Numeric review for the selected version"} tabIndex={-1} className="scroll-mt-24 space-y-3 rounded-lg border border-zinc-800 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
-            <summary className="cursor-pointer text-sm font-medium text-zinc-200">{zh ? "数值审阅" : "Numeric review"}</summary>
-            {numericOpen && <NumericReviewPanel key={`numeric:${selectedVersion.id}`} taskId={task.id} version={selectedVersion} language={language} onSave={onNumericReviews} beginReview={captureReview} />}
-          </details>
+          {numericOpen && <section id="selected-report-review" aria-label={zh ? "所选版本的数值审阅" : "Numeric review for the selected version"} className="space-y-3">
+            <NumericReviewPanel key={`numeric:${selectedVersion.id}`} taskId={task.id} version={selectedVersion} language={language} onSave={onNumericReviews} beginReview={captureReview} />
+          </section>}
+          {view === "comparison" && <section id="selected-report-comparison">
+            <ReportVersionComparison taskId={task.id} reportVersions={task.reportVersions} language={language} initiallyOpen />
+          </section>}
         </div>
         </EvidenceVerificationScope>
       ) : (
@@ -121,7 +133,6 @@ export function ReportVersionsPanel({
           {zh ? "暂无已保存报告版本" : "No saved report versions yet."}
         </div>
       )}
-      <ReportVersionComparison taskId={task.id} reportVersions={task.reportVersions} language={language} />
       {message && <p role="status" className="mt-3 break-words text-xs text-zinc-400">{message}</p>}
       {review.message && <p role="status" className="mt-3 break-words text-xs text-zinc-400">{review.message}</p>}
     </section>

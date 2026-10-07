@@ -1,16 +1,17 @@
 import { ChevronDown, Download, Loader2 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import type { ReportVersion, SystemLanguage } from "@/lib/types";
 import { localizedDecision } from "@/components/task-center/utils";
 import type { ExportFormat } from "../types";
 
-export function SavedReportHeader({ version, versions, language, exporting, onSelect, onExport }: {
+export function SavedReportHeader({ version, versions, language, exporting, onSelect, onExport, actions }: {
   version: ReportVersion;
   versions: ReportVersion[];
   language: SystemLanguage;
   exporting: ExportFormat | null;
   onSelect: (id: string) => void;
   onExport: (format: ExportFormat) => void;
+  actions?: ReactNode;
 }) {
   const zh = language === "zh";
   const exportMenu = useRef<HTMLDetailsElement>(null);
@@ -48,6 +49,7 @@ export function SavedReportHeader({ version, versions, language, exporting, onSe
             }} className="block w-full rounded px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 disabled:opacity-50">{label}</button>)}
           </div>
         </details>
+        {actions}
       </div>
     </div>
     <p className="mt-6 text-xs font-medium tracking-wide text-sky-300">{zh ? "当时的研究判断" : "Research judgment at the time"}</p>

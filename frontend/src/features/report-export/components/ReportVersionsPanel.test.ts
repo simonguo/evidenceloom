@@ -16,8 +16,8 @@ describe("selected immutable report review", () => {
   let container: HTMLDivElement;
   let root: Root;
   async function openSection(id: string) {
-    const section = container.querySelector<HTMLDetailsElement>(id)!;
-    await act(async () => { section.open = true; section.dispatchEvent(new Event("toggle")); });
+    const link = container.querySelector<HTMLAnchorElement>(`a[href="${id}"]`)!;
+    await act(async () => { link.closest("details")!.open = true; link.click(); });
   }
 
   beforeEach(() => {
@@ -120,8 +120,7 @@ describe("selected immutable report review", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(container.querySelector('[aria-label="Selected saved report v1"] h3')?.textContent).toBe("Buy");
-    expect(container.textContent).toContain("First frozen report.");
-    expect(container.textContent).not.toContain("Second frozen report.");
+    expect(container.querySelector("#selected-report-body")).toBeNull();
     expect(container.textContent).toContain("Text fallback · format unvalidated");
 
     const exportButton = [...container.querySelectorAll("button")].find((button) => button.textContent === "Markdown")!;
@@ -189,6 +188,7 @@ describe("selected immutable report review", () => {
       versionNumber: number, reportSections: { market_report: `FROZEN-${number}` } }));
     const task = { ...original, reportVersions: versions, reportSections: { market_report: "LIVE-NOT-SAVED" } };
     await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+    await openSection("#selected-report-comparison");
     const comparison = [...container.querySelectorAll("details")].find((details) => details.querySelector(":scope > summary")?.textContent === "Compare saved report versions")!;
     await act(async () => { comparison.open = true; comparison.dispatchEvent(new Event("toggle")); });
     const baselineLabel = [...container.querySelectorAll("label")].find((label) => label.textContent === "Baseline")!;
@@ -225,6 +225,7 @@ describe("selected immutable report review", () => {
     const frozen = JSON.stringify(retained);
     expect(retained.reportVersions[0].task).toBeNull();
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: retained, language: "en" })));
+    await openSection("#selected-report-comparison");
     const disclosure = [...container.querySelectorAll<HTMLDetailsElement>("details")].find(d => d.querySelector(":scope > summary")?.textContent === "Compare saved report versions")!;
     await act(async () => { disclosure.open = true; disclosure.dispatchEvent(new Event("toggle")); });
     const baseline = container.querySelector('[aria-label="Baseline v1"]')!;
@@ -257,6 +258,7 @@ describe("selected immutable report review", () => {
     const retained = loadTasks()[0];
     const frozen = JSON.stringify(retained);
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: retained, language: "en" })));
+    await openSection("#selected-report-comparison");
     const disclosure = [...container.querySelectorAll<HTMLDetailsElement>("details")].find(d => d.querySelector(":scope > summary")?.textContent === "Compare saved report versions")!;
     await act(async () => { disclosure.open = true; disclosure.dispatchEvent(new Event("toggle")); });
     const versionDetails = [...disclosure.querySelectorAll<HTMLDetailsElement>("details")].filter(item => item.querySelector("summary")?.textContent === "Version details");
@@ -286,43 +288,45 @@ describe("selected immutable report review", () => {
     const context = () => container.querySelector('[aria-label="Selected saved report v' + (selected.value === first.id ? "1" : "2") + '"]')!;
     expect(context().querySelector('time[datetime="2025-02-04T11:00:00.000Z"]')).not.toBeNull();
     expect(context().querySelector('time[datetime="2025-02-03"]')).not.toBeNull();
-    const checks = container.querySelector("#selected-report-evidence")!;
     await openSection("#selected-report-evidence");
+    const checks = container.querySelector("#selected-report-evidence")!;
     expect(checks.textContent).toContain("Format validated");
     await act(async () => { selected.value = first.id; selected.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(context().querySelector('time[datetime="2024-01-02T10:00:00.000Z"]')).not.toBeNull();
     expect(context().querySelector('time[datetime="2024-01-01"]')).not.toBeNull();
     expect(context().textContent).not.toContain("2026-10-07");
-    expect(container.querySelector("#selected-report-body")?.textContent).toContain("FIRST-SAVED-REPORT");
-    expect(container.querySelector("#selected-report-body")?.textContent).not.toContain("SECOND-SAVED-REPORT");
+    expect(container.querySelector("#selected-report-body")).toBeNull();
     expect(checks.textContent).toContain("Text fallback · format unvalidated");
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: { ...task, reportSections: { market_report: "ARRIVING-UNSAVED-REPORT" } }, language: "en" })));
     expect(selected.value).toBe(first.id);
     expect(container.textContent).not.toContain("CURRENT-UNSAVED-REPORT");
     expect(container.textContent).not.toContain("ARRIVING-UNSAVED-REPORT");
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Back to report")!.click());
+    expect(container.querySelector("#selected-report-body")?.textContent).toContain("FIRST-SAVED-REPORT");
+    expect(container.querySelector("#selected-report-body")?.textContent).not.toContain("SECOND-SAVED-REPORT");
   });
 
-  it("opens the actual collapsed selected report and moves focus when its bilingual navigation is activated", async () => {
+  it("keeps tools out of the reading view and returns keyboard focus to the report in both languages", async () => {
     const task = createFictionalDemoTask("en");
     for (const language of ["en", "zh"] as const) {
       await act(async () => root.render(createElement(ReportVersionsPanel, { task, language })));
-      const preview = container.querySelector<HTMLDetailsElement>("#selected-report-body")!;
-      preview.open = false;
-      const navigation = container.querySelector(language === "zh" ? '[aria-label="所选报告导览"]' : '[aria-label="Selected report navigation"]')!;
-      const textLink = navigation.querySelector<HTMLAnchorElement>('a[href="#selected-report-body"]')!;
-      textLink.focus();
-      expect(document.activeElement).toBe(textLink);
-      await act(async () => textLink.click());
-      expect(preview.open).toBe(true);
-      expect(document.activeElement).toBe(preview);
-      expect(preview.querySelector('[aria-label]')?.getAttribute("aria-label")).toBe(language === "zh" ? "报告版本 v1 预览" : "Report version v1 preview");
-      for (const href of ["#selected-report-evidence", "#selected-report-review"]) {
-        expect(navigation.querySelector(`a[href="${href}"]`)).not.toBeNull();
-        expect(container.querySelector(href)?.getAttribute("tabindex")).toBe("-1");
-        const disclosure = container.querySelector<HTMLDetailsElement>(href)!;
-        disclosure.open = false;
-        await act(async () => navigation.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!.click());
-        expect(disclosure.open).toBe(true); expect(document.activeElement).toBe(disclosure);
+      expect(container.querySelector("#selected-report-body")).not.toBeNull();
+      expect(container.querySelector("#selected-report-evidence")).toBeNull();
+      expect(container.querySelector("#selected-report-review")).toBeNull();
+      expect(container.querySelector("#selected-report-comparison")).toBeNull();
+      const menu = container.querySelector('summary[aria-label="' + (language === "zh" ? "更多报告操作" : "More report actions") + '"]')!.parentElement as HTMLDetailsElement;
+      await act(async () => { menu.open = true; menu.querySelector("a")!.focus(); menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      expect(menu.open).toBe(false); expect(document.activeElement).toBe(menu.querySelector("summary"));
+      for (const href of ["#selected-report-evidence", "#selected-report-review", "#selected-report-comparison"]) {
+        await openSection(href);
+        expect(menu.open).toBe(false);
+        expect(container.querySelector(href)).not.toBeNull();
+        expect(document.activeElement?.tagName).toBe("H4");
+        expect(container.querySelector("#selected-report-body")).toBeNull();
+        const back = [...container.querySelectorAll("button")].find(button => button.textContent === (language === "zh" ? "返回报告" : "Back to report"))!;
+        await act(async () => back.click());
+        expect(container.querySelector(href)).toBeNull();
+        expect(document.activeElement).toBe(container.querySelector("#selected-report-body"));
       }
     }
   });
@@ -345,6 +349,7 @@ describe("selected immutable report review", () => {
       expect(container.textContent).not.toContain(language === "zh" ? "暂无已保存报告版本" : "No saved report versions yet.");
       await openSection("#selected-report-evidence");
       expect(container.textContent).toContain(language === "zh" ? "历史版本未记录" : "Not recorded for this historical version");
+      await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === (language === "zh" ? "返回报告" : "Back to report"))!.click());
       const preview = container.querySelector("#selected-report-body")!;
       expect(preview.textContent).toContain(language === "zh" ? "仅供研究参考，不构成金融、投资、法律或交易建议" : "for research only. It is not financial, investment, legal, or trading advice");
       expect(preview.textContent).not.toContain(language === "zh" ? "完全虚构的演示报告：" : "Entirely fictional demo report:");

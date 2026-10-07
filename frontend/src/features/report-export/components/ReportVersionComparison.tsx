@@ -9,12 +9,12 @@ import { comparisonLabels } from "../lib/comparison-labels";
 import { comparisonVersionLabel, savedMetadataText } from "../lib/comparison-metadata";
 import { ComparisonVersionSummary } from "./ComparisonVersionSummary";
 
-export function ReportVersionComparison({ taskId, reportVersions, language }: {
-  taskId: string; reportVersions: readonly ReportVersion[]; language: SystemLanguage;
+export function ReportVersionComparison({ taskId, reportVersions, language, initiallyOpen = false }: {
+  taskId: string; reportVersions: readonly ReportVersion[]; language: SystemLanguage; initiallyOpen?: boolean;
 }) {
   const text = comparisonLabels[language];
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [openSections, setOpenSections] = useState<Partial<Record<ReportSectionKey, boolean>>>({});
   const comparison = useReportComparison(taskId, reportVersions);
   const { baseline, target } = comparison;

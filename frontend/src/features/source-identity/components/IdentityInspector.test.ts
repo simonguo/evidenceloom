@@ -22,9 +22,9 @@ describe("scoped saved request review UI", () => {
     vi.restoreAllMocks();
   });
   const settled = async () => {
-    const checks = container.querySelector<HTMLDetailsElement>("#selected-report-evidence");
-    if (checks && !checks.open) {
-      await act(async () => { checks.open = true; checks.dispatchEvent(new Event("toggle")); });
+    const link = container.querySelector<HTMLAnchorElement>('a[href="#selected-report-evidence"]');
+    if (link && !container.querySelector("#selected-report-evidence")) {
+      await act(async () => { link.closest("details")!.open = true; link.click(); });
     }
     await vi.waitFor(async () => {
       await act(async () => {});

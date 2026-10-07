@@ -76,17 +76,16 @@ describe("saved report citation navigation", () => {
     const frozen = JSON.stringify(task);
     await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
     await waitForCitation();
-    const checks = container.querySelector<HTMLDetailsElement>("#selected-report-evidence")!;
-    expect(checks.open).toBe(false);
-    expect(checks.querySelector("section")).toBeNull();
+    const checks = () => container.querySelector("#selected-report-evidence");
+    expect(checks()).toBeNull();
     expect(savedRecord(second)).toBeNull();
     const oldLink = citationLinks()[0];
     await act(async () => oldLink.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-    expect(checks.open).toBe(false);
+    expect(checks()).toBeNull();
     const source = () => container.querySelector<HTMLElement>('aside[aria-label="Referenced source"]');
     await vi.waitFor(async () => { await act(async () => {}); expect(source()?.textContent).toContain("Fictional saved input for deferred-second."); });
     expect(document.activeElement).toBe(source());
-    expect(checks.querySelector("section")).toBeNull();
+    expect(checks()).toBeNull();
     expect(container.textContent).not.toContain("Output format quality");
     expect(container.textContent).not.toContain("Immutable research memory");
     expect(decodeURIComponent(oldLink.getAttribute("href")!.slice(1))).toBe(source()!.id);
@@ -98,7 +97,7 @@ describe("saved report citation navigation", () => {
     await act(async () => { select.value = first.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
     await waitForCitation();
     await act(async () => oldLink.click());
-    expect(checks.open).toBe(false);
+    expect(checks()).toBeNull();
     expect(savedRecord(first)).toBeNull();
     await act(async () => citationLinks()[0].click());
     await vi.waitFor(async () => { await act(async () => {}); expect(source()?.textContent).toContain("Fictional saved input for deferred-first."); });
@@ -145,16 +144,22 @@ describe("saved report citation navigation", () => {
       expect(source().querySelectorAll("pre")).toHaveLength(1);
       expect(verify).toHaveBeenCalledTimes(1);
       expect(container.querySelector('details[data-evidence-record-id]')).toBeNull();
-      const technical = container.querySelector<HTMLDetailsElement>("#selected-report-evidence")!;
-      await act(async () => { technical.open = true; technical.dispatchEvent(new Event("toggle")); });
+      const menuLink = container.querySelector<HTMLAnchorElement>('a[href="#selected-report-evidence"]')!;
+      await act(async () => { menuLink.closest("details")!.open = true; menuLink.click(); });
+      const technical = container.querySelector("#selected-report-evidence")!;
+      expect(source()).toBeNull();
       expect(technical.textContent).toContain("Version and run metadata");
       expect(technical.textContent).toContain("Output format quality");
       expect(savedRecord(version)).not.toBeNull();
       const ids = [...container.querySelectorAll("[id]")].map(element => element.id);
       expect(new Set(ids).size).toBe(ids.length);
+      await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Back to report")!.click());
+      expect(container.querySelector("#selected-report-evidence")).toBeNull();
+      expect(source()).toBeNull();
+      await act(async () => citationLinks()[1].click());
+      await vi.waitFor(async () => { await act(async () => {}); expect(source().textContent).toContain("Fictional saved input for two-sources."); });
       await act(async () => source().querySelector("button")!.click());
       expect(document.activeElement).toBe(citationLinks()[1]);
-      expect(technical.open).toBe(true);
     } finally { verify.mockRestore(); }
   });
 
@@ -201,9 +206,18 @@ describe("saved report citation navigation", () => {
     const frozen = JSON.stringify(version);
     await act(async () => root.render(createElement(ReportVersionPreview, { version, taskId, origin: "analysis", language: "en" })));
     expect(container.textContent).toContain("OWNED-SAVED-DECISION"); expect(container.textContent).not.toContain("OWNED-SECONDARY-RESEARCH");
+    expect(container.querySelector('details[aria-label="Analyst Reports"]')).toBeNull();
+    const analysis = [...container.querySelectorAll<HTMLDetailsElement>("details")].find(details => details.querySelector("summary")?.textContent === "Read full analysis")!;
+    await act(async () => { analysis.open = true; analysis.dispatchEvent(new Event("toggle")); });
     const secondary = [...container.querySelectorAll<HTMLDetailsElement>("details")].find((item) => item.getAttribute("aria-label"))!;
     await act(async () => { secondary.open = true; secondary.dispatchEvent(new Event("toggle")); });
     expect(secondary.textContent).toContain("OWNED-SECONDARY-RESEARCH"); expect(JSON.stringify(version)).toBe(frozen);
+    const next = { ...version, id: "next-version", reportSections: { final_trade_decision: "NEXT-DECISION", market_report: "NEXT-RESEARCH" } };
+    await act(async () => root.render(createElement(ReportVersionPreview, { version: next, taskId, origin: "analysis", language: "en" })));
+    expect(container.textContent).toContain("NEXT-DECISION");
+    expect(container.textContent).not.toContain("OWNED-SECONDARY-RESEARCH");
+    expect(container.textContent).not.toContain("NEXT-RESEARCH");
+    expect(container.querySelector('details[aria-label="Analyst Reports"]')).toBeNull();
   });
 
   it("opens and focuses the actual saved record on click or Enter without opening its live counterpart", async () => {

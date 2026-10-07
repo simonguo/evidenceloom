@@ -46,9 +46,8 @@ describe("desktop acceptance reads the current saved-report interface", () => {
     await act(async () => root.render(createElement(Page)));
     expect(container.querySelector("#report-version-select")).toBeNull();
     const inspected = await inspectSavedReport(task.reportVersions[0], language, wait);
-    expect(container.querySelector<HTMLDetailsElement>("#selected-report-body")?.open).toBe(true);
-    expect(container.querySelector<HTMLDetailsElement>("#selected-report-evidence")?.open).toBe(true);
-    expect(container.querySelector("#selected-report-body")?.textContent).not.toContain(language === "zh" ? "版本与运行配置" : "Version and run metadata");
+    expect(container.querySelector("#selected-report-body")).toBeNull();
+    expect(container.querySelector("#selected-report-evidence")).not.toBeNull();
     expect(inspected.text).toContain(task.reportVersions[0].id);
     expect(inspected.metrics.map(([, value]) => value)).toEqual(["0", "0", "0↑ 0↓", "00:01"]);
     const changed = { ...task.reportVersions[0], stats: task.stats };
