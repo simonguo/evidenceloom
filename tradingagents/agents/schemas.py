@@ -212,24 +212,63 @@ class PortfolioDecision(BaseModel):
     )
     executive_summary: str = Field(
         description=(
-            "A concise action plan covering entry strategy, position sizing, "
-            "key risk levels, and time horizon. Two to four sentences."
+            "The recommended action and the decisive reason, in one or two short sentences. "
+            "Distinguish what an existing holder and a new investor should consider when "
+            "their actions differ. At most 40 English words or 60 Chinese characters, excluding "
+            "citations. No Rating/Recommendation/Action labels; the rating has its own field. "
+            "Do not assume holdings, cash or risk tolerance."
+        ),
+    )
+    key_reasons: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Two concise, non-repeating reasons that drive this decision; add a third only "
+            "if essential. One sentence per item, at most 20 English words or 35 Chinese "
+            "characters excluding citations. Connect an observation to its implication; preserve "
+            "supplied [E:ev-UUIDhex] citations. Separate observed facts from inference. "
+            "Keep metric meanings and qualifiers intact: margin compression is not absence "
+            "of profit, and capacity does not establish accepted delivery."
+        ),
+    )
+    main_risks: list[str] = Field(
+        default_factory=list,
+        description=(
+            "One or two specific risks most likely to invalidate this decision, including "
+            "material gaps or disagreements in the supplied evidence. Explain the impact "
+            "on the recommendation, rather than listing generic investment disclaimers. "
+            "One sentence per item, at most 20 English words or 35 Chinese characters "
+            "excluding citations."
+        ),
+    )
+    review_conditions: list[str] = Field(
+        default_factory=list,
+        description=(
+            "One or two observable developments that would warrant reconsidering the rating, "
+            "and the direction of that reconsideration. Use numeric thresholds only when "
+            "supported by the supplied research; otherwise name the information to verify. "
+            "These are conditions for review, not automatic orders or guaranteed outcomes. "
+            "One sentence per item, at most 25 English words or 40 Chinese characters "
+            "excluding citations."
         ),
     )
     investment_thesis: str = Field(
         description=(
-            "Detailed reasoning anchored in specific evidence from the analysts' "
-            "debate. If prior lessons are referenced in the prompt context, "
-            "incorporate them; otherwise rely solely on the current analysis."
+            "Default to an empty string. Include additional reasoning only for a material "
+            "contradiction that cannot be explained in the brief. At most 40 English words or "
+            "60 Chinese characters excluding citations. Do not repeat the summary, reasons "
+            "or debate transcript. Preserve citations and distinguish evidence from inference."
         ),
     )
     price_target: Optional[float] = Field(
         default=None,
-        description="Optional target price in the instrument's quote currency.",
+        description=(
+            "Optional target price in the instrument's quote currency, only when the supplied "
+            "research supports its valuation basis. Omit unsupported targets."
+        ),
     )
     time_horizon: Optional[str] = Field(
         default=None,
-        description="Optional recommended holding period, e.g. '3-6 months'.",
+        description="Optional holding period only when supported by the supplied research; otherwise null.",
     )
 
     @field_validator("price_target", mode="before")
@@ -238,25 +277,57 @@ class PortfolioDecision(BaseModel):
         return _coerce_optional_float(value)
 
 
-def render_pm_decision(decision: PortfolioDecision) -> str:
+def render_pm_decision(decision: PortfolioDecision, output_language: str = "English") -> str:
     """Render a PortfolioDecision back to the markdown shape the rest of the system expects.
 
-    Memory log, CLI display, and saved report files all read this markdown,
-    so the rendered output preserves the exact section headers (``**Rating**``,
-    ``**Executive Summary**``, ``**Investment Thesis**``) that downstream
-    parsers and the report writers already handle.
+    The canonical English Rating line remains readable by downstream parsers.
+    Brief sections precede any additional thesis, and absent fields in older
+    structured responses do not acquire invented reasons or risks.
     """
+    chinese = output_language.strip().casefold() in {
+        "zh",
+        "zh-cn",
+        "zh-hans",
+        "chinese",
+        "simplified chinese",
+        "中文",
+        "简体中文",
+    }
+    labels = (
+        ["决策摘要", "关键依据", "主要风险", "改变判断的条件", "补充分析", "目标价", "适用周期"]
+        if chinese
+        else [
+            "Executive Summary",
+            "Key Reasons",
+            "Main Risks",
+            "Review Conditions",
+            "Investment Thesis",
+            "Price Target",
+            "Time Horizon",
+        ]
+    )
     parts = [
         f"**Rating**: {decision.rating.value}",
         "",
-        f"**Executive Summary**: {decision.executive_summary}",
-        "",
-        f"**Investment Thesis**: {decision.investment_thesis}",
+        f"**{labels[0]}**: {decision.executive_summary}",
     ]
+    for label, points in zip(
+        labels[1:4],
+        [
+            decision.key_reasons,
+            decision.main_risks,
+            decision.review_conditions,
+        ],
+    ):
+        content = [point.strip() for point in points if point.strip()]
+        if content:
+            parts.extend(["", f"## {label}", "", *[f"- {point}" for point in content]])
+    if decision.investment_thesis.strip():
+        parts.extend(["", f"**{labels[4]}**: {decision.investment_thesis}"])
     if decision.price_target is not None:
-        parts.extend(["", f"**Price Target**: {decision.price_target}"])
+        parts.extend(["", f"**{labels[5]}**: {decision.price_target}"])
     if decision.time_horizon:
-        parts.extend(["", f"**Time Horizon**: {decision.time_horizon}"])
+        parts.extend(["", f"**{labels[6]}**: {decision.time_horizon}"])
     return "\n".join(parts)
 
 
