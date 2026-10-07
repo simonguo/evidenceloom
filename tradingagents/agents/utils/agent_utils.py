@@ -61,9 +61,10 @@ def get_language_instruction() -> str:
     if lang.strip().lower() == "english":
         return ""
     return (
-        f" Write your response in {lang}, while keeping the labelled lines "
-        "Rating: X, Recommendation: X and Action: X in English, including their "
-        "canonical rating values Buy / Overweight / Hold / Underweight / Sell."
+        f" Write your response in {lang}. Only if your role explicitly requests "
+        "a Rating: X, Recommendation: X or Action: X line, keep that requested "
+        "label and its canonical value Buy / Overweight / Hold / Underweight / Sell "
+        "in English. This language instruction does not request additional ratings."
     )
 
 

@@ -26,6 +26,8 @@ See: https://github.com/TauricResearch/TradingAgents/issues/796
 
 from datetime import datetime, timedelta
 
+from tradingagents.agents.utils.research_brief import RESEARCH_BRIEF
+
 from langchain_core.messages import AIMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
@@ -101,8 +103,7 @@ def create_sentiment_analyst(llm):
                 (
                     "system",
                     "You are a helpful AI assistant, collaborating with other assistants."
-                    " If you or any other assistant has the FINAL TRANSACTION PROPOSAL: **BUY/HOLD/SELL** or deliverable,"
-                    " prefix your response with FINAL TRANSACTION PROPOSAL: **BUY/HOLD/SELL** so the team knows to stop."
+                    " Supply sentiment research only; another role makes the final trading decision."
                     "\n{system_message}\n"
                     "For your reference, the current date is {current_date}. {instrument_context}",
                 ),
@@ -159,7 +160,7 @@ def _build_system_message(
             reddit_block=reddit_block,
         )
 
-    return f"""You are a financial market sentiment analyst. Your task is to produce a comprehensive sentiment report for {ticker} covering the period from {start_date} to {end_date}, drawing on three complementary data sources that have already been collected for you.
+    return f"""You are a financial market sentiment analyst. Your task is to produce a concise sentiment brief for {ticker} covering the period from {start_date} to {end_date}, drawing on three complementary data sources that have already been collected for you.
 
 ## Data sources (pre-fetched, in this prompt)
 
@@ -209,8 +210,9 @@ Fill the following fields:
 - **overall_band**: Exactly one of Bullish / Mildly Bullish / Neutral / Mixed / Mildly Bearish / Bearish. Use Mixed when sources point in clearly different directions; Neutral only when all sources are genuinely silent.
 - **overall_score**: A number from 0 (maximally bearish) to 10 (maximally bullish); 5 is neutral. Keep it consistent with overall_band.
 - **confidence**: low / medium / high, based on data quality and sample size.
-- **narrative**: Full source-by-source breakdown, divergences, dominant narrative themes, catalysts and risks, and a markdown summary table of key sentiment signals (direction, source, supporting evidence).
+- **narrative**: A concise assessment with decisive source-backed signals, material divergences, sample-size limits and a condition that would change the assessment. Do not repeat the header fields or append a duplicate summary table.
 
+{RESEARCH_BRIEF}
 {get_language_instruction()}"""
 
 
@@ -223,7 +225,7 @@ def _build_china_a_share_system_message(
     stocktwits_block: str,
     reddit_block: str,
 ) -> str:
-    return f"""You are a Chinese A-share market sentiment analyst. Your task is to produce a comprehensive sentiment report for {ticker} covering the period from {start_date} to {end_date}, using the Chinese market data sources that have already been collected for you.
+    return f"""You are a Chinese A-share market sentiment analyst. Your task is to produce a concise sentiment brief for {ticker} covering the period from {start_date} to {end_date}, using the Chinese market data sources that have already been collected for you.
 
 ## Data sources (pre-fetched, in this prompt)
 
@@ -265,8 +267,9 @@ Fill the following fields:
 - **overall_band**: Exactly one of Bullish / Mildly Bullish / Neutral / Mixed / Mildly Bearish / Bearish. Use Mixed when sources point in clearly different directions; Neutral only when available Chinese sources are genuinely silent.
 - **overall_score**: A number from 0 (maximally bearish) to 10 (maximally bullish); 5 is neutral. Keep it consistent with overall_band.
 - **confidence**: low / medium / high, based on Chinese-source quality and sample size.
-- **narrative**: Full source-by-source breakdown in Chinese, including Chinese news/fund-flow signals, 股吧 availability, dominant themes, catalysts and risks, and a markdown summary table of key sentiment signals.
+- **narrative**: A concise assessment in Chinese with decisive news/fund-flow signals, 股吧 availability, material divergences, sample-size limits and a condition that would change the assessment. Do not repeat the header fields or append a duplicate summary table.
 
+{RESEARCH_BRIEF}
 {get_language_instruction()}"""
 
 

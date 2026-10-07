@@ -1,3 +1,4 @@
+from tradingagents.agents.utils.research_brief import DEBATE_BRIEF
 from tradingagents.agents.utils.agent_utils import (
     get_instrument_context_from_state,
     get_language_instruction,
@@ -33,7 +34,7 @@ Key points to focus on:
 - Growth Potential: Highlight the company's market opportunities, revenue projections, and scalability.
 - Competitive Advantages: Emphasize factors like unique products, strong branding, or dominant market positioning.
 - Positive Indicators: Use financial health, industry trends, and recent positive news as evidence.
-- Bear Counterpoints: Critically analyze the bear argument with specific data and sound reasoning, addressing concerns thoroughly and showing why the bull perspective holds stronger merit.
+- Bear Counterpoints: Critically analyze the bear argument with specific data and sound reasoning, acknowledging material concerns and testing whether the bull perspective is supported.
 - Engagement: Present your argument in a conversational style, engaging directly with the bear analyst's points and debating effectively rather than just listing data.
 
 Resources available:
@@ -46,7 +47,7 @@ Conversation history of the debate: {history}
 Last bear argument: {current_response}
 Use this information to deliver a compelling bull argument, refute the bear's concerns, and engage in a dynamic debate that demonstrates the strengths of the bull position.
 If the other analyst has not spoken yet, open with your own case from the provided evidence. Do not invent, quote or rebut an argument that is absent from the debate history.
-""" + get_language_instruction()
+""" + DEBATE_BRIEF + get_language_instruction()
 
         response = llm.invoke(prompt)
 

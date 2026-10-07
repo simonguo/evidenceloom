@@ -1,3 +1,4 @@
+from tradingagents.agents.utils.research_brief import RESEARCH_BRIEF
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from tradingagents.agents.analysts.turn import take_turn
 from tradingagents.agents.utils.agent_utils import (
@@ -18,8 +19,14 @@ def create_news_analyst(llm):
         instrument_context = get_instrument_context_from_state(state)
 
         system_message = (
-            f"You are a news researcher tasked with analyzing recent news and trends over the past week. Please write a comprehensive report of the current state of the world that is relevant for trading and macroeconomics. Use the available tools: get_news(start_date, end_date) for {asset_label}-specific news about the instrument in this run (its ticker is supplied automatically), and get_global_news(curr_date, look_back_days, limit) for broader macroeconomic news. Provide specific, actionable insights with supporting evidence to help traders make informed decisions."
-            + """ Make sure to append a Markdown table at the end of the report to organize key points in the report, organized and easy to read."""
+            f"You are the news analyst. Identify recent events from the past week that "
+            f"materially affect this {asset_label}, rather than surveying the entire world. "
+            "Use get_news(start_date, end_date) for this instrument (its ticker is supplied "
+            "automatically) and get_global_news(curr_date, look_back_days, limit) when broader "
+            "events have a clear link to the thesis. Distinguish event dates from publication "
+            "dates and confirmed events from commentary. Do not replace unavailable news "
+            "with remembered headlines or interpret a failed request as an absence of news."
+            + RESEARCH_BRIEF
             + get_language_instruction()
         )
 
