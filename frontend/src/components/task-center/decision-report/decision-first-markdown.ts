@@ -1,5 +1,5 @@
 type MarkdownNode = { type: string; depth?: number; value?: string; children?: MarkdownNode[] };
-const decisionHeadings = new Set(["portfolio manager decision", "final decision", "最终决策", "组合经理决策"]);
+export const decisionHeadings: ReadonlySet<string> = new Set(["portfolio manager decision", "final decision", "最终决策", "组合经理决策"]);
 const text = (node: MarkdownNode): string => node.value ?? node.children?.map(text).join("") ?? "";
 
 /** Move an explicit decision section before the discussion, without rewriting saved prose. */
@@ -32,4 +32,27 @@ export function remarkDecisionLabel({ rating }: { rating: string }) {
 
 export function decisionReportPlugins(rating: string) {
   return [...decisionFirstPlugins, [remarkDecisionLabel, { rating }] as [typeof remarkDecisionLabel, { rating: string }]];
+}
+
+const readerLabels: Record<string, string> = {
+  "executive summary": "决策摘要", "key reasons": "关键依据", "main risks": "主要风险",
+  "review conditions": "改变判断的条件", "what would change the view": "改变判断的条件",
+  "investment thesis": "详细论证", "price target": "目标价", "time horizon": "适用周期",
+};
+
+/** Localize explicit display labels only, leaving prose, examples and saved bytes intact. */
+export function remarkDecisionReadingLabels({ language }: { language: string }) {
+  return (tree: MarkdownNode) => {
+    if (language !== "zh") return;
+    for (const node of tree.children ?? []) {
+      if (node.type === "heading") {
+        const translated = readerLabels[text(node).trim().toLowerCase()];
+        if (translated) node.children = [{ type: "text", value: translated }];
+      } else if (node.type === "paragraph") {
+        const first = node.children?.[0], next = node.children?.[1];
+        const translated = first?.type === "strong" && readerLabels[text(first).trim().toLowerCase()];
+        if (translated && next?.type === "text" && /^\s*[:：]/.test(next.value ?? "")) first!.children = [{ type: "text", value: translated }];
+      }
+    }
+  };
 }

@@ -2,7 +2,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { ReportMarkdown } from "../components/ReportMarkdown";
-import { decisionFirstPlugins, decisionReportPlugins } from "./decision-first-markdown";
+import { decisionFirstPlugins, decisionReportPlugins, remarkDecisionReadingLabels } from "./decision-first-markdown";
 
 it("reads the explicit decision first while preserving discussion, nested sections, code and source text", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -13,6 +13,21 @@ it("reads the explicit decision first while preserving discussion, nested sectio
     expect([...element.querySelectorAll("h3")].map((node) => node.textContent)).toEqual(["Portfolio Manager Decision", "Conservative Analyst Analysis", "Appendix"]);
     expect(element.querySelector("h4")?.textContent).toBe("Conditions"); expect(element.querySelector("code")?.textContent).toContain("### Portfolio Manager Decision");
     expect(element.textContent).toContain("Fictional risk"); expect(element.textContent).toContain("Retained appendix");
+  } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
+});
+
+it("localizes explicit reader labels without changing quoted examples, prose or source", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const element = document.createElement("div"), root = createRoot(element);
+  const content = "**Executive Summary**: Original judgment.\n\n## Main Risks\n\nOriginal risk.\n\n> **Executive Summary**: Quoted example.\n\nThe phrase **Executive Summary** appears in prose.\n\n`Main Risks`";
+  try {
+    await act(async () => root.render(createElement(ReportMarkdown, { content, remarkPlugins: [[remarkDecisionReadingLabels, { language: "zh" }]] })));
+    expect(element.querySelector("strong")?.textContent).toBe("决策摘要");
+    expect(element.querySelector("h2")?.textContent).toBe("主要风险");
+    expect(element.querySelector("blockquote strong")?.textContent).toBe("Executive Summary");
+    expect(element.textContent).toContain("The phrase Executive Summary appears in prose.");
+    expect(element.querySelector("code")?.textContent).toBe("Main Risks");
+    expect(content).toContain("## Main Risks");
   } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 });
 

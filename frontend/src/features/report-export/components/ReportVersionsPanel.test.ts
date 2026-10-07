@@ -133,6 +133,27 @@ describe("selected immutable report review", () => {
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Report downloaded");
   });
 
+  it("opens saved summaries first, resets expanded reasoning on version switches, and exports the complete original", async () => {
+    const task = createFictionalDemoTask("en");
+    task.reportVersions = [1, 2].map(number => ({ ...task.reportVersions[0], id: `long-version-${number}`, versionNumber: number,
+      reportSections: { final_trade_decision: `**Rating**: Hold\n\n**Executive Summary**: Frozen summary ${number}.\n\n**Investment Thesis**: ${"Fictional detail. ".repeat(200)} END-${number}` } }));
+    const original = JSON.stringify(task);
+    await act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+    const report = () => container.querySelector("#selected-report-body")!;
+    expect(report().textContent).toContain("Frozen summary 2"); expect(report().textContent).not.toContain("END-2");
+    await act(async () => report().querySelector("button")!.click());
+    expect(report().textContent).toContain("END-2");
+    const select = container.querySelector<HTMLSelectElement>("#report-version-select")!;
+    await act(async () => { select.value = task.reportVersions[0].id; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(report().textContent).toContain("Frozen summary 1"); expect(report().textContent).not.toContain("END-1");
+    expect(report().textContent).not.toContain("Frozen summary 2");
+    const markdown = [...container.querySelectorAll("button")].find(button => button.textContent === "Markdown")!;
+    await act(async () => markdown.click());
+    expect(saveTextExport.mock.calls[0][0].content).toContain(task.reportVersions[0].reportSections.final_trade_decision);
+    expect(saveTextExport.mock.calls[0][0].content).not.toContain("END-2");
+    expect(JSON.stringify(task)).toBe(original);
+  });
+
   it("isolates selected v2 proxy memory and later facts from a legacy version and its export", async () => {
     const task = await proxyTargetMemoryTask();
     const current = { ...task.reportVersions[0], versionNumber: 2, evaluationReviews: [await targetMemoryReviewFor(task)] };

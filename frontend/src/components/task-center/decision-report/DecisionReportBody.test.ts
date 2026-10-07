@@ -32,6 +32,20 @@ describe("decision source reading", () => {
   const source = () => container.querySelector<HTMLElement>('[aria-label="引用来源"]');
   const waitFor = (text: string) => vi.waitFor(async () => { await act(async () => {}); expect(source()?.textContent).toContain(text); });
 
+  it("keeps summary citations usable and closes their source when switching to full reasoning", async () => {
+    const task = await makeTask(`**Executive Summary**: 原报告摘要 [E:${recordId}]。\n\n**Investment Thesis**: ${"详细的虚构论证。".repeat(200)}完整论证末尾。`);
+    const original = JSON.stringify(task);
+    await render(task);
+    expect(container.textContent).not.toContain("完整论证末尾");
+    await act(async () => links()[0].click()); await waitFor("Fictional fixture");
+    const toggle = [...container.querySelectorAll("button")].find(button => button.textContent?.includes("展开完整论证"))!;
+    toggle.focus(); await act(async () => toggle.click());
+    expect(source()).toBeNull(); expect(document.activeElement).toBe(toggle);
+    expect(container.textContent).toContain("完整论证末尾");
+    await act(async () => links()[0].click()); await waitFor("Fictional fixture");
+    expect(JSON.stringify(task)).toBe(original);
+  });
+
   it("opens only the requested source, defers verification until requested, and restores reading focus on close", async () => {
     const task = await makeTask(), original = JSON.stringify(task);
     const verify = vi.spyOn(validation, "verifyEvidenceBundle");

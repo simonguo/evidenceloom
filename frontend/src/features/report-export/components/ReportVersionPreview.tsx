@@ -8,6 +8,7 @@ import { useSavedReportCitations } from "../hooks/useSavedReportCitations";
 import { navigateSavedEvidence, remarkSavedReportCitations, savedEvidenceHref } from "../lib/saved-report-citations";
 import type { SavedReportCitations } from "../lib/saved-report-citations";
 import { decisionReportPlugins } from "@/components/task-center/decision-report/decision-first-markdown";
+import { DecisionReportReading } from "@/components/task-center/decision-report/DecisionReportReading";
 import { createTranslator } from "@/lib/i18n";
 import { compactNumber, formatDuration } from "@/components/task-center/utils";
 
@@ -64,7 +65,8 @@ function SavedReportSection({ section, primary = false, citations, language, rat
   const [open, setOpen] = useState(primary);
   const markdown = useMemo(() => {
     const plugins = section.id === "risk-and-portfolio" ? decisionReportPlugins(rating) : [];
-    return <ReportMarkdown content={section.content} remarkPlugins={citations ? [...plugins, [remarkSavedReportCitations, citations]] : plugins} components={citations ? {
+    const Markdown = section.id === "risk-and-portfolio" ? DecisionReportReading : ReportMarkdown;
+    return <Markdown content={section.content} language={language} identity={section.content} remarkPlugins={citations ? [...plugins, [remarkSavedReportCitations, citations]] : plugins} components={citations ? {
             a: ({ node, href, children, ...props }) => {
               const recordId = node?.properties["dataEvidenceId"] ?? node?.properties["data-evidence-id"];
               const target = typeof recordId === "string" ? citations.targets.get(recordId) : undefined;
