@@ -5,8 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft, FileText, Loader2, MoreHorizontal, Play, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
-import { getRuntimeAdapter } from "@/lib/runtime";
-import { agentTeams, type OhlcvBar } from "@/lib/types";
+import { agentTeams } from "@/lib/types";
 import { useTaskCenter } from "@/components/task-center/context";
 import { AgentTeamCard } from "@/components/task-center/components/AgentTeamCard";
 import { AgentProcessDrawer } from "@/components/task-center/components/AgentProcessDrawer";
@@ -17,20 +16,10 @@ import { TaskDecisionReport } from "@/components/task-center/components/TaskDeci
 import { TaskPanelLoading } from "@/components/task-center/components/TaskPanelLoading";
 import { useReportHistoryWarmup, warmReportHistory } from "@/features/report-export/hooks/useReportHistoryWarmup";
 import { DeferredReportVersionsPanel as ReportVersionsPanel } from "@/features/report-export/components/DeferredReportVersionsPanel";
+import { useTaskChart } from "@/components/charts/useTaskChart";
+import { TaskChartPanel } from "@/components/charts/TaskChartPanel";
 
 const TaskRunDetails = dynamic(() => import("@/components/task-center/components/TaskRunDetails").then((module) => module.TaskRunDetails));
-
-const CandlestickChart = dynamic(
-  () => import("@/components/charts/CandlestickChart").then((module) => module.CandlestickChart),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[360px] items-center justify-center rounded-lg border border-zinc-900 bg-zinc-950 text-sm text-zinc-500">
-        <Loader2 className="mr-2 size-4 animate-spin" /> 正在加载图表…
-      </div>
-    ),
-  },
-);
 
 export default function Page() {
   return (
@@ -53,9 +42,6 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   const task = getTask(taskId);
   useReportHistoryWarmup(hydrated && Boolean(task));
   const [menuOpen, setMenuOpen] = useState(false);
-  const [chartData, setChartData] = useState<OhlcvBar[]>([]);
-  const [chartLoading, setChartLoading] = useState(false);
-  const [chartError, setChartError] = useState("");
   const [activeTopTab, setActiveTopTab] = useState("overview");
   const [reportDrawerOpen, setReportDrawerOpen] = useState(false);
   const [drawerAgent, setDrawerAgent] = useState("");
@@ -71,6 +57,8 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   const historyNavigationRef = useRef<typeof selectionRef.current | null>(null);
   if (selectionRef.current.taskId !== taskId || selectionRef.current.identity !== identity) selectionRef.current = { taskId, identity };
   const currentSelection = selectionRef.current;
+  const chart = useTaskChart({ enabled: hydrated && Boolean(task) && task?.origin !== "demo" && activeTopTab === "chart",
+    symbol: task?.ticker ?? "", date: task?.analysisDate ?? "", settings, identity });
   const [reportSelection, setReportSelection] = useState<{ scope: typeof currentSelection; versionId: string }>();
   const activeReports = Object.entries(task?.reportSections ?? {}).filter(([, content]) => Boolean(content));
 
@@ -94,36 +82,6 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  useEffect(() => {
-    if (!task || task.origin === "demo" || activeTopTab !== "chart") return;
-    let cancelled = false;
-    let timeoutId: number | undefined;
-    setChartLoading(false);
-    setChartError("");
-    setChartData([]);
-
-    timeoutId = window.setTimeout(() => {
-      if (cancelled) return;
-      setChartLoading(true);
-      getRuntimeAdapter()
-        .loadOhlcvChartData(task.ticker, task.analysisDate, settings)
-        .then((bars) => {
-          if (!cancelled) setChartData(bars);
-        })
-        .catch((error) => {
-          if (!cancelled) setChartError(error instanceof Error ? error.message : String(error));
-        })
-        .finally(() => {
-          if (!cancelled) setChartLoading(false);
-        });
-    }, 500);
-
-    return () => {
-      cancelled = true;
-      if (timeoutId) window.clearTimeout(timeoutId);
-    };
-  }, [activeTopTab, task?.origin, task?.ticker, task?.analysisDate, settings]);
 
   useEffect(() => {
     historyNavigationRef.current = null;
@@ -293,23 +251,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
               {visibleTeams.length === 0 && activeReports.length === 0 ? <p className="text-sm text-zinc-500">{t("workflowEmpty")}</p> : <div className="grid gap-4 lg:grid-cols-2">{visibleTeams.map((team) => <AgentTeamCard key={team.team} team={team.team} agents={team.agents} statuses={task.agentStatuses} taskStatus={displayStatus} activeReports={activeReports.map(([key]) => key)} activeAgent={drawerAgent} language={settings.systemLanguage} onSelectAgent={openAgentDrawer} />)}</div>}
             </Panel></div>
           ) : (
-            <div className="mt-5">
-              {chartLoading ? (
-                <div className="flex h-[360px] items-center justify-center rounded-lg border border-zinc-900 bg-zinc-950 text-sm text-zinc-500">
-                  <Loader2 className="mr-2 size-4 animate-spin" /> 正在加载 K 线数据…
-                </div>
-              ) : chartError ? (
-                <div className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-4 text-sm leading-6 text-amber-200">
-                  暂时无法加载 K 线图：{chartError}
-                </div>
-              ) : chartData.length === 0 ? (
-                <div className="rounded-lg border border-zinc-900 bg-zinc-950/50 p-4 text-sm text-zinc-500">
-                  暂无可展示的 K 线数据。
-                </div>
-              ) : (
-                <CandlestickChart data={chartData} />
-              )}
-            </div>
+            <TaskChartPanel chart={chart} date={task.analysisDate} language={settings.systemLanguage} />
           )}
         </div>
       </section>
