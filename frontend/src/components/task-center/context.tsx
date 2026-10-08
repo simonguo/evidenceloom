@@ -53,6 +53,7 @@ import { defaultRuntimeInfo, getRuntimeAdapter, isTauriRuntime, type DesktopSnap
 import { createTranslator } from "@/lib/i18n";
 import { prependLog } from "./utils";
 import { resolveTaskDecision } from "./decisions";
+import { buildTaskIndex } from "./task-list/task-index";
 import { useTaskQueueController } from "./queue/useTaskQueueController";
 import { taskDisplayStatus, type TaskDisplayStatus } from "./queue/task-display-status";
 import { DesktopTaskMutations } from "@/features/desktop-task-store/lib/mutations";
@@ -322,10 +323,8 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
       });
   }, [hydrated, tasks, settings]);
 
-  const sortedTasks = useMemo(
-    () => [...tasks].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
-    [tasks],
-  );
+  const { sortedTasks, byId: taskIndex } = useMemo(() => buildTaskIndex(tasks), [tasks]);
+  const getTask = useCallback((taskId: string) => taskIndex.get(taskId), [taskIndex]);
   const confirmTaskAction = useCallback(async (action: TaskAction) => {
     const mutations = mutationsRef.current;
     if (!mutations) throw new Error("Desktop task storage is unavailable.");
@@ -975,7 +974,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     moveQueuedTask,
     getQueuePosition,
     stopRunningTask,
-    getTask: (taskId) => tasks.find((task) => task.id === taskId),
+    getTask,
     getTaskIdentity: (task) => isTauriRuntime() ? mutationsRef.current?.identity(task) : task.id,
     getTaskDisplayStatus: (task) => {
       const status = taskDisplayStatus(task, { runningTask, startingTask, resultPendingTask, cleanupFailedTask, stopping });
