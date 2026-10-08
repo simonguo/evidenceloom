@@ -15,6 +15,7 @@ from functools import partial
 from tradingagents.agents.schemas import PortfolioDecision, render_pm_decision
 from tradingagents.dataflows.config import get_config
 from tradingagents.agents.utils.rating import parse_generated_rating
+from tradingagents.agents.utils.saved_market_context import saved_market_context
 from tradingagents.agents.utils.agent_utils import (
     get_instrument_context_from_state,
     get_language_instruction,
@@ -32,6 +33,7 @@ def create_portfolio_manager(llm):
 
     def portfolio_manager_node(state) -> dict:
         instrument_context = get_instrument_context_from_state(state)
+        market_context = saved_market_context(state)
 
         history = state["risk_debate_state"]["history"]
         risk_debate_state = state["risk_debate_state"]
@@ -70,6 +72,8 @@ def create_portfolio_manager(llm):
 {lessons_line}
 **Risk Analysts Debate History:**
 {history}
+
+{market_context}
 
 ---
 
