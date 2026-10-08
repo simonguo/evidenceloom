@@ -38,9 +38,28 @@ describe("decision-first task report", () => {
     await act(async () => element.querySelector<HTMLButtonElement>('[aria-label="更多任务操作"]')!.click());
     await click("技术详情"); expect(control.details).toHaveBeenCalled();
     expect(document.activeElement).toBe(element.querySelector("#task-technical-heading"));
+    expect(element.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("技术详情");
     expect(element.querySelector('[aria-label="更多任务操作"]')?.getAttribute("aria-expanded")).toBe("false");
     await click("返回决策"); expect(element.querySelector('[aria-label="决策理由与风险"]')?.textContent).toContain("虚构的决策依据与风险");
     expect(document.activeElement?.textContent).toBe("决策");
+    expect([...element.querySelectorAll('[role="tab"]')].some(tab => tab.textContent === "技术详情")).toBe(false);
+  });
+  it("navigates to history with the keyboard without loading it before activation", async () => {
+    await act(async () => root.render(createElement(Page)));
+    const tabs = [...element.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    await act(async () => tabs[0].focus());
+    for (let step = 0; step < 2; step++) {
+      await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+    }
+    expect(document.activeElement?.textContent).toBe("报告历史");
+    expect(control.history).not.toHaveBeenCalled(); expect(control.details).not.toHaveBeenCalled();
+    expect(element.querySelector('[aria-label="投资结论"]')).not.toBeNull();
+    await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(control.history).toHaveBeenCalled();
+    expect(tabs[2].getAttribute("aria-selected")).toBe("true");
+    const panel = document.getElementById(tabs[2].getAttribute("aria-controls")!)!;
+    expect(panel.hidden).toBe(false); expect(panel.textContent).toContain("Owned saved report history");
+    expect(element.querySelector('[aria-label="投资结论"]')).toBeNull();
   });
   it("dismisses the extra actions with Escape without loading technical details", async () => {
     await act(async () => root.render(createElement(Page)));
@@ -85,13 +104,13 @@ describe("decision-first task report", () => {
     expect(element.querySelector("#report-history")?.textContent).toContain("正在加载报告");
     expect([...element.querySelectorAll("h2")].some((heading) => heading.textContent === "FICT")).toBe(true);
     const historyTab = () => [...element.querySelectorAll("button")].find(button => button.textContent === "报告历史")!;
-    expect(historyTab().getAttribute("aria-pressed")).toBe("true");
+    expect(historyTab().getAttribute("aria-selected")).toBe("true");
     await click("决策");
     expect(element.querySelector('[aria-label="投资结论"]')).not.toBeNull();
     await click("报告历史");
     await act(async () => { control.pendingHistory = null; release(); });
     expect(element.querySelector("#report-history")?.textContent).toContain("Owned saved report history");
-    expect(historyTab().getAttribute("aria-pressed")).toBe("true");
+    expect(historyTab().getAttribute("aria-selected")).toBe("true");
   });
   it("does not present retained output as a final conclusion while the run is stopped or unconfirmed", async () => {
     for (const state of ["stopped", "result_pending", "cleanup_failed"] as const) {

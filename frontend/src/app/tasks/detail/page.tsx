@@ -10,7 +10,7 @@ import { useTaskCenter } from "@/components/task-center/context";
 import { AgentTeamCard } from "@/components/task-center/components/AgentTeamCard";
 import { AgentProcessDrawer } from "@/components/task-center/components/AgentProcessDrawer";
 import { Panel } from "@/components/task-center/components/Panel";
-import { SegmentedControl } from "@/components/task-center/components/SegmentedControl";
+import { TaskViewTabs } from "@/components/task-center/components/TaskViewTabs";
 import { TaskReportHeading } from "@/components/task-center/components/TaskReportHeading";
 import { TaskDecisionReport } from "@/components/task-center/components/TaskDecisionReport";
 import { TaskPanelLoading } from "@/components/task-center/components/TaskPanelLoading";
@@ -138,6 +138,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
     { key: "research", label: zh ? "研究过程" : "Research" },
     { key: "history", label: zh ? "报告历史" : "Report history" },
     ...(task.origin === "demo" ? [] : [{ key: "chart", label: zh ? "K 线图" : "Candles" }]),
+    ...(activeTopTab === "details" ? [{ key: "details", label: zh ? "技术详情" : "Technical details" }] : []),
   ];
   const openAgentDrawer = (agent: string) => {
     setDrawerAgent(agent);
@@ -227,8 +228,8 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
               )}
             </div>
         </TaskReportHeading>
-        <div className="mt-4">
-          <div ref={tabsRef} className="border-b border-zinc-800 pb-3"><SegmentedControl items={topTabs} value={activeTopTab} onChange={changeTab} /></div>
+        <div className="mt-4" ref={tabsRef}>
+          <TaskViewTabs items={topTabs} value={activeTopTab} label={zh ? "研究视图" : "Research views"} onChange={changeTab}>
           {activeTopTab === "overview" ? (
             <div className="mt-5"><TaskDecisionReport task={task} status={displayStatus} language={settings.systemLanguage} onHistory={openHistory} onResearch={() => changeTab("research")} /></div>
           ) : activeTopTab === "history" ? (
@@ -253,6 +254,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
           ) : (
             <TaskChartPanel chart={chart} date={task.analysisDate} language={settings.systemLanguage} />
           )}
+          </TaskViewTabs>
         </div>
       </section>
 
