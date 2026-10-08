@@ -57,6 +57,7 @@ import { useTaskQueueController } from "./queue/useTaskQueueController";
 import { taskDisplayStatus, type TaskDisplayStatus } from "./queue/task-display-status";
 import { DesktopTaskMutations } from "@/features/desktop-task-store/lib/mutations";
 import { detached } from "@/features/desktop-task-store/lib/protocol";
+import { shareFrozenReportHistory } from "@/features/desktop-task-store/lib/shared-report-history";
 import type { RunOwner, TaskAction, TaskStoreState } from "@/features/desktop-task-store/types";
 import { captureAdmission, loadRecovery, loadRuntimeObservation, SameSessionConsumer } from "@/features/analysis-recovery/lib/consumer";
 import { finished, gateReady, sameOrigin } from "@/features/analysis-recovery/lib/protocol";
@@ -497,7 +498,9 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         relevant: () => mutationsRef.current === mutations && (retiring || mutations.recoveryRelevant(action)),
         publish: (current) => {
           if (current.state !== "coherent" || !current.task || !current.head || mutationsRef.current !== mutations) return false;
-          const canonical = detached(current.task);
+          const previous = tasksRef.current.find(item => item.id === current.task!.id && mutations.identity(item) === parent.birth);
+          const capturedTask = detached(current.task);
+          const canonical = previous ? shareFrozenReportHistory(previous, capturedTask) : capturedTask;
           if (!mutations.adoptRecovery(action, current.storage, canonical, current.head)) return false;
           tasksRef.current = tasksRef.current.map((item) => item.id === canonical.id && mutations.identity(item) === parent.birth ? canonical : item);
           setTasks(tasksRef.current); return true;
@@ -541,7 +544,9 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
       relevant: () => mutationsRef.current === mutations && attachedRef.current === session,
       publish: (current) => {
         if (attachedRef.current !== session || mutationsRef.current !== mutations || !action || current.state !== "coherent" || !current.task || !current.head) return false;
-        const canonical = detached(current.task);
+        const previous = tasksRef.current.find(task => task.id === current.task!.id && mutations.identity(task) === birth);
+        const capturedTask = detached(current.task);
+        const canonical = previous ? shareFrozenReportHistory(previous, capturedTask) : capturedTask;
         if (!mutations.adoptRecovery(action, current.storage, canonical, current.head)) return false;
         tasksRef.current = tasksRef.current.map((task) => task.id === canonical.id && mutations.identity(task) === birth ? canonical : task);
         setTasks(tasksRef.current); return true;

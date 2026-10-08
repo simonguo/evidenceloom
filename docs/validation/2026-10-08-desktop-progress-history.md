@@ -1,6 +1,8 @@
 # Stable report history during desktop progress updates
 
-Desktop task updates copied an already detached, deeply frozen predecessor before transformation, then detached the resulting projection again. Even unchanged historical reports acquired new objects on every progress update. That invalidated reading memoization and the report's disclosure session while the reader was inspecting an older saved run.
+Local desktop task-mutation updates copied an already detached, deeply frozen predecessor before transformation, then detached the resulting projection again. Even unchanged historical reports acquired new objects on every update in that path. That invalidated reading memoization and the report's disclosure session while the reader was inspecting an older saved run.
+
+Production analysis progress uses separate native-journal publication callbacks. This change and its benchmark did not cover that path; the [native-history validation](2026-10-08-native-report-history.md) wires history sharing into those callbacks separately. The projection benchmark must not be described as a measurement of actual analysis-journal progress or whole-app latency.
 
 Update transforms now receive the existing store-owned frozen predecessor. Their output is still detached and frozen. A complete recursive comparison can then reuse identical frozen report versions. IDs and claimed hashes are not sufficient: text, metadata, attachments, extensions and object key order must all match. Only a fully frozen prior history is eligible. Changed or added versions remain new. Every task projection retains a fresh root, including no-op updates, because task-action bindings distinguish causal revisions.
 
@@ -20,3 +22,5 @@ An alternating baseline/candidate Node benchmark uses the actual `DesktopTaskMut
 The measurement excludes transform validation, IPC serialization, SQL, React/Markdown and WebView latency. It does not establish a 52% improvement in application navigation or total analysis-update latency. Native transport and visual acceptance remain open.
 
 Local benchmark, candidate hashes and verified build receipt: `evidenceloom-validation/desktop-acceptance-package/root-progress-history-20261008-f8e78ff`. The baseline is commit `f8e78ff`; candidate files were measured before this commit. No user database, credentials, running processes or authoritative development build output were changed.
+
+Artifact availability update: that sibling validation directory subsequently disappeared. The numbers above remain a record of the original observation; its raw artifacts cannot currently be reinspected. The linked native-history work uses a new owned temporary checkout and does not treat the missing artifacts as current verification.

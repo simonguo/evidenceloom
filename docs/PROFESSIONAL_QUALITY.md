@@ -2,6 +2,8 @@
 
 Evidence Loom's product objective is to become an industry-leading research workspace for professional analysts and independent researchers. That objective remains open. Passing implementation tests does not establish factual research quality, predictive value, or a competitive product ranking.
 
+Current follow-up: the [native report-history validation](validation/2026-10-08-native-report-history.md) verifies stable historical report objects during original and attached runs, and records actual browser inspection of the decision page and Three.js office. Its broader native matrix also reproduces a stale runtime queue blocker after SQL reports completion; that defect and legacy queue-order initialization remain open. The native matrix is not green, and the product objective is not complete.
+
 This document records the engineering acceptance criteria derived from that objective and the current evidence. These are proposed product standards, not a claim that the software already meets them. The initial audit used merged source revision `bcdf4f4` and a real OpenAI-compatible gateway with synthetic research inputs. API credentials and private research inputs must never appear in this document, test fixtures, or evaluation artifacts.
 
 ## Integrated engineering baseline

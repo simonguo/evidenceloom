@@ -7,7 +7,7 @@ import { expect, it, vi } from "vitest";
 import type { useTaskCenter } from "@/components/task-center/context";
 import { buildRunForm, defaultGlobalSettings } from "@/lib/analysis";
 import { createRunContext, ensureLegacyReportVersion } from "@/features/report-export/lib/versioning";
-import type { AnalysisTask } from "@/lib/types";
+import type { AnalysisTask, ReportVersion } from "@/lib/types";
 import type { DesktopSnapshot } from "@/lib/runtime";
 import type { SnapshotStorage } from "@/features/desktop-task-store/types";
 import { nativeCommandBridge } from "../test-support/native-command-bridge";
@@ -64,6 +64,8 @@ it.skipIf(!executable).each(["same-realm-stop", "fresh-realm-stop", "completion-
   Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
   let root: Root | undefined, element: HTMLDivElement | undefined, restore: (() => void) | undefined;
   let center: ReturnType<typeof useTaskCenter> | undefined;
+  let retainedVersionId: string | undefined;
+  const historyReadings: { identity: unknown; task: AnalysisTask; version: ReportVersion }[] = [];
   const pending: Promise<void>[] = [];
   const listenerStarted = deferred<void>(), listenerAck = deferred<void>();
   let holdRegistration = false, dropWakes = false;
@@ -74,6 +76,7 @@ it.skipIf(!executable).each(["same-realm-stop", "fresh-realm-stop", "completion-
     return off;
   };
   async function mount(reset: boolean) {
+    historyReadings.length = 0;
     if (reset) vi.resetModules();
     const context = await import("@/components/task-center/context"), runtime = await import("@/lib/runtime");
     const adapter = { ...runtime.tauriRuntimeAdapter, getRuntimeInfo: async () => ({ kind: "tauri" as const, label: "Actual native attachment fixture" }), getAnalysisRecoveryApi: async () => bridge.api,
@@ -83,7 +86,15 @@ it.skipIf(!executable).each(["same-realm-stop", "fresh-realm-stop", "completion-
     };
     const spy = vi.spyOn(runtime, "getRuntimeAdapter").mockReturnValue(adapter); restore = () => spy.mockRestore();
     element = document.createElement("div"); document.body.appendChild(element); root = createRoot(element);
-    function Consumer() { center = context.useTaskCenter(); return createElement("p", null, center.notice); }
+    function Consumer() {
+      center = context.useTaskCenter();
+      if (retainedVersionId) for (const task of center.tasks) {
+        const version = task.reportVersions.find(version => version.id === retainedVersionId);
+        if (version && Object.isFrozen(task) && historyReadings.at(-1)?.task !== task)
+          historyReadings.push({ identity: center.getTaskIdentity(task), task, version });
+      }
+      return createElement("p", null, center.notice);
+    }
     await act(async () => root!.render(createElement(context.TaskCenterProvider, null, createElement(Consumer))));
     await condition(() => center?.hydrated === true && center.tasks.length === 2);
   }
@@ -95,7 +106,18 @@ it.skipIf(!executable).each(["same-realm-stop", "fresh-realm-stop", "completion-
   }
   const requests = () => bridge.requests.map((line) => JSON.parse(line) as { id: string; command: string; args: { requestJson?: string; executionInputJson?: string; request?: { expectedHead?: { taskId: string } } } });
   try {
-    await bridge.invoke("fixture_queue_tasks"); await bridge.invoke("fixture_mode", { mode: scenario === "completion-listener-gap" ? "controlled_safe" : "waiting" });
+    await bridge.invoke("fixture_queue_tasks");
+    if (scenario === "completion-listener-gap") {
+      const snapshot = await bridge.invoke("load_desktop_data") as DesktopSnapshot & { storage: SnapshotStorage };
+      const queued = snapshot.tasks.find(task => task.id === "fiction")!;
+      const saved = ensureLegacyReportVersion({ ...queued, status: "completed", reportSections: { market_report: "Historical report retained through attachment." } });
+      retainedVersionId = saved.reportVersions[0].id;
+      Reflect.deleteProperty(saved.reportVersions[0], "evaluationReviews"); Reflect.deleteProperty(saved.reportVersions[0], "numericReviews");
+      await bridge.invoke("save_desktop_task", { request: { protocolVersion: 1, requestId: crypto.randomUUID(), collection: snapshot.storage.collection, operation: "update", expectedHead: snapshot.storage.heads.find(head => head.taskId === queued.id), task: { ...queued, queueOrder: 1, reportVersions: saved.reportVersions } } });
+      const next = snapshot.tasks.find(task => task.id !== queued.id)!;
+      await bridge.invoke("save_desktop_task", { request: { protocolVersion: 1, requestId: crypto.randomUUID(), collection: snapshot.storage.collection, operation: "update", expectedHead: snapshot.storage.heads.find(head => head.taskId === next.id), task: { ...next, queueOrder: 2 } } });
+    }
+    await bridge.invoke("fixture_mode", { mode: scenario === "completion-listener-gap" ? "controlled_safe" : "waiting" });
     await mount(false); await condition(() => requests().filter((r) => r.command === "start_analysis").length === 1);
     const protocol = JSON.stringify({ recoveryProtocolVersion: 1 });
     const initialTaskIds = center!.tasks.map((task) => task.id);
@@ -117,7 +139,7 @@ it.skipIf(!executable).each(["same-realm-stop", "fresh-realm-stop", "completion-
     if (scenario === "completion-listener-gap") { dropWakes = true; holdRegistration = true; }
     await mount(scenario !== "same-realm-stop");
     expect(center!.nativeAnalysis?.taskId).toBe(original.origin.taskId);
-    expect(center!.tasks.find((task) => task.id === original.origin.taskId)?.reportVersions).toHaveLength(0);
+    expect(center!.tasks.find((task) => task.id === original.origin.taskId)?.reportVersions).toHaveLength(retainedVersionId ? 1 : 0);
     let watching: Promise<void> | undefined;
     if (scenario !== "fresh-realm-stop") await act(async () => {
       watching = center!.watchNativeAnalysis(); pending.push(watching);
@@ -170,10 +192,21 @@ it.skipIf(!executable).each(["same-realm-stop", "fresh-realm-stop", "completion-
       });
     expect(attachmentObservations.some((current) => current?.state === "coherent" && !!current.journal && sameOrigin(current.journal.origin, original.origin) && finished(current.journal) && gateReady(current.runtime))).toBe(true);
     const first = center!.tasks.find((task) => task.id === original.origin.taskId)!;
-    expect(first.reportVersions).toHaveLength(scenario === "completion-listener-gap" ? 1 : 0);
+    expect(first.reportVersions).toHaveLength(scenario === "completion-listener-gap" ? 2 : 0);
+    if (retainedVersionId) {
+      let comparisons = 0;
+      for (let index = 1; index < historyReadings.length; index++) {
+        const previous = historyReadings[index - 1], current = historyReadings[index];
+        if (current.identity && current.identity === previous.identity) {
+          expect(current.version).toBe(previous.version); comparisons++;
+        }
+      }
+      expect(comparisons).toBeGreaterThan(0);
+      expect(first.reportVersions[0].reportSections.market_report).toBe("Historical report retained through attachment.");
+    }
     expect(center!.tasks.find((task) => task.id === nextTaskId)!.reportVersions).toHaveLength(1);
   } finally {
     listenerAck.resolve(); await unmount(); await Promise.allSettled(pending);
-    vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(window, "__TAURI_INTERNALS__"); expect(await bridge.close()).toBe(0);
+    vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(window, "__TAURI_INTERNALS__"); expect.soft(await bridge.close(), "Owned native fixture must join its workers before closing").toBe(0);
   }
 }, 40000);

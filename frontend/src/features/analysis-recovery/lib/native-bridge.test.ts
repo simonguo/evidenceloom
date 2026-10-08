@@ -8,11 +8,14 @@ import { TaskCenterProvider, useTaskCenter } from "@/components/task-center/cont
 import { tauriRuntimeAdapter } from "@/lib/runtime";
 import * as runtime from "@/lib/runtime";
 import { defaultGlobalSettings } from "@/lib/analysis";
+import { ensureLegacyReportVersion } from "@/features/report-export/lib/versioning";
+import type { ReportVersion } from "@/lib/types";
+import type { SnapshotStorage } from "@/features/desktop-task-store/types";
 import { nativeCommandBridge } from "../test-support/native-command-bridge";
 import { finished, gateReady, readCurrent, recoveryMessages } from "./protocol";
 
 const executable = process.env.EVIDENCELOOM_RECOVERY_BRIDGE_EXE;
-it.skipIf(!executable).each(["safe", "safe_float", "empty", "critical_then_safe", "no_terminal", "malformed"])("two queued %s runs use actual native worker/journal/SQLite through the production Provider and consumer", async (mode) => {
+it.skipIf(!executable).each(["safe", "safe_with_history", "safe_float", "empty", "critical_then_safe", "no_terminal", "malformed"])("two queued %s runs use actual native worker/journal/SQLite through the production Provider and consumer", async (mode) => {
   const artifactRoot = process.env.EVIDENCELOOM_RECOVERY_BRIDGE_ARTIFACTS, artifacts = artifactRoot ? join(artifactRoot, mode) : undefined;
   if (artifacts) await mkdir(artifacts);
   const bridge = await nativeCommandBridge(executable!, artifacts, process.env.EVIDENCELOOM_RECOVERY_RUSTC_DIRECTORY);
@@ -26,12 +29,32 @@ it.skipIf(!executable).each(["safe", "safe_float", "empty", "critical_then_safe"
   const spy = vi.spyOn(runtime, "getRuntimeAdapter").mockReturnValue(adapter);
   const element = document.createElement("div"); document.body.appendChild(element); const root = createRoot(element);
   let center: ReturnType<typeof useTaskCenter> | undefined;
-  function Consumer() { center = useTaskCenter(); return createElement("p", null, center.notice); }
+  let retainedVersionId: string | undefined;
+  const historyReadings: { identity: unknown; projection: object; version: ReportVersion }[] = [];
+  function Consumer() {
+    center = useTaskCenter();
+    if (retainedVersionId) for (const task of center.tasks) {
+      const version = task.reportVersions.find(version => version.id === retainedVersionId);
+      if (version && Object.isFrozen(task) && task.status !== "queued" && historyReadings.at(-1)?.projection !== task)
+        historyReadings.push({ identity: center.getTaskIdentity(task), projection: task, version });
+    }
+    return createElement("p", null, center.notice);
+  }
   try {
-    await bridge.invoke("fixture_queue_tasks"); await bridge.invoke("fixture_mode", { mode });
+    await bridge.invoke("fixture_queue_tasks");
+    if (mode === "safe_with_history") {
+      const saved = await bridge.invoke("load_desktop_data") as Awaited<ReturnType<typeof tauriRuntimeAdapter.loadDesktopData>> & { storage: SnapshotStorage };
+      const queued = saved.tasks[0];
+      const historical = ensureLegacyReportVersion({ ...queued, status: "completed", reportSections: { market_report: "Retained historical analysis." } });
+      retainedVersionId = historical.reportVersions[0].id;
+      Reflect.deleteProperty(historical.reportVersions[0], "evaluationReviews");
+      Reflect.deleteProperty(historical.reportVersions[0], "numericReviews");
+      await bridge.invoke("save_desktop_task", { request: { protocolVersion: 1, requestId: crypto.randomUUID(), collection: saved.storage.collection, operation: "update", expectedHead: saved.storage.heads.find(head => head.taskId === queued.id), task: { ...queued, reportVersions: historical.reportVersions } } });
+    }
+    await bridge.invoke("fixture_mode", { mode: mode === "safe_with_history" ? "safe" : mode });
     await act(async () => root.render(createElement(TaskCenterProvider, null, createElement(Consumer))));
     const deadline = Date.now() + 20000;
-    const status = mode === "safe" || mode === "safe_float" ? "completed" : "error";
+    const status = mode === "safe" || mode === "safe_with_history" || mode === "safe_float" ? "completed" : "error";
     while (Date.now() < deadline && (!center || center.tasks.length !== 2 || center.tasks.some((task) => task.status !== status) || center.runningTask !== null)) {
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     }
@@ -60,7 +83,19 @@ it.skipIf(!executable).each(["safe", "safe_float", "empty", "critical_then_safe"
     expect(requests.filter((request) => request.command === "start_analysis")).toHaveLength(2); expect(requests.filter((request) => request.command === "commit_analysis_projection").length).toBeGreaterThanOrEqual(4);
     // V1 bootstrap may normalize queue ordering before admission. Run events/reset/finally must use journal projection exclusively.
     expect(requests.slice(requests.findIndex((request) => request.command === "reserve_analysis")).filter((request) => request.command === "save_desktop_task")).toHaveLength(0);
-    expect(center!.tasks.map((task) => task.reportVersions.length)).toEqual(status === "completed" ? [1, 1] : [0, 0]);
+    expect(center!.tasks.map((task) => task.reportVersions.length)).toEqual(mode === "safe_with_history" ? [2, 1] : status === "completed" ? [1, 1] : [0, 0]);
+    if (mode === "safe_with_history") {
+      expect(historyReadings.length).toBeGreaterThan(1);
+      let comparisons = 0;
+      for (let index = 1; index < historyReadings.length; index++) {
+        const previous = historyReadings[index - 1], current = historyReadings[index];
+        if (current.identity && current.identity === previous.identity) {
+          expect(current.version).toBe(previous.version); comparisons++;
+        }
+      }
+      expect(comparisons).toBeGreaterThan(0);
+      expect(center!.tasks[0].reportVersions[0].reportSections.market_report).toBe("Retained historical analysis.");
+    }
     if (mode === "safe_float") { for (const task of center!.tasks) { expect(task.stats.elapsedSeconds).toBe(1); expect(task.stats.llmCalls).toBe(0); expect(task.stats.toolCalls).toBe(0); expect(task.reportVersions[0].stats).toEqual(task.stats); } expect(bridge.raw.join("")).toContain('"elapsedSeconds":1.0'); expect(bridge.raw.join("")).toContain('"toolCalls":-0.0'); }
     const expectedError = mode === "empty" ? recoveryMessages.analysis_empty_result : mode === "critical_then_safe" ? recoveryMessages.analysis_publication_unavailable : mode === "no_terminal" ? recoveryMessages.analysis_missing_terminal : undefined;
     if (expectedError) expect(center!.tasks.every((task) => task.error === expectedError)).toBe(true);
