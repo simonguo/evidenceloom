@@ -62,9 +62,9 @@ describe("report export renderers", () => {
     const markdown = renderReportMarkdown(document);
 
     expect(markdown).toContain("完全虚构");
-    expect(markdown.indexOf("## 1. 分析师报告")).toBeLessThan(markdown.indexOf("## 2. 多空研究讨论"));
-    expect(markdown.indexOf("## 2. 多空研究讨论")).toBeLessThan(markdown.indexOf("## 3. 交易计划"));
-    expect(markdown.indexOf("## 3. 交易计划")).toBeLessThan(markdown.indexOf("## 4. 风险讨论与最终决策"));
+    expect(markdown.indexOf("## 1. 风险讨论与最终决策")).toBeLessThan(markdown.indexOf("## 2. 分析师报告"));
+    expect(markdown.indexOf("## 2. 分析师报告")).toBeLessThan(markdown.indexOf("## 3. 多空研究讨论"));
+    expect(markdown.indexOf("## 3. 多空研究讨论")).toBeLessThan(markdown.indexOf("## 4. 交易计划"));
     expect(markdown).toContain("fictional-provider");
     expect(markdown).not.toContain("apiKey");
     expect(markdown).not.toContain("backendUrl");

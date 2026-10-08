@@ -9,6 +9,7 @@ import type { ReportDocument } from "../types";
 import { evidenceAbsent, evidenceNotice, linkEvidenceCitations } from "@/features/evidence/lib/export";
 import { renderReadinessHtml } from "@/features/research-readiness/lib/render-appendix";
 import { renderMemoryHtml } from "@/features/memory/lib/render-appendix";
+import { exportReading } from "./export-reading";
 
 const markdownComponents: Components = {
   a: ({ href, children }) => {
@@ -25,13 +26,14 @@ const markdownComponents: Components = {
 export function renderReportHtml(document: ReportDocument) {
   const invalid = document.evidence.invalid ?? document.version.evidenceValidation;
   if (invalid) document = { ...document, evidence: { invalid } };
+  const reading = exportReading(document);
   const metadataRows = document.metadata
     .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`)
     .join("");
-  const toc = document.sections
+  const toc = reading.sections
     .map((section, index) => `<li><a href="#${section.id}">${index + 1}. ${escapeHtml(section.title)}</a></li>`)
     .join("");
-  const sections = document.sections
+  const sections = reading.sections
     .map((section, index) => {
       const content = renderToStaticMarkup(
         createElement(ReactMarkdown, {
@@ -68,16 +70,20 @@ export function renderReportHtml(document: ReportDocument) {
       <div class="eyebrow">Evidence Loom · v${document.version.versionNumber}</div>
       <h1>${escapeHtml(document.title)}</h1>
       ${fictionalNotice}
+      <div class="judgment"><p>${reading.judgmentLabel}</p><strong>${escapeHtml(reading.judgment)}</strong></div>
+      <dl class="reading-facts">${reading.facts.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
       <p class="disclaimer">${escapeHtml(document.disclaimer)}</p>
     </header>
+    <nav aria-label="${reading.contentsLabel}"><ol>${toc}<li><a href="#report-record">${reading.recordTitle}</a></li></ol></nav>
+    ${sections}
+    <section id="report-record"><h2>${reading.recordTitle}</h2>
     <table class="metadata"><tbody>${metadataRows}</tbody></table>
     <section class="quality${quality.hasUnvalidatedText ? " fallback" : ""}" aria-label="${escapeHtml(quality.title)}">
       <h2>${escapeHtml(quality.title)}</h2>
       <p>${escapeHtml(quality.disclaimer)}</p>
       ${qualityEntries}
     </section>
-    <nav aria-label="Table of contents"><ol>${toc}</ol></nav>
-    ${sections}
+    </section>
     ${renderEvidenceAppendix(document)}
     ${renderMemoryHtml(document.version, document.language)}
 ${renderReadinessHtml(document.version, document.language)}
@@ -118,6 +124,12 @@ body { margin: 0; background: #f4f4f5; color: #18181b; line-height: 1.65; }
 main { width: min(920px, calc(100% - 32px)); margin: 32px auto; padding: 48px; background: #fff; border: 1px solid #e4e4e7; border-radius: 18px; box-shadow: 0 24px 80px rgba(24,24,27,.08); }
 header { border-bottom: 1px solid #e4e4e7; padding-bottom: 24px; }
 .eyebrow { color: #71717a; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.judgment { margin: 24px 0 18px; padding-left: 16px; border-left: 4px solid #0284c7; }
+.judgment p { margin: 0 0 4px; color: #52525b; font-size: 13px; }
+.judgment strong { color: #18181b; font-size: 28px; line-height: 1.25; }
+.reading-facts { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 20px 0; font-size: 13px; }
+.reading-facts dt { color: #71717a; }
+.reading-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 h1 { margin: 8px 0 12px; font-size: clamp(28px, 5vw, 46px); line-height: 1.1; }
 h2 { margin-top: 48px; padding-bottom: 10px; border-bottom: 1px solid #e4e4e7; font-size: 24px; }
 h3 { margin-top: 28px; font-size: 18px; }
@@ -134,7 +146,7 @@ a { color: #1d4ed8; text-underline-offset: 3px; }
 .quality p { font-size: 13px; }
 .quality.fallback { border-color: #f59e0b; background: #fffbeb; }
 nav { margin: 28px 0; padding: 18px 22px; border-radius: 12px; background: #fafafa; }
-nav ol { margin: 0; padding-left: 22px; }
+nav ol { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 table:not(.metadata) { width: 100%; display: block; overflow-x: auto; border-collapse: collapse; font-size: 13px; }
 table:not(.metadata) th, table:not(.metadata) td { padding: 8px 10px; border: 1px solid #d4d4d8; text-align: left; }
 pre { overflow-x: auto; padding: 16px; border-radius: 10px; background: #18181b; color: #f4f4f5; }

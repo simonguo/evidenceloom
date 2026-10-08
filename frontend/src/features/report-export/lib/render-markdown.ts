@@ -5,17 +5,19 @@ import { evidenceAbsent, evidenceNotice, linkEvidenceCitations } from "@/feature
 import { renderReadinessMarkdown } from "@/features/research-readiness/lib/render-appendix";
 import { renderMemoryMarkdown } from "@/features/memory/lib/render-appendix";
 import { fencedJson } from "./markdown-fence";
+import { exportReading } from "./export-reading";
 
 export function renderReportMarkdown(document: ReportDocument) {
   const invalid = document.evidence.invalid ?? document.version.evidenceValidation;
   if (invalid) document = { ...document, evidence: { invalid } };
+  const reading = exportReading(document);
   const warning = document.fictionalNotice
     ? `> **${escapeInline(document.fictionalNotice)}**\n\n`
     : "";
   const metadata = document.metadata
     .map(([label, value]) => `| ${escapeTable(label)} | ${escapeTable(value)} |`)
     .join("\n");
-  const sections = document.sections
+  const sections = reading.sections
     .map((section, index) => `## ${index + 1}. ${section.title}\n\n${linkEvidenceCitations(section.content, document.evidence.bundle)}`)
     .join("\n\n");
   const quality = document.outputQuality;
@@ -30,7 +32,15 @@ export function renderReportMarkdown(document: ReportDocument) {
     `# ${escapeInline(document.title)}`,
     "",
     warning.trimEnd(),
+    `**${reading.judgmentLabel}${document.language === "zh" ? "：" : ": "}${escapeInline(reading.judgment)}**`,
+    "",
+    ...reading.facts.map(([label, value]) => `- ${label}: ${escapeInline(value)}`),
+    "",
     `> ${escapeInline(document.disclaimer)}`,
+    "",
+    sections,
+    "",
+    `## ${reading.recordTitle}`,
     "",
     "| Metadata | Value |",
     "| --- | --- |",
@@ -42,7 +52,6 @@ export function renderReportMarkdown(document: ReportDocument) {
     "",
     qualityEntries,
     "",
-    sections,
     renderEvidenceAppendix(document),
     renderMemoryMarkdown(document.version, document.language),
     renderReadinessMarkdown(document.version, document.language),
