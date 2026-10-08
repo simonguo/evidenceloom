@@ -6,6 +6,7 @@ import type { AnalysisTask, ReportVersion } from "@/lib/types";
 import { boundedJson, createAcceptanceApi, DriverFault, exact, hex, readBootstrap, requireDriver, runId, uuid, validateReport, versionId } from "./api";
 import type { AcceptanceApi } from "./api";
 import { DRIVER_MARKER } from "../types";
+import { verifyResearchInBackground } from "@/features/persistence/verify-research-in-background";
 import type { Bootstrap, DriverError, DriverReport, DriverStep, DriverView, ReloadHint, TaskAttestation, TaskSlot, WorkerWitness } from "../types";
 
 const HINT_KEY = "evidenceloom-private-ui-driver-v1:reload";
@@ -293,6 +294,10 @@ export async function runPrivateDriver(readView: () => DriverView, signal: Abort
     });
   }
   async function rendered(slot: "b" | "d", version: ReportVersion): Promise<string> {
+    const verified = await bounded(verifyResearchInBackground([viewTask(slot)], signal));
+    const checkedVersion = verified.tasks[0] && taskVersion(verified.tasks[0]);
+    requireDriver(verified.execution === "worker" && checkedVersion
+      && JSON.stringify(reportFingerprint(checkedVersion)) === JSON.stringify(reportFingerprint(version)), "report_mismatch");
     reportFingerprint(version); const taskId = viewTask(slot).id; await navigate(taskDetailHref(taskId), taskId);
     return digest({ versionId: version.id, ...await inspectSavedReport(version, readView().settings.systemLanguage, wait) });
   }

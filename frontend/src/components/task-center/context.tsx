@@ -39,7 +39,7 @@ import {
   ensureLegacyReportVersion,
 } from "@/features/report-export/lib/versioning";
 import { FICTIONAL_DEMO_TASK_ID, getOrCreateFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
-import { verifyResearchTasks } from "@/features/persistence/verify-research-tasks";
+import { verifyResearchInBackground } from "@/features/persistence/verify-research-in-background";
 import { normalizeSettingsForSave } from "@/features/settings/lib/normalize-settings";
 import { mergeEventOutputQuality, normalizeTaskOutputQuality } from "@/features/output-quality/lib/quality";
 import { evidenceFromEvent, evidenceMatchesSnapshot, normalizeTaskEvidence, verifyTaskEvidence } from "@/features/evidence/lib/validation";
@@ -165,6 +165,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const hydration = new AbortController();
     const adapter = getRuntimeAdapter();
     runtimeAdapterRef.current = adapter;
     void adapter.getRuntimeInfo().then(setRuntimeInfo).catch(() => setRuntimeInfo(defaultRuntimeInfo()));
@@ -173,12 +174,15 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
       try {
         setSettings(loadGlobalSettings());
         const loaded = loadTasks().map(normalizeTaskRuntimeState);
-        void verifyResearchTasks(loaded).then(setTasks).catch(() => setNotice("Saved research evidence and memory could not be verified.")).finally(() => setHydrated(true));
+        void verifyResearchInBackground(loaded, hydration.signal)
+          .then(result => { if (!hydration.signal.aborted) setTasks(result.tasks); })
+          .catch(() => { if (!hydration.signal.aborted) setNotice("Saved research evidence and memory could not be verified."); })
+          .finally(() => { if (!hydration.signal.aborted) setHydrated(true); });
       } catch {
         setNotice("Local storage is unavailable. Reports have not been saved or loaded.");
         setHydrated(true);
       }
-      return;
+      return () => hydration.abort();
     }
 
     const legacy = loadLegacyDesktopData();
@@ -235,7 +239,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         const canonicalOwner = (task: AnalysisTask) => owner?.origin.taskId === task.id;
         // Native canonical parent is never the display/legacy normalization of an active run.
         const ordinary = snapshot.tasks.filter((task) => !canonicalOwner(task));
-        const verified = await verifyResearchTasks(ordinary.map(normalizeTaskRuntimeState));
+        const { tasks: verified } = await verifyResearchInBackground(ordinary.map(normalizeTaskRuntimeState), hydration.signal);
         const normalizedTasks = snapshot.tasks.map((task) => canonicalOwner(task) ? task : verified[ordinary.indexOf(task)]);
         if (mutationsRef.current !== mutations || !mutations.initialized) return;
         normalizedTasks.forEach((task, index) => mutations.bind(task, repairs[index]));
@@ -285,7 +289,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     }
     bootstrapRetryRef.current = bootstrap;
     void bootstrap();
-    return () => { attachedRef.current?.dispose(); attachedRef.current = null; recoverySessionsRef.current.forEach((session) => session.dispose()); recoverySessionsRef.current.clear(); mutations.dispose(); if (mutationsRef.current === mutations) mutationsRef.current = null; };
+    return () => { hydration.abort(); attachedRef.current?.dispose(); attachedRef.current = null; recoverySessionsRef.current.forEach((session) => session.dispose()); recoverySessionsRef.current.clear(); mutations.dispose(); if (mutationsRef.current === mutations) mutationsRef.current = null; };
   }, []);
 
   useEffect(() => {
