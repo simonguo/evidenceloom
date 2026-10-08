@@ -5,6 +5,40 @@ import { recoveryMessages } from "./protocol";
 import { ensureLegacyReportVersion } from "@/features/report-export/lib/versioning";
 
 describe("committed desktop journal reduction", () => {
+  it("captures retained history before yielding and freezes both retained and newly completed reports", async () => {
+    const h = header();
+    const input = ensureLegacyReportVersion({ ...task(), status: "completed", reportSections: { market_report: "Original saved report. ".repeat(2000) } });
+    const version = input.reportVersions[0];
+    Reflect.deleteProperty(version, "evaluationReviews");
+    Reflect.deleteProperty(version, "numericReviews");
+    const history = structuredClone(input.reportVersions);
+    const rows = [envelope(h, 1, "accepted", { resetVersion: 1 }), envelope(h, 2, "analysis", {
+      event: { type: "completed", reportSections: { market_report: "New completed report" } },
+    })];
+    const pending = reduceJournalPage(input, h, rows);
+    version.reportSections.market_report = "Caller edited its old report";
+    version.task.ticker = "EDITED";
+    input.reportVersions.length = 0;
+    const result = await pending;
+    expect(result.task.reportVersions.slice(0, 1)).toEqual(history);
+    expect(result.task.reportVersions[0]).not.toBe(version);
+    expect(result.task.reportVersions[1].reportSections.market_report).toBe("New completed report");
+    expect(Object.hasOwn(result.task.reportVersions[0], "numericReviews")).toBe(false);
+    expect(Object.hasOwn(result.task.reportVersions[0], "evaluationReviews")).toBe(false);
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.task)).toBe(true);
+    expect(Object.isFrozen(result.progress)).toBe(true);
+    expect(() => result.task.reportVersions.pop()).toThrow(TypeError);
+    for (const saved of result.task.reportVersions) {
+      expect(Object.isFrozen(saved)).toBe(true);
+      expect(() => { saved.reportSections.market_report = "Changed"; }).toThrow(TypeError);
+      expect(() => { saved.task.ticker = "Changed"; }).toThrow(TypeError);
+    }
+    expect(() => { result.task.logs[0].message = "Changed"; }).toThrow(TypeError);
+    const later = await reduceJournalPage(result.task, h, [envelope(h, 3, "worker_outcome", { outcome: "succeeded", code: null })], result.progress);
+    expect(later.task.reportVersions).toEqual(result.task.reportVersions);
+    expect(later.task).not.toBe(result.task);
+  });
   it("preserves reduced logs and isolates input edits while research checks are pending", async () => {
     const h = header(), input = task();
     input.status = "running";

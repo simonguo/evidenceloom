@@ -78,7 +78,7 @@ async function transform(task: AnalysisTask, event: AnalysisEvent, seed: EventSe
 /** All causal input is detached synchronously, before research validation awaits. */
 export async function reduceJournalPage(input: AnalysisTask, inputHeader: JournalHeader, inputRows: readonly JournalEnvelope[], inputProgress: RunReduction = initialReduction): Promise<{ task: AnalysisTask; progress: RunReduction }> {
   let task = detached(input), progress = detached(inputProgress);
-  const retainedVersions = detached(task.reportVersions);
+  const retainedVersions = task.reportVersions;
   const header = detached(inputHeader), rows = detached(inputRows);
   for (const row of rows) {
     if (row.kind === "accepted") { task = reset(task, row.seed); continue; }
@@ -116,6 +116,12 @@ export async function reduceJournalPage(input: AnalysisTask, inputHeader: Journa
   // validation inputs; keep them out of each validator's defensive deep copy.
   const logs = task.logs;
   task = await verifyIdentityTask(await verifyNumericTask(await verifyTaskReadiness(await verifyTaskMemory(await verifyTaskEvidence(normalizeTaskEvidence({ ...task, logs: [], reportVersions: task.reportVersions.slice(retainedVersions.length) }))))));
-  task = { ...task, logs, reportVersions: [...retainedVersions, ...task.reportVersions] };
-  return detached({ task, progress });
+  // Entry already captured and deeply froze historical versions. Capture only
+  // newly reduced fields here; recopying history would block the reading UI for
+  // every progress page, even though no retained report can change.
+  const result = detached({ task: { ...task, logs }, progress });
+  return Object.freeze({
+    task: Object.freeze({ ...result.task, reportVersions: Object.freeze([...retainedVersions, ...result.task.reportVersions]) }) as AnalysisTask,
+    progress: result.progress,
+  });
 }
