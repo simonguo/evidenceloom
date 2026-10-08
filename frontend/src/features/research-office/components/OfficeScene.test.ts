@@ -78,3 +78,35 @@ it("isolates Strict Mode replay from delayed context loss while handling real co
   } finally { await act(async () => root.unmount()); container.remove(); }
   expect(releases.every(dispose => dispose.mock.calls.length === 1)).toBe(true);
 });
+
+it.each([true, false])("does not redraw or reset cadence for unchanged role snapshots (paused=%s)", async paused => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const frames = new Map<number, FrameRequestCallback>(); let frame = 0;
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.set(++frame, cb); return frame; });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
+  const render = async (state: OfficeSeat["state"] = "in_progress", selected = "Market Analyst") => act(async () => root.render(createElement(OfficeScene, {
+    // Native progress projections produce detached arrays even for log-only changes.
+    seats: [{ agent: "Market Analyst", team: "Analyst Team", number: 1, x: 0, z: 0, state }],
+    selected, language: "en", paused, onSelect: () => {},
+  })));
+  const step = (time: number) => { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(cb => cb(time)); };
+  try {
+    await render(); step(0); const updates = office.update.mock.calls.length;
+    for (let index = 1; index <= 60; index++) {
+      await render(); step(Math.round(index * 1000 / 60 * 10) / 10);
+    }
+    expect.soft(office.update).toHaveBeenCalledTimes(updates);
+    expect.soft(office.render).toHaveBeenCalledTimes(paused ? 1 : 31);
+    await render("in_progress", ""); step(1010);
+    expect(office.update).toHaveBeenLastCalledWith(expect.any(Array), "");
+    expect(office.render).toHaveBeenLastCalledWith(1010, !paused);
+    await render("completed", ""); step(1020);
+    expect(office.update).toHaveBeenLastCalledWith([expect.objectContaining({ state: "completed" })], "");
+    expect(office.render).toHaveBeenLastCalledWith(1020, false);
+    expect(frames.size).toBe(0);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

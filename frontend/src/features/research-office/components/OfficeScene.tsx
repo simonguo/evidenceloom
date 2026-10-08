@@ -12,6 +12,9 @@ export function OfficeScene({ seats, selected, language, paused, onSelect }: {
 }) {
   const host = useRef<HTMLDivElement>(null), canvasHost = useRef<HTMLDivElement>(null);
   const latest = useRef({ seats, selected, paused }); latest.current = { seats, selected, paused };
+  // Journal snapshots detach arrays even when only logs change. The renderer's
+  // update reads role identity/state; labels and callbacks still render normally.
+  const workState = JSON.stringify(seats.map(({ agent, state }) => [agent, state]));
   const refresh = useRef<(() => void) | null>(null);
   const [failed, setFailed] = useState(false);
   const [labels, setLabels] = useState<Array<{ agent: string; left: number; top: number }>>([]);
@@ -53,7 +56,7 @@ export function OfficeScene({ seats, selected, language, paused, onSelect }: {
       document.removeEventListener("visibilitychange", configure); motion.removeEventListener("change", configure); release();
     };
   }, []);
-  useEffect(() => { refresh.current?.(); }, [seats, selected, paused]);
+  useEffect(() => { refresh.current?.(); }, [workState, selected, paused]);
   const zh = language === "zh";
   return <div ref={host} className="relative h-[440px] overflow-hidden bg-[radial-gradient(ellipse_at_center,#142b3c_0%,#080e17_75%)] sm:h-[580px]">
     <div ref={canvasHost} aria-hidden="true" className="absolute inset-0" />
