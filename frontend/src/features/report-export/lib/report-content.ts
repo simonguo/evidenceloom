@@ -44,12 +44,17 @@ export function reportReadingSections(version: ReportVersion, language: SystemLa
   const text = reportLabels[language];
   const reportKeys = reportGroups.flatMap(group => [...group.keys]);
   const reportNames = new Map(reportKeys.map((key, index) => [key, text.reports[index]]));
-  return reportGroups.flatMap((group, index) => {
+  return reportGroups.flatMap<ReportReadingSection>((group, index) => {
     const parts = group.keys.flatMap(key => {
       const report = version.reportSections[key]?.trim();
       return report ? [{ key, report }] : [];
     });
     if (!parts.length) return [];
+    // Reading one analyst should not parse every other analyst's long report.
+    // Exports retain the complete grouped document through reading=false.
+    if (reading && group.id === "analyst-reports") return parts.map(({ key, report }) => ({
+      id: key, title: reportNames.get(key)!, readContent: () => report,
+    }));
     return [{ id: group.id, title: text.groups[index], readContent: () =>
       reading && group.id === "risk-and-portfolio" ? parts[0].report
         : parts.map(({ key, report }) => `### ${reportNames.get(key)}\n\n${report}`).join("\n\n") }];

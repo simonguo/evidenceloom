@@ -51,12 +51,12 @@ describe("selected immutable report review", () => {
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: prior, language: "en" })));
     const analysis = [...container.querySelectorAll("details")].find(node => node.querySelector("summary")?.textContent === "Read full analysis")!;
     await act(async () => { analysis.open = true; analysis.dispatchEvent(new Event("toggle")); });
-    const group = container.querySelector<HTMLDetailsElement>('details[aria-label="Analyst Reports"]')!;
+    const group = container.querySelector<HTMLDetailsElement>('details[aria-label="Market Analysis"]')!;
     await act(async () => { group.open = true; group.dispatchEvent(new Event("toggle")); });
     const child = store.prepareUpdate(parent, original => ({ ...original, updatedAt: "2026-10-08T13:00:00Z", status: "running" }));
     const next = await store.projection(child);
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: next, language: "en" })));
-    expect(container.querySelector('details[aria-label="Analyst Reports"]')).toBe(group);
+    expect(container.querySelector('details[aria-label="Market Analysis"]')).toBe(group);
     expect(group.open).toBe(true);
     expect(group.textContent).toContain("SAVED-RESEARCH-DURING-PROGRESS");
     store.dispose();
@@ -72,7 +72,7 @@ describe("selected immutable report review", () => {
     const task = { ...original, reportVersions: [older, version] };
     const frozen = JSON.stringify(task);
     const fullLabel = language === "zh" ? "查看完整分析" : "Read full analysis";
-    const groupLabel = language === "zh" ? "分析师报告" : "Analyst Reports";
+    const groupLabel = language === "zh" ? "市场分析" : "Market Analysis";
     const disclosure = (label: string) => [...container.querySelectorAll("details")].find(node => node.querySelector(":scope > summary")?.textContent === label)!;
     const expand = async (label: string) => act(async () => {
       const node = disclosure(label); node.open = true; node.dispatchEvent(new Event("toggle"));

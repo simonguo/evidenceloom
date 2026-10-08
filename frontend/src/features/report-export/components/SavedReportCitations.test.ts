@@ -210,7 +210,7 @@ describe("saved report citation navigation", () => {
     const frozen = JSON.stringify(version);
     await act(async () => root.render(createElement(ReportVersionPreview, { version, taskId, origin: "analysis", language: "en" })));
     expect(container.textContent).toContain("OWNED-SAVED-DECISION"); expect(container.textContent).not.toContain("OWNED-SECONDARY-RESEARCH");
-    expect(container.querySelector('details[aria-label="Analyst Reports"]')).toBeNull();
+    expect(container.querySelector('details[aria-label="Market Analysis"]')).toBeNull();
     const analysis = [...container.querySelectorAll<HTMLDetailsElement>("details")].find(details => details.querySelector("summary")?.textContent === "Read full analysis")!;
     await act(async () => { analysis.open = true; analysis.dispatchEvent(new Event("toggle")); });
     const secondary = [...container.querySelectorAll<HTMLDetailsElement>("details")].find((item) => item.getAttribute("aria-label"))!;
@@ -221,7 +221,7 @@ describe("saved report citation navigation", () => {
     expect(container.textContent).toContain("NEXT-DECISION");
     expect(container.textContent).not.toContain("OWNED-SECONDARY-RESEARCH");
     expect(container.textContent).not.toContain("NEXT-RESEARCH");
-    expect(container.querySelector('details[aria-label="Analyst Reports"]')).toBeNull();
+    expect(container.querySelector('details[aria-label="Market Analysis"]')).toBeNull();
   });
 
   it("opens and focuses the actual saved record on click or Enter without opening its live counterpart", async () => {

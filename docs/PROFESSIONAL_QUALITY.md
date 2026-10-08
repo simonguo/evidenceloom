@@ -6,6 +6,8 @@ Current follow-up: the [native report-history validation](validation/2026-10-08-
 
 This document records the engineering acceptance criteria derived from that objective and the current evidence. These are proposed product standards, not a claim that the software already meets them. The initial audit used merged source revision `bcdf4f4` and a real OpenAI-compatible gateway with synthetic research inputs. API credentials and private research inputs must never appear in this document, test fixtures, or evaluation artifacts.
 
+Latest reading improvement: [independent research topics](validation/2026-10-08-report-topic-reading.md) avoid rendering four analyst reports when the reader opens only one. A bounded Chrome workload observed 49–66 ms for opening Market independently versus 201–273 ms for the combined group; this is a specific interaction observation, not a whole-app or native performance claim.
+
 ## Integrated engineering baseline
 
 On 2026-10-05, [PR #103](https://github.com/simonguo/evidenceloom/pull/103) integrated the cumulative PR #81–103 source into main as `5112884947ca175ca5400c8f59a89a875bf0145f`. Its sole parent is the audited main `bcdf4f4a050f2ae66e255166573e0b6f32cb5429`; its tree `ccf38ea41242339bf4fd33d014752e6f0291499e` exactly matches the reviewed publication `ce7cb3b109159e19b6c16d73c612a34695706426` and actual CI checkout `663f3ad44f0f1de30ff45d877f435ec09031012a`. PR #81–102 were closed as included after each unchanged head was confirmed. Their individual GitHub merged flags remain false, and their source branches remain available.
