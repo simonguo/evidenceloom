@@ -3,6 +3,7 @@ use super::{
     control::ControlState,
     driver::FinishReason,
     error,
+    heartbeat::{self, Read as HeartbeatRead},
     tasks::{NativeTasks, TaskFacts},
     AcceptanceError,
 };
@@ -32,8 +33,6 @@ use std::{
 const GLOBAL_DEADLINE: Duration = Duration::from_secs(900);
 const IDLE_DEADLINE: Duration = Duration::from_secs(180);
 const HEARTBEAT_GRACE: Duration = Duration::from_secs(180);
-const HEARTBEAT_LOSS: Duration = Duration::from_secs(10);
-const HEARTBEAT_READ_DEADLINE: Duration = Duration::from_secs(2);
 const CLEANUP_DEADLINE: Duration = Duration::from_secs(20);
 const TICK: Duration = Duration::from_millis(250);
 const FINAL_BYTES: usize = 8 * 1024;
@@ -183,7 +182,7 @@ pub(crate) struct NativeLifecycle {
     // A timed-out helper remains owned here. No detached-handle success.
     pending_cleanup: Mutex<Option<JoinHandle<()>>>,
     pending_record: Mutex<Option<JoinHandle<std::io::Result<()>>>>,
-    heartbeat_read: Mutex<Option<(Instant, JoinHandle<Option<u64>>)>>,
+    heartbeat_read: Mutex<Option<HeartbeatRead>>,
 }
 impl NativeLifecycle {
     pub(crate) fn new(
@@ -328,34 +327,24 @@ impl NativeLifecycle {
         }
         parser::counter(&heartbeat.counter).ok()
     }
-    fn poll_heartbeat(self: &Arc<Self>) -> Option<u64> {
+    fn poll_heartbeat(self: &Arc<Self>) -> Option<(u64, Instant)> {
         let mut slot = self
             .heartbeat_read
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        if let Some((started, handle)) = slot.as_ref() {
-            if Instant::now().duration_since(*started) >= HEARTBEAT_READ_DEADLINE {
-                self.request(Cause::HeartbeatLost);
-                if handle.is_finished() {
-                    if let Some((_, handle)) = slot.take() {
-                        let _ = handle.join();
-                    }
+        if slot.is_some() {
+            return match heartbeat::poll(&mut slot, Instant::now()) {
+                heartbeat::Poll::Ready { counter, at } => counter.map(|counter| (counter, at)),
+                heartbeat::Poll::Pending => None,
+                heartbeat::Poll::Failed => {
+                    self.request(Cause::HeartbeatLost);
+                    None
                 }
-                return None; // A late read is not a fresh launcher heartbeat.
-            }
-            if !handle.is_finished() {
-                return None; // Retain the actual handle; never block watchdog on filesystem I/O.
-            }
-            if let Some((_, handle)) = slot.take() {
-                return handle.join().ok().flatten();
-            }
+            };
         }
         let lifecycle = self.clone();
-        match thread::Builder::new()
-            .name("acceptance-native-heartbeat-read".into())
-            .spawn(move || lifecycle.heartbeat_counter())
-        {
-            Ok(handle) => *slot = Some((Instant::now(), handle)),
+        match HeartbeatRead::spawn(move || lifecycle.heartbeat_counter()) {
+            Ok(read) => *slot = Some(read),
             Err(_) => {
                 self.request(Cause::HeartbeatLost);
             }
@@ -383,10 +372,10 @@ impl NativeLifecycle {
                 progress_at = now;
             }
             if now >= heartbeat_read_at {
-                if let Some(counter) = self.poll_heartbeat() {
+                if let Some((counter, completed_at)) = self.poll_heartbeat() {
                     if heartbeat_counter.is_none_or(|prior| counter > prior) {
                         heartbeat_counter = Some(counter);
-                        heartbeat_at = Some(now);
+                        heartbeat_at = Some(completed_at);
                     }
                 }
                 heartbeat_read_at = now + Duration::from_secs(1);
@@ -395,7 +384,8 @@ impl NativeLifecycle {
                 self.request(Cause::GlobalDeadline);
             } else if now.duration_since(progress_at) >= IDLE_DEADLINE {
                 self.request(Cause::IdleDeadline);
-            } else if heartbeat_at.is_some_and(|at| now.duration_since(at) >= HEARTBEAT_LOSS)
+            } else if heartbeat_at
+                .is_some_and(|at| now.duration_since(at) >= heartbeat::LOSS_DEADLINE)
                 || (heartbeat_at.is_none() && now.duration_since(started) >= HEARTBEAT_GRACE)
             {
                 self.request(Cause::HeartbeatLost);
@@ -536,19 +526,19 @@ impl NativeLifecycle {
             .take();
         let heartbeat_joined = match heartbeat {
             None => true,
-            Some((started, handle)) => {
-                while !handle.is_finished() && Instant::now() < deadline {
+            Some(read) => {
+                while !read.is_finished() && Instant::now() < deadline {
                     thread::park_timeout(
                         TICK.min(deadline.saturating_duration_since(Instant::now())),
                     );
                 }
-                if handle.is_finished() {
-                    handle.join().is_ok()
+                if read.is_finished() {
+                    read.join()
                 } else {
                     *self
                         .heartbeat_read
                         .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = Some((started, handle));
+                        .unwrap_or_else(|e| e.into_inner()) = Some(read);
                     false
                 }
             }

@@ -32,7 +32,8 @@ DB_MAX = 256 * 1024 * 1024
 FIXTURE_REPORT = "Fictional saved research for isolated WebView acceptance."
 FIXTURE_STATS = {"llmCalls": 0, "toolCalls": 0, "tokensIn": 0, "tokensOut": 0, "elapsedSeconds": 1}
 NATIVE_SOURCE_SHA256 = {
-    "src-tauri/src/desktop_acceptance/lifecycle.rs": "7b075dda3bdd12c4bec6816fbdb45dde043d1396d0431f01a4f77ae09e90b386",
+    "src-tauri/src/desktop_acceptance/lifecycle.rs": "363580d95713a09de7296c8641e8e7df77eada006a39510c27cf33915b7ec5bd",
+    "src-tauri/src/desktop_acceptance/heartbeat.rs": "b3cb819211d77516b88edaeab2de897cda444939c52c4ab7da5071ee2b9c31ef",
     "src-tauri/src/desktop_acceptance/tasks.rs": "9e40a903832651e536b17e9a997b49c92c40a634617c7a7fb451762f9ab354a8",
 }
 FINAL_KEYS = {

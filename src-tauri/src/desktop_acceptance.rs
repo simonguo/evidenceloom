@@ -14,6 +14,7 @@ use tauri::Runtime;
 
 pub(crate) mod control;
 pub(crate) mod driver;
+mod heartbeat;
 pub(crate) mod lifecycle;
 pub(crate) mod tasks;
 const STAMP: &str = include_str!(concat!(env!("OUT_DIR"), "/desktop-build-stamp.json"));
