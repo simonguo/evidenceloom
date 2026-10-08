@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Columns2 } from "lucide-react";
 import { SavedReportToolsMenu, savedReportTools, type SavedReportView } from "./SavedReportToolsMenu";
 import { DeferredSavedReportTools } from "./DeferredSavedReportTools";
 import { SavedReportHeader } from "./SavedReportHeader";
@@ -80,7 +80,13 @@ export function ReportVersionsPanel({
       {!selectedVersion && <p className="text-sm text-zinc-400">{zh ? "选择报告日期，查看当时的结论与研究。" : "Choose a report date to review its conclusion and research."}</p>}
       {selectedVersion ? (
         <EvidenceVerificationScope bundle={selectedVersion.evidenceBundle} invalid={selectedVersion.evidenceValidation} reports={selectedVersion.reportSections} enabled={checksOpen || numericOpen || Boolean(activeSource)}>
-        <SavedReportHeader version={selectedVersion} versions={versions} language={language} exporting={exporting} onSelect={(id) => { setSourceRequest(undefined); setSelectedVersionId(id); }} onExport={(format) => void exportVersion(format)} actions={<SavedReportToolsMenu language={language} onSelect={changeView} />} />
+        <SavedReportHeader version={selectedVersion} versions={versions} language={language} exporting={exporting} onSelect={(id) => { setSourceRequest(undefined); setSelectedVersionId(id); }} onExport={(format) => void exportVersion(format)} actions={<>
+          {versions.length > 1 && view !== "comparison" && <button type="button" onClick={() => changeView("comparison")}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-zinc-700 px-3 text-sm text-zinc-200 hover:border-sky-600 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+            <Columns2 className="size-4" aria-hidden="true" />{zh ? "对比报告" : "Compare reports"}
+          </button>}
+          <SavedReportToolsMenu language={language} onSelect={changeView} />
+        </>} />
         <div className="mt-4 space-y-5">
           {view === "reading" && <details open id="selected-report-body" key={`preview:${selectedVersion.id}`} ref={previewRef} tabIndex={-1} className="scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
             <summary className="cursor-pointer text-sm font-medium text-zinc-200 focus-visible:outline focus-visible:outline-offset-4">

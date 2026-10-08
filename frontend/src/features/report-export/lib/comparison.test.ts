@@ -67,6 +67,15 @@ describe("original saved section comparison", () => {
 });
 
 describe("task-owned comparison selection", () => {
+  it("uses the requested reading version and nearest preceding saved version", () => {
+    const versions = [saved("old", 1), saved("new", 3), saved("middle", 2)];
+    expect(resolveComparisonSelection("task", versions, undefined, "middle"))
+      .toEqual({ taskId: "task", baselineId: "old", targetId: "middle" });
+    expect(resolveComparisonSelection("task", versions, undefined, "old"))
+      .toEqual({ taskId: "task", baselineId: "middle", targetId: "old" });
+    expect(resolveComparisonSelection("task", versions, undefined, "missing"))
+      .toEqual({ taskId: "task", baselineId: "middle", targetId: "new" });
+  });
   it("defaults to the two newest saved versions without sorting the caller's list", () => {
     const versions = [saved("old", 1), saved("new", 3), saved("middle", 2)];
     expect(resolveComparisonSelection("task", versions)).toEqual({ taskId: "task", baselineId: "middle", targetId: "new" });

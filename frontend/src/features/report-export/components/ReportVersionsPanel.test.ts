@@ -40,6 +40,62 @@ describe("selected immutable report review", () => {
     root = createRoot(container);
   });
 
+  it("compares the report being read with its predecessor and follows an explicit reading-date change", async () => {
+    const original = createFictionalDemoTask("en"), base = original.reportVersions[0];
+    const versions = [1, 2, 3, 4].map(number => ({ ...base, id: `reading-${number}`, versionNumber: number,
+      reportSections: { final_trade_decision: `Saved decision ${number}` } }));
+    let task = { ...original, reportVersions: versions };
+    const render = () => act(async () => root.render(createElement(ReportVersionsPanel, { task, language: "en" })));
+    const select = (element: HTMLSelectElement, id: string) => act(async () => {
+      element.value = id; element.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const reading = () => container.querySelector<HTMLSelectElement>("#report-version-select")!;
+    const compared = (side: string) => {
+      const label = [...container.querySelectorAll<HTMLLabelElement>("#selected-report-comparison label")].find(node => node.textContent === side)!;
+      return document.getElementById(label.htmlFor) as HTMLSelectElement;
+    };
+    await render(); await select(reading(), "reading-2");
+    await openSection("#selected-report-comparison");
+    await act(async () => { await import("./SavedReportToolsContent"); });
+    expect(compared("Target").value).toBe("reading-2");
+    expect(compared("Baseline").value).toBe("reading-1");
+    await select(compared("Baseline"), "reading-3");
+    await select(compared("Target"), "reading-4");
+    task = { ...task, reportVersions: [...versions, { ...versions[3], id: "reading-5", versionNumber: 5 }] };
+    await render();
+    expect(compared("Baseline").value).toBe("reading-3");
+    expect(compared("Target").value).toBe("reading-4");
+    const readingDate = reading(); readingDate.focus();
+    await select(readingDate, "reading-3");
+    expect(compared("Target").value).toBe("reading-3");
+    expect(compared("Baseline").value).toBe("reading-2");
+    expect(document.activeElement).toBe(readingDate);
+    await select(reading(), "reading-1");
+    expect(compared("Target").value).toBe("reading-1");
+    expect(compared("Baseline").value).toBe("reading-2");
+  });
+
+  it.each(["en", "zh"] as const)("opens comparison directly from the saved report and restores reading focus (%s)", async language => {
+    const task = createFictionalDemoTask(language), version = task.reportVersions[0];
+    const label = language === "zh" ? "对比报告" : "Compare reports";
+    const compare = () => [...container.querySelectorAll("button")].find(button => button.textContent === label);
+    await act(async () => root.render(createElement(ReportVersionsPanel, { task, language })));
+    expect(compare()).toBeUndefined();
+    const withHistory = { ...task, reportVersions: [version, { ...version, id: "later-report", versionNumber: version.versionNumber + 1 }] };
+    const saved = JSON.stringify(withHistory);
+    await act(async () => root.render(createElement(ReportVersionsPanel, { task: withHistory, language })));
+    expect(compare()).toBeDefined();
+    await act(async () => { compare()!.focus(); compare()!.click(); await import("./SavedReportToolsContent"); });
+    expect(container.querySelector("#selected-report-comparison select")).not.toBeNull();
+    expect(document.activeElement?.tagName).toBe("H4");
+    expect(document.activeElement?.textContent).toBe(label);
+    expect(compare()).toBeUndefined();
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === (language === "zh" ? "返回报告" : "Back to report"))!.click());
+    expect(document.activeElement).toBe(container.querySelector("#selected-report-body"));
+    expect(compare()).toBeDefined();
+    expect(JSON.stringify(withHistory)).toBe(saved);
+  });
+
   it("keeps expanded saved research visible across desktop progress projections", async () => {
     const task = createFictionalDemoTask("en");
     task.reportVersions[0].reportSections.market_report = "SAVED-RESEARCH-DURING-PROGRESS";
@@ -85,8 +141,10 @@ describe("selected immutable report review", () => {
     expect(container.textContent).toContain("END-OF-REASONING");
     await openSection("#selected-report-comparison");
     expect(container.querySelector("#selected-report-body")).toBeNull();
-    expect(container.textContent).not.toContain("END-OF-REASONING");
-    expect(container.textContent).not.toContain("SAVED-MARKET-REPORT");
+    // Comparison legitimately renders saved text once its lazy module is ready.
+    // The reading preview itself must be unmounted, regardless of load timing.
+    expect(container.querySelector(`details[aria-label="${groupLabel}"]`)).toBeNull();
+    expect([...container.querySelectorAll("button")].some(button => button.textContent === fullReasoning.textContent)).toBe(false);
     await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === (language === "zh" ? "返回报告" : "Back to report"))!.click());
     expect(disclosure(fullLabel).open).toBe(true);
     expect(disclosure(groupLabel).open).toBe(true);
@@ -282,7 +340,7 @@ describe("selected immutable report review", () => {
     expect(container.querySelectorAll('[aria-label="Immutable research memory"]')).toHaveLength(1);
   });
 
-  it("keeps comparison choices independent of single-version review/export and never reads arriving live task prose", async () => {
+  it("exports the reading version independently of comparison choices and never reads arriving live task prose", async () => {
     const original = createFictionalDemoTask("en");
     const versions = [1, 2, 3].map((number) => ({ ...original.reportVersions[0], id: `saved-v${number}`, runId: `saved-run-${number}`,
       versionNumber: number, reportSections: { market_report: `FROZEN-${number}` } }));
@@ -296,6 +354,7 @@ describe("selected immutable report review", () => {
     const targetLabel = [...container.querySelectorAll("label")].find((label) => label.textContent === "Target")!;
     const target = document.getElementById(targetLabel.htmlFor) as HTMLSelectElement;
     await act(async () => { baseline.value = versions[0].id; baseline.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act(async () => { target.value = versions[0].id; target.dispatchEvent(new Event("change", { bubbles: true })); });
     const selected = container.querySelector<HTMLSelectElement>("#report-version-select")!;
     expect(selected.value).toBe(versions[2].id);
     const markdown = [...container.querySelectorAll("button")].find((button) => button.textContent === "Markdown")!;
@@ -303,11 +362,11 @@ describe("selected immutable report review", () => {
     expect(saveTextExport.mock.calls[0][0].content).toContain("FROZEN-3");
     expect(saveTextExport.mock.calls[0][0].content).not.toContain("FROZEN-1");
     await act(async () => { selected.value = versions[1].id; selected.dispatchEvent(new Event("change", { bubbles: true })); });
-    expect(baseline.value).toBe(versions[0].id); expect(target.value).toBe(versions[2].id);
+    expect(baseline.value).toBe(versions[0].id); expect(target.value).toBe(versions[1].id);
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: { ...task, reportSections: { market_report: "ARRIVING-LIVE" } }, language: "en" })));
     expect(container.textContent).not.toContain("LIVE-NOT-SAVED"); expect(container.textContent).not.toContain("ARRIVING-LIVE");
-    expect(comparison.textContent).toContain("FROZEN-1"); expect(comparison.textContent).toContain("FROZEN-3");
-    expect(comparison.textContent).not.toContain("FROZEN-2");
+    expect(comparison.textContent).toContain("FROZEN-1"); expect(comparison.textContent).toContain("FROZEN-2");
+    expect(comparison.textContent).not.toContain("FROZEN-3");
     await clickExport(markdown);
     expect(saveTextExport.mock.calls[1][0].content).toContain("FROZEN-2");
     expect(saveTextExport.mock.calls[1][0].content).not.toContain("FROZEN-1");

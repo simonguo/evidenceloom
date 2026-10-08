@@ -49,7 +49,7 @@ export function SavedReportToolsContent({ task, version: selectedVersion, view, 
       <NumericReviewPanel key={`numeric:${selectedVersion.id}`} taskId={task.id} version={selectedVersion} language={language} onSave={onNumericReviews} beginReview={captureReview} />
     </section>}
     {view === "comparison" && <section id="selected-report-comparison">
-      <ReportVersionComparison taskId={task.id} reportVersions={task.reportVersions} language={language} initiallyOpen />
+      <ReportVersionComparison taskId={task.id} reportVersions={task.reportVersions} selectedVersionId={selectedVersion.id} language={language} initiallyOpen />
     </section>}
     {review.message && <p role="status" className="mt-3 break-words text-xs text-zinc-400">{review.message}</p>}
   </>;

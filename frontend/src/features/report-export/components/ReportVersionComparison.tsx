@@ -9,14 +9,14 @@ import { comparisonLabels } from "../lib/comparison-labels";
 import { comparisonVersionLabel, savedMetadataText } from "../lib/comparison-metadata";
 import { ComparisonVersionSummary } from "./ComparisonVersionSummary";
 
-export function ReportVersionComparison({ taskId, reportVersions, language, initiallyOpen = false }: {
-  taskId: string; reportVersions: readonly ReportVersion[]; language: SystemLanguage; initiallyOpen?: boolean;
+export function ReportVersionComparison({ taskId, reportVersions, language, initiallyOpen = false, selectedVersionId }: {
+  taskId: string; reportVersions: readonly ReportVersion[]; language: SystemLanguage; initiallyOpen?: boolean; selectedVersionId?: string;
 }) {
   const text = comparisonLabels[language];
   const id = useId();
   const [open, setOpen] = useState(initiallyOpen);
   const [openSections, setOpenSections] = useState<Partial<Record<ReportSectionKey, boolean>>>({});
-  const comparison = useReportComparison(taskId, reportVersions);
+  const comparison = useReportComparison(taskId, reportVersions, selectedVersionId);
   const { baseline, target } = comparison;
   const sections = useMemo(() => open && !comparison.ambiguous && baseline && target
     ? compareReportSections(baseline, target).sort((a, b) => Number(b.key === "final_trade_decision") - Number(a.key === "final_trade_decision"))

@@ -44,9 +44,11 @@ export function resolveComparisonSelection(
   taskId: string,
   versions: readonly ReportVersion[],
   previous?: ComparisonSelection,
+  selectedVersionId?: string,
 ): ComparisonSelection {
   const ordered = newestReportVersions(versions);
-  const defaults = { taskId, baselineId: (ordered[1] ?? ordered[0])?.id ?? "", targetId: ordered[0]?.id ?? "" };
+  const index = selectedVersionId === undefined ? 0 : Math.max(0, ordered.findIndex(version => version.id === selectedVersionId));
+  const defaults = { taskId, baselineId: (ordered[index + 1] ?? ordered[index - 1] ?? ordered[index])?.id ?? "", targetId: ordered[index]?.id ?? "" };
   if (previous?.taskId !== taskId) return defaults;
   return {
     taskId,
