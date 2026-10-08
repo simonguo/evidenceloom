@@ -260,6 +260,19 @@ class PortfolioDecision(BaseModel):
             "excluding citations."
         ),
     )
+    next_steps: list[str] = Field(
+        default_factory=list,
+        description=(
+            "One or two concrete next actions supported by the supplied research: what to "
+            "verify, wait for, or consider doing now. Do not repeat the summary or future "
+            "rating-review conditions. If holdings are unknown, distinguish an existing "
+            "holder from a prospective investor only when their actions differ; never assume "
+            "holdings, cash or risk tolerance. Do not invent prices, position sizes, deadlines "
+            "or automatic orders. One short sentence per item, at most 25 English words or "
+            "40 Chinese characters excluding citations. Preserve supplied source citations. "
+            "Leave empty when no distinct action is supported."
+        ),
+    )
     review_conditions: list[str] = Field(
         default_factory=list,
         description=(
@@ -321,12 +334,13 @@ def render_pm_decision(decision: PortfolioDecision, output_language: str = "Engl
         "简体中文",
     }
     labels = (
-        ["决策摘要", "关键依据", "主要风险", "改变判断的条件", "补充分析", "目标价", "适用周期"]
+        ["决策摘要", "关键依据", "主要风险", "下一步", "改变判断的条件", "补充分析", "目标价", "适用周期"]
         if chinese
         else [
             "Executive Summary",
             "Key Reasons",
             "Main Risks",
+            "Next Steps",
             "Review Conditions",
             "Investment Thesis",
             "Price Target",
@@ -339,10 +353,11 @@ def render_pm_decision(decision: PortfolioDecision, output_language: str = "Engl
         f"**{labels[0]}**: {decision.executive_summary}",
     ]
     for label, points in zip(
-        labels[1:4],
+        labels[1:5],
         [
             decision.key_reasons,
             decision.main_risks,
+            decision.next_steps,
             decision.review_conditions,
         ],
     ):
@@ -350,11 +365,11 @@ def render_pm_decision(decision: PortfolioDecision, output_language: str = "Engl
         if content:
             parts.extend(["", f"## {label}", "", *[f"- {point}" for point in content]])
     if decision.investment_thesis.strip():
-        parts.extend(["", f"**{labels[4]}**: {decision.investment_thesis}"])
+        parts.extend(["", f"**{labels[5]}**: {decision.investment_thesis}"])
     if decision.price_target is not None:
-        parts.extend(["", f"**{labels[5]}**: {decision.price_target}"])
+        parts.extend(["", f"**{labels[6]}**: {decision.price_target}"])
     if decision.time_horizon:
-        parts.extend(["", f"**{labels[6]}**: {decision.time_horizon}"])
+        parts.extend(["", f"**{labels[7]}**: {decision.time_horizon}"])
     return "\n".join(parts)
 
 

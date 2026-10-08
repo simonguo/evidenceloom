@@ -21,6 +21,15 @@ describe("existing decision summary selection", () => {
     expect(preview).not.toContain(long);
   });
 
+  it.each(["Next Steps", "Next step", "下一步"])("keeps %s visible, including qualifications and citations", (heading) => {
+    const steps = `## ${heading}\n\n- Check the acceptance announcement [E:ev-11111111111111111111111111111111].\n\nOnly reconsider entry after delivery is confirmed.\n\n`;
+    const source = `## Executive Summary\n\nWait.\n\n## Main Risks\n\nCancellation remains possible.\n\n${steps}## Investment Thesis\n\n${long}`;
+    const preview = decisionReadingPreview(source)!;
+    expect(preview).toContain(steps);
+    expect(preview).toContain("Cancellation remains possible.");
+    expect(preview).not.toContain(long);
+  });
+
   it.each([
     ["决策摘要", "主要风险", "改变判断的条件", "补充分析", "目标价", "适用周期"],
     ["Executive Summary", "Main Risks", "Review Conditions", "Investment Thesis", "Price Target", "Time Horizon"],

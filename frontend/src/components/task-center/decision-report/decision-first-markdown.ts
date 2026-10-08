@@ -36,6 +36,7 @@ export function decisionReportPlugins(rating: string) {
 
 const readerLabels: Record<string, string> = {
   "executive summary": "决策摘要", "key reasons": "关键依据", "main risks": "主要风险",
+  "next steps": "下一步", "next step": "下一步",
   "review conditions": "改变判断的条件", "what would change the view": "改变判断的条件",
   "investment thesis": "详细论证", "price target": "目标价", "time horizon": "适用周期",
 };

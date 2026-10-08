@@ -1,7 +1,7 @@
 import { decisionHeadings } from "./decision-first-markdown";
 
 const summaries = new Set(["executive summary", "决策摘要", "执行摘要", "结论摘要"]);
-const briefSections = new Set([...summaries, "key reasons", "main risks", "review conditions", "what would change the view", "price target", "time horizon", "关键依据", "主要风险", "改变判断的条件", "目标价", "适用周期"]);
+const briefSections = new Set([...summaries, "key reasons", "main risks", "next steps", "next step", "review conditions", "what would change the view", "price target", "time horizon", "关键依据", "主要风险", "下一步", "改变判断的条件", "目标价", "适用周期"]);
 const supplements = new Set(["investment thesis", "投资论点", "补充分析", "详细论证"]);
 const fields = new Set([...briefSections, ...supplements, "rating", "评级"]);
 type Marker = { start: number; depth: number; label: string; kind: "heading" | "field" };

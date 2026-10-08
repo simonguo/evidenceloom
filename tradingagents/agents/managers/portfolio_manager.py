@@ -79,6 +79,7 @@ Write for a reader deciding what to do next, rather than recapping each agent's 
 - Executive Summary: the recommended action and its decisive reason in one or two short sentences.
 - Key Reasons: two concise reasons, each connecting supplied evidence to the judgment; a third only if essential.
 - Main Risks: one or two specific ways this judgment could fail, including material evidence gaps.
+- Next Steps: one or two concrete actions to consider now, or information to verify or wait for, supported by the supplied research. Distinguish existing holders from prospective investors only when their actions differ. Omit this section if it would merely repeat the summary or review conditions.
 - Review Conditions: one or two observable changes that would warrant reconsidering the rating, and in which direction.
 - Investment Thesis: default to empty. Add at most one short paragraph only for a material contradiction that cannot be explained in the brief.
 
