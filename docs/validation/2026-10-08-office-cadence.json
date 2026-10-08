@@ -1,0 +1,108 @@
+{
+  "scope": "Synthetic 10-second callback timelines rounded to 0.1 ms; no browser or GPU",
+  "results": [
+    {
+      "variant": "baseline",
+      "displayHz": 24,
+      "draws": 241,
+      "medianGap": 41.69999999999982,
+      "p95Gap": 41.70000000000073,
+      "maxGap": 41.70000000000073,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 24
+    },
+    {
+      "variant": "baseline",
+      "displayHz": 59.94,
+      "draws": 250,
+      "medianGap": 33.400000000000546,
+      "p95Gap": 50,
+      "maxGap": 50.00000000000091,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 25
+    },
+    {
+      "variant": "baseline",
+      "displayHz": 60,
+      "draws": 201,
+      "medianGap": 50,
+      "p95Gap": 50,
+      "maxGap": 50,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 20
+    },
+    {
+      "variant": "baseline",
+      "displayHz": 120,
+      "draws": 267,
+      "medianGap": 41.599999999998545,
+      "p95Gap": 41.600000000000364,
+      "maxGap": 41.7,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 26.64449630883576
+    },
+    {
+      "variant": "baseline",
+      "displayHz": 144,
+      "draws": 289,
+      "medianGap": 34.700000000000045,
+      "p95Gap": 34.80000000000018,
+      "maxGap": 34.80000000000109,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 28.8
+    },
+    {
+      "variant": "candidate",
+      "displayHz": 24,
+      "draws": 241,
+      "medianGap": 41.69999999999982,
+      "p95Gap": 41.70000000000073,
+      "maxGap": 41.70000000000073,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 24
+    },
+    {
+      "variant": "candidate",
+      "displayHz": 59.94,
+      "draws": 300,
+      "medianGap": 33.399999999999636,
+      "p95Gap": 33.400000000000546,
+      "maxGap": 33.400000000001455,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 29.970130104444397
+    },
+    {
+      "variant": "candidate",
+      "displayHz": 60,
+      "draws": 301,
+      "medianGap": 33.30000000000018,
+      "p95Gap": 33.400000000001455,
+      "maxGap": 33.400000000001455,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 30
+    },
+    {
+      "variant": "candidate",
+      "displayHz": 120,
+      "draws": 301,
+      "medianGap": 33.30000000000018,
+      "p95Gap": 33.400000000001455,
+      "maxGap": 33.400000000001455,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 30
+    },
+    {
+      "variant": "candidate",
+      "displayHz": 144,
+      "draws": 301,
+      "medianGap": 34.69999999999982,
+      "p95Gap": 34.80000000000018,
+      "maxGap": 34.80000000000109,
+      "pendingAfterDispose": 0,
+      "drawsPerSimulatedSecond": 30
+    }
+  ],
+  "baseline_revision": "b30f319",
+  "candidate_frame_loop_sha256": "a896f6dd022e7f19c6d0fb37ef47696c01f7c656a038005c5953fbdc98d8cfa9",
+  "baseline_frame_loop_sha256": "da913d7c6f318d0ff37a99bcd90b0ab58ff5749bcef2c5cffdb8551becabc6f0"
+}

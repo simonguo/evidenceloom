@@ -18,6 +18,8 @@ it("stops animation on authoritative stop, reduced motion and offscreen; release
   const disconnect = vi.fn();
   vi.stubGlobal("IntersectionObserver", class { constructor(cb: typeof intersection) { intersection = cb; } observe() {} disconnect = disconnect; });
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect = disconnect; });
+  let hidden = false;
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
   const motion = new EventTarget() as EventTarget & { matches: boolean }; motion.matches = false;
   vi.stubGlobal("matchMedia", () => motion);
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
@@ -34,6 +36,11 @@ it("stops animation on authoritative stop, reduced motion and offscreen; release
     motion.matches = false; motion.dispatchEvent(new Event("change"));
     intersection([{ isIntersecting: false }]); expect(frames.size).toBe(0);
     intersection([{ isIntersecting: true }]); expect(frames.size).toBe(1);
+    step(120); const beforeHidden = office.render.mock.calls.length;
+    hidden = true; document.dispatchEvent(new Event("visibilitychange")); step(1000);
+    expect(frames.size).toBe(0); expect(office.render).toHaveBeenCalledTimes(beforeHidden);
+    hidden = false; document.dispatchEvent(new Event("visibilitychange")); step(1010);
+    expect(office.render).toHaveBeenLastCalledWith(1010, true); expect(frames.size).toBe(1);
   } finally { await act(async () => root.unmount()); container.remove(); }
   expect(frames.size).toBe(0); expect(office.dispose).toHaveBeenCalledTimes(1); expect(disconnect).toHaveBeenCalledTimes(2);
 });
