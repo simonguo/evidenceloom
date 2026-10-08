@@ -27,3 +27,5 @@ This verifies ordering through independent confirmations within one frontend lif
 Native integration uses production React in jsdom, Rust command modules, SQLite and owned worker processes. It does not exercise Tauri IPC, OS credentials, real providers or a rendered desktop window. This change does not establish live-animation performance, report-switch latency or the broader professional-product acceptance criteria.
 
 Local evidence root: `/private/var/folders/6p/hnp54csx5xb9nwgd2v5hvjdh0000gn/T/evidenceloom-recovery-validation-3hv5q3hn/artifacts-queue-order`. It contains `frontend-full.log`, both frontend build logs, `build-verification.json`, and the native corpus, matrix and fixture traces under `native/`. Temporary artifacts can be removed by the environment.
+
+Follow-up: the [atomic queue-order change](2026-10-08-atomic-queue-order.md) replaces individual desktop position writes with one transaction and records rollback, process-exit and original-packet confirmation evidence. The preceding results describe the earlier implementation.

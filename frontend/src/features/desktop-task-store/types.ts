@@ -7,6 +7,7 @@ export type TaskMutationRequest = Common & (
   | Readonly<{ operation: "create" | "recreate" | "update"; expectedHead: TaskHead; task: AnalysisTask }>
   | Readonly<{ operation: "delete"; expectedHead: TaskHead }>
   | Readonly<{ operation: "import"; expectedHeads: readonly TaskHead[]; tasks: readonly AnalysisTask[] }>
+  | Readonly<{ operation: "reorder"; expectedHeads: readonly TaskHead[] }>
   | Readonly<{ operation: "clear" }>
 );
 export type StorageAuthority = Readonly<{ collection: CollectionToken; heads: readonly TaskHead[] }>;

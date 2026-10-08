@@ -242,7 +242,7 @@ pub fn parse_request(request: Value, operations: &[&str]) -> Result<Packet, Stor
 }
 
 pub fn save_task(app: &AppHandle, request: Value) -> Result<MutationReply, StorageError> {
-    let packet = parse_request(request, &["create", "recreate", "update"])?;
+    let packet = parse_request(request, &["create", "recreate", "update", "reorder"])?;
     mutate_task(app, &packet)
 }
 
@@ -268,7 +268,9 @@ pub fn replay_task_mutation(
 pub fn query_task_mutation(app: &AppHandle, request: Value) -> Result<QueryReply, StorageError> {
     let packet = parse_request(
         request,
-        &["create", "recreate", "update", "delete", "import", "clear"],
+        &[
+            "create", "recreate", "update", "delete", "import", "clear", "reorder",
+        ],
     )?;
     let conn = open_database(app).map_err(StorageError::unavailable)?;
     task_mutation::query(&conn, &packet)

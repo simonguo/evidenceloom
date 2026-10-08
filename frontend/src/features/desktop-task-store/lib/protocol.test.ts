@@ -12,6 +12,18 @@ const head = { taskId: task.id, generation: "1", revision: "1", state: "live" };
 function reply() { return { scope: "sql", receipt: { protocolVersion: 1, requestId: request.requestId, digest: "a".repeat(64), operation: "create", collection, heads: [head], sqlCommitted: true }, rejection: null, current: { collection, heads: [head] } }; }
 
 describe("strict owned frontend wire validation (not native canonical digest proof)", () => {
+  it("requires live unique queue members and an acknowledgement of the entire batch", () => {
+    const a = { ...head, state: "live" as const }, b = { ...a, taskId: "peer" };
+    const order: TaskMutationRequest = { protocolVersion: 1, requestId: "queue-order", collection, operation: "reorder", expectedHeads: [b, a] };
+    expect(validateRequest(order)).toEqual(order);
+    for (const expectedHeads of [[], [a, a], [{ ...a, state: "tombstone" as const }]]) {
+      expect(() => validateRequest({ ...order, expectedHeads })).toThrow();
+    }
+    const heads = [a, b].map(head => ({ ...head, revision: "2" }));
+    const response = { ...reply(), receipt: { ...reply().receipt, requestId: order.requestId, operation: "reorder", heads }, current: { collection, heads } };
+    expect(readReply(response, order, false).receipt?.heads).toHaveLength(2);
+    expect(() => readReply({ ...response, receipt: { ...response.receipt, heads: [heads[0]] } }, order, false)).toThrow();
+  });
   it.each(["00", "01", "-1", "1.0", "1e2", "9223372036854775808", 1, null])("rejects noncanonical or out-of-range counter %s", (value) => expect(() => counter(value)).toThrow());
   it("accepts i64 maximum but rejects its increment", () => { expect(counter("9223372036854775807")).toBe("9223372036854775807"); expect(() => nextCounter("9223372036854775807")).toThrow(); });
   it("detaches and recursively freezes the original packet including unknown task fields", () => {

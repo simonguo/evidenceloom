@@ -26,6 +26,8 @@ type TaskQueueControllerOptions = {
   persistTask: (task: AnalysisTask) => void;
   onEvent: (taskId: string, event: AnalysisEvent, runContext?: RunContext, owner?: RunOwner) => void;
   storageReady?: boolean;
+  queueOrderReady?: boolean;
+  reorderDesktopTasks?: (ordered: AnalysisTask[], rejected: () => void) => boolean;
   admissionReady?: boolean;
   blockedQueueNotice?: string;
   nativeOwnedTaskId?: string | null;
@@ -47,6 +49,8 @@ export function useTaskQueueController({
   onEvent,
   setNotice,
   storageReady = true,
+  queueOrderReady = storageReady,
+  reorderDesktopTasks,
   admissionReady = storageReady,
   blockedQueueNotice,
   nativeOwnedTaskId = null,
@@ -115,7 +119,7 @@ export function useTaskQueueController({
   }, [patchTask]);
 
   const startQueuedTask = useCallback(async (taskId: string) => {
-    if (!storageReady || !admissionReady || hasPendingQueueOrder(tasksRef.current, queueOrderPlanRef.current) || activeTaskIdRef.current || dispatchingRef.current || cleanupBlockedRef.current) return false;
+    if (!storageReady || !admissionReady || !queueInitializedRef.current || hasPendingQueueOrder(tasksRef.current, queueOrderPlanRef.current) || activeTaskIdRef.current || dispatchingRef.current || cleanupBlockedRef.current) return false;
     const task = tasksRef.current.find((item) => item.id === taskId);
     if (!task || task.status !== "queued") return false;
 
@@ -220,28 +224,41 @@ export function useTaskQueueController({
     }
   }, [admissionReady, failTask, onEvent, patchTask, prepareDesktopRun, retireDesktopRun, runtimeAdapterRef, setNotice, settings, storageReady]);
 
-  useEffect(() => {
-    if (!hydrated || !storageReady || queueInitializedRef.current) return;
-    queueInitializedRef.current = true;
-    const ordered = sortQueuedTasks(tasksRef.current).filter((task) => task.id !== activeTaskIdRef.current && task.id !== nativeOwnedTaskId);
-    queueSequenceRef.current = Math.max(queueSequenceRef.current, ordered.length);
-    if (ordered.every((task, index) => task.queueOrder === index + 1)) return;
-    // Desktop updates publish independently. Keep admission closed until every
-    // affected queued task reflects the intended order, including after retry.
+  const applyQueueOrder = useCallback((ordered: AnalysisTask[]) => {
     queueOrderPlanRef.current = planQueueOrder(ordered);
+    if (isTauriRuntime() && reorderDesktopTasks) {
+      const plan = queueOrderPlanRef.current;
+      if (reorderDesktopTasks(ordered, () => {
+        if (queueOrderPlanRef.current !== plan) return;
+        queueOrderPlanRef.current = []; queueInitializedRef.current = false;
+        setSchedulerVersion(version => version + 1);
+      })) return true;
+      queueOrderPlanRef.current = [];
+      return false;
+    }
     const orderById = new Map(ordered.map((task, index) => [task.id, index + 1]));
     mutateTasks((current) => current.map((task) => {
       const queueOrder = orderById.get(task.id);
       return queueOrder === undefined || task.queueOrder === queueOrder ? task : { ...task, queueOrder };
     }));
-  }, [hydrated, mutateTasks, nativeOwnedTaskId, storageReady]);
+    return true;
+  }, [mutateTasks, reorderDesktopTasks]);
+
+  useEffect(() => {
+    if (!hydrated || !storageReady || !queueOrderReady || queueInitializedRef.current) return;
+    queueInitializedRef.current = true;
+    const ordered = sortQueuedTasks(tasksRef.current).filter((task) => task.id !== activeTaskIdRef.current && task.id !== nativeOwnedTaskId);
+    queueSequenceRef.current = Math.max(queueSequenceRef.current, ordered.length);
+    if (ordered.every((task, index) => task.queueOrder === index + 1)) return;
+    queueInitializedRef.current = applyQueueOrder(ordered);
+  }, [applyQueueOrder, hydrated, nativeOwnedTaskId, queueOrderReady, storageReady, tasks]);
 
   useEffect(() => {
     if (!hydrated || !storageReady || !admissionReady || activeTaskIdRef.current || dispatchingRef.current || cleanupBlockedRef.current) return;
     if (hasPendingQueueOrder(tasks, queueOrderPlanRef.current) || tasks.some((task) => task.status === "running")) return;
     const nextTask = sortQueuedTasks(tasks).find((task) => rejectedAdmissionsRef.current.get(task.id) !== task);
     if (nextTask) void startQueuedTask(nextTask.id);
-  }, [admissionReady, hydrated, schedulerVersion, startQueuedTask, storageReady, tasks]);
+  }, [admissionReady, hydrated, queueOrderReady, schedulerVersion, startQueuedTask, storageReady, tasks]);
 
   const queueTask = useCallback((taskId: string, taskOverride?: AnalysisTask) => {
     if (!storageReady || !admissionReady && nativeOwnedTaskId === null && !activeExecutionRef.current) {
@@ -305,7 +322,7 @@ export function useTaskQueueController({
   }, [blockedQueueNotice, cleanupTaskId, mutateDesktopTask, nativeOwnedTaskId, patchTask, resultTaskId, setNotice, settings.systemLanguage]);
 
   const moveQueuedTask = useCallback((taskId: string, direction: "up" | "down", selectedTask?: AnalysisTask) => {
-    if (hasPendingQueueOrder(tasksRef.current, queueOrderPlanRef.current)) {
+    if (!queueOrderReady || hasPendingQueueOrder(tasksRef.current, queueOrderPlanRef.current)) {
       setNotice(createTranslator(settings.systemLanguage)("queueOrderSaving"));
       return;
     }
@@ -316,14 +333,9 @@ export function useTaskQueueController({
     if (currentIndex < 0 || targetIndex < 0 || targetIndex >= ordered.length) return;
     const reordered = [...ordered];
     [reordered[currentIndex], reordered[targetIndex]] = [reordered[targetIndex], reordered[currentIndex]];
-    const orderById = new Map(reordered.map((task, index) => [task.id, index + 1]));
     queueSequenceRef.current = Math.max(queueSequenceRef.current, reordered.length);
-    queueOrderPlanRef.current = planQueueOrder(reordered);
-    mutateTasks((current) => current.map((task) => {
-      const queueOrder = orderById.get(task.id);
-      return queueOrder === undefined || task.queueOrder === queueOrder ? task : { ...task, queueOrder };
-    }));
-  }, [mutateTasks, nativeOwnedTaskId, setNotice, settings.systemLanguage]);
+    applyQueueOrder(reordered);
+  }, [applyQueueOrder, nativeOwnedTaskId, queueOrderReady, setNotice, settings.systemLanguage]);
 
   const stopRunningTask = useCallback(() => {
     const execution = activeExecutionRef.current;

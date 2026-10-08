@@ -46,6 +46,15 @@ function ownedStore(initial: AnalysisTask[], legacyAllowed = false) {
     if (JSON.stringify(request.collection) !== JSON.stringify(collection())) throw { code: "storage_conflict", message: "Owned stale collection" };
     const affected: Head[] = [];
     if (request.operation === "clear") { epoch = String(BigInt(epoch) + BigInt(1)); rows.clear(); heads.clear(); }
+    else if (request.operation === "reorder") {
+      const expected = request.expectedHeads!;
+      if (expected.some(item => JSON.stringify(item) !== JSON.stringify(head(item.taskId)) || rows.get(item.taskId)?.status !== "queued")) throw { code: "storage_conflict", message: "Owned stale queue" };
+      expected.forEach((item, index) => {
+        rows.set(item.taskId, { ...rows.get(item.taskId)!, queueOrder: index + 1 });
+        const next = { ...item, revision: String(BigInt(item.revision) + BigInt(1)) };
+        heads.set(item.taskId, next); affected.push(next);
+      });
+    }
     else if (request.operation === "import") {
       if (!legacyAllowed || heads.size || request.tasks?.length !== request.expectedHeads?.length) throw { code: "storage_conflict", message: "Owned closed import" };
       request.tasks!.forEach((task) => { const next: Head = { taskId: task.id, generation: "1", revision: "1", state: "live" }; rows.set(task.id, structuredClone(task)); heads.set(task.id, next); affected.push(next); });
@@ -121,7 +130,7 @@ describe("desktop task mutation boundaries through the actual provider", () => {
       if (command === "load_desktop_data") { if (failBootstrap) throw new Error("Owned bootstrap unavailable"); return store.snapshot(); }
       if (command === "save_desktop_task") {
         saveEntered.resolve(); const captured = structuredClone(args); if (saveGate) await saveGate.promise;
-        await saveTaskGates.get(captured.request?.task?.id)?.promise;
+        await saveTaskGates.get(captured.request?.task?.id ?? captured.request?.expectedHeads?.[0]?.taskId)?.promise;
         if (loseSaveBeforeCommit) throw new Error("Owned save acknowledgement unavailable");
         if (captured.request) return store.apply(captured.request);
         store.legacySave(captured.task); return;
@@ -161,22 +170,23 @@ describe("desktop task mutation boundaries through the actual provider", () => {
     expect(commands("reserve_analysis")).toHaveLength(0); expect(commands("save_desktop_task")).toHaveLength(0);
     expect(center.notice).not.toBe("");
   });
-  function legacyQueue() {
+  function legacyQueue(): AnalysisTask[] {
     return ["first", "second"].map((name, index) => ({
       ...createEmptyTask({ ...defaultTaskDraft(), ticker: "FICT", instrumentName: "Owned queue fixture", analysisDate: "2026-08-01" }, `legacy-${name}`),
       status: "queued" as const, queueOrder: null, queuedAt: `2026-08-01T00:00:0${index}.000Z`,
     }));
   }
-  it("waits for all legacy queue positions to publish when the later task saves first", async () => {
+  it("publishes the legacy queue in one batch before admitting its first task", async () => {
     const [first, second] = legacyQueue(); store = ownedStore([second, first]);
     const delayed = deferred(); saveTaskGates.set(first.id, delayed);
     await mount();
-    await vi.waitFor(async () => { await act(async () => {}); expect(center.getTask(second.id)?.queueOrder).toBe(2); });
+    await vi.waitFor(async () => { await act(async () => {}); expect(commands("save_desktop_task")).toHaveLength(1); });
+    expect(center.getTask(second.id)?.queueOrder).toBeNull();
     expect.soft(center.getTask(first.id)?.queueOrder).toBeNull();
     expect(center.getQueuePosition(first.id)).toBe(1); expect(center.getQueuePosition(second.id)).toBe(2);
     await act(async () => center.moveQueuedTask(second.id, "up"));
     expect(center.notice).toBe(createTranslator("en")("queueOrderSaving"));
-    expect(commands("save_desktop_task")).toHaveLength(2);
+    expect(commands("save_desktop_task")).toHaveLength(1);
     expect.soft(commands("reserve_analysis")).toHaveLength(0);
     await act(async () => delayed.resolve());
     await vi.waitFor(async () => { await act(async () => {}); expect(commands("reserve_analysis").length).toBeGreaterThan(0); });
@@ -185,7 +195,7 @@ describe("desktop task mutation boundaries through the actual provider", () => {
   it("keeps legacy ordering blocked after an unknown save and resumes through storage confirmation", async () => {
     const [first, second] = legacyQueue(); store = ownedStore([second, first]); loseSaveBeforeCommit = true;
     await mount();
-    await vi.waitFor(async () => { await act(async () => {}); expect(center.storageState).toBe("unknown"); expect(commands("save_desktop_task")).toHaveLength(2); });
+    await vi.waitFor(async () => { await act(async () => {}); expect(center.storageState).toBe("unknown"); expect(commands("save_desktop_task")).toHaveLength(1); });
     expect.soft(commands("reserve_analysis")).toHaveLength(0);
     // Simulate late commits of the original packets, then use the visible retry control.
     const originals = commands("save_desktop_task").map(([, args]) => args.request);
@@ -194,7 +204,40 @@ describe("desktop task mutation boundaries through the actual provider", () => {
     expect(retry).toBeDefined(); await act(async () => retry!.click());
     await vi.waitFor(async () => { await act(async () => {}); expect(commands("reserve_analysis").length).toBeGreaterThan(0); });
     expect(JSON.parse(commands("reserve_analysis")[0][1].requestJson).expectedHead.taskId).toBe(first.id);
-    expect(commands("save_desktop_task")).toHaveLength(2);
+    expect(commands("save_desktop_task")).toHaveLength(1);
+  });
+  it("keeps a manual rearrangement after remount and admits the newly first task", async () => {
+    const [first, second] = legacyQueue();
+    first.queueOrder = 1; second.queueOrder = 2;
+    store = ownedStore([first, second]); await mount();
+    await vi.waitFor(async () => { await act(async () => {}); expect(commands("reserve_analysis")).toHaveLength(2); });
+    await act(async () => center.moveQueuedTask(second.id, "up"));
+    await vi.waitFor(async () => { await act(async () => {}); expect(center.getTask(second.id)?.queueOrder).toBe(1); });
+    expect(commands("save_desktop_task")).toHaveLength(1);
+    expect(store.rows.get(first.id)?.queueOrder).toBe(2);
+    await act(async () => root.unmount()); root = createRoot(element);
+    const before = commands("reserve_analysis").length;
+    await mount();
+    await vi.waitFor(async () => { await act(async () => {}); expect(commands("reserve_analysis").length).toBeGreaterThan(before); });
+    expect(JSON.parse(commands("reserve_analysis")[before][1].requestJson).expectedHead.taskId).toBe(second.id);
+    expect(commands("save_desktop_task")).toHaveLength(1);
+  });
+  it("recovers a rejected queue batch through storage reload instead of leaving a permanent order barrier", async () => {
+    const [first, second] = legacyQueue(); store = ownedStore([second, first]);
+    const invoke = ipc.invoke.getMockImplementation()!; let reject = true;
+    ipc.invoke.mockImplementation(async (command, args) => {
+      if (command === "save_desktop_task" && args.request?.operation === "reorder" && reject) {
+        reject = false; throw { code: "storage_conflict", message: "Owned batch conflict" };
+      }
+      return invoke(command, args);
+    });
+    await mount();
+    await vi.waitFor(async () => { await act(async () => {}); expect(center.storageState).toBe("conflict"); });
+    expect(commands("reserve_analysis")).toHaveLength(0);
+    await act(async () => center.retryTaskStorage());
+    await vi.waitFor(async () => { await act(async () => {}); expect(commands("reserve_analysis").length).toBeGreaterThan(0); });
+    expect(JSON.parse(commands("reserve_analysis")[0][1].requestJson).expectedHead.taskId).toBe(first.id);
+    expect(store.rows.get(second.id)?.queueOrder).toBe(2);
   });
   it("does not dispatch or announce confirmed creation before the initial SQL acknowledgement", async () => {
     await mount(); saveGate = deferred(); let resultObserved = false;

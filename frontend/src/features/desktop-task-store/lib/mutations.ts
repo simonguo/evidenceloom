@@ -7,7 +7,7 @@ type Owner = { id: string; collection: CollectionToken; birth: object; alive: bo
 type Node = { owner?: Owner; collection: CollectionToken; serial: number; parent?: Node; head?: TaskHead;
   operation: TaskMutationRequest["operation"] | "snapshot"; requestId: string; projection: Promise<AnalysisTask>;
   cancelled: boolean; sent: boolean; request?: TaskMutationRequest; promise?: Promise<MutationOutcome>; outcome?: MutationOutcome;
-  importTasks?: AnalysisTask[]; expectedHeads?: TaskHead[] };
+  importTasks?: AnalysisTask[]; expectedHeads?: TaskHead[]; queueParents?: Node[] };
 type Run = { owner: Owner; tail: Node; active: boolean };
 const unavailable: StorageError = { code: "storage_unknown_outcome", message: "Task storage could not be confirmed. Retry confirmation before continuing." };
 const conflict: StorageError = { code: "storage_conflict", message: "This task changed after the action began. Reload its confirmed state before trying again." };
@@ -31,17 +31,19 @@ export class DesktopTaskMutations {
   private runs = new WeakMap<object, Run>();
   private pending = new Set<Node>();
   private clearNode?: Node;
+  private orderingNode?: Node;
   state: TaskStoreState = "unavailable";
 
   constructor(private transport: MutationTransport, private changed: (state: TaskStoreState) => void = () => {}) {}
   private setState(state: TaskStoreState) { this.state = state; if (this.active) this.changed(state); }
   get initialized() { return this.active && !!this.authority; }
-  get ready() { return this.initialized && this.sealed && !this.clearing && ![...this.pending].some((node) => node.outcome?.kind === "unknown") && ![...this.owners.values()].some((owner) => owner.blocked); }
+  get ready() { return this.initialized && this.sealed && !this.clearing && !this.orderingNode && ![...this.pending].some((node) => node.outcome?.kind === "unknown") && ![...this.owners.values()].some((owner) => owner.blocked); }
   initialize(storage: unknown, tasks: readonly AnalysisTask[]) {
     if (!this.active || this.clearing || [...this.pending].some((node) => !node.outcome || node.outcome.kind === "unknown")) throw new Error(unavailable.message);
     const authority = readSnapshotStorage(storage), ids = new Set(tasks.map((task) => task.id));
     if (ids.size !== tasks.length || authority.heads.some((head) => head.state === "live" && !ids.has(head.taskId)) || tasks.some((task) => !authority.heads.some((head) => head.taskId === task.id && head.state === "live"))) throw new Error(unavailable.message);
     this.owners.forEach((owner) => { owner.alive = false; }); this.owners.clear(); this.pending.clear();
+    this.orderingNode = undefined;
     this.authority = authority; this.importAllowed = authority.legacyTaskImportAllowed; this.sealed = false; this.clearing = false;
     tasks.forEach((task) => {
       const node = this.node("snapshot", authority.collection, Promise.resolve(detached(task)));
@@ -93,7 +95,7 @@ export class DesktopTaskMutations {
   }
   prepareUpdate(action: TaskAction, transform: (original: AnalysisTask) => AnalysisTask | Promise<AnalysisTask>): TaskAction {
     const parent = this.resolve(action), owner = parent.owner;
-    if (!owner || owner.deleting || owner.blocked || this.clearing || owner.tail !== parent) throw new Error(conflict.message);
+    if (!owner || owner.deleting || owner.blocked || this.clearing || owner.tail !== parent || this.orderingNode?.queueParents?.some(node => node.owner === owner)) throw new Error(conflict.message);
     // Every owned task projection is already deeply frozen and detached from
     // caller input. Preserve that protection without cloning it again here.
     const projection = parent.projection.then(async (original) =>
@@ -135,6 +137,7 @@ export class DesktopTaskMutations {
     const original = this.actions.get(action.token), owner = original?.owner;
     const initialHead = original?.head ?? (original?.outcome?.kind === "committed" ? original.outcome.reply.receipt?.heads.find((item) => item.taskId === owner?.id) : undefined);
     if (!original || !owner || !this.valid(original) || owner.deleting || !sameCollection(original.collection, authority.collection) || head.state !== "live" || head.taskId !== owner.id || head.generation !== initialHead?.generation) return;
+    if (this.orderingNode?.queueParents?.some(parent => parent.owner === owner)) return;
     const tail = owner.tail;
     if (tail.operation !== "snapshot" && (!tail.outcome || tail.outcome.kind === "unknown")) return;
     this.observe(authority);
@@ -153,7 +156,7 @@ export class DesktopTaskMutations {
   prepareDelete(task: AnalysisTask | string): TaskAction {
     if (!this.initialized || !this.sealed || this.clearing) throw new Error(unavailable.message);
     const owner = this.owners.get(typeof task === "string" ? task : task.id);
-    if (!owner || !owner.alive) throw new Error(conflict.message);
+    if (!owner || !owner.alive || this.orderingNode?.queueParents?.some(node => node.owner === owner)) throw new Error(conflict.message);
     if (typeof task !== "string" && this.identity(task) !== owner.birth) throw new Error(conflict.message);
     if (owner.deleting && owner.tail.operation === "delete") return this.action(owner.tail);
     const selected = typeof task === "string" ? owner.tail : this.resolve(this.capture(task));
@@ -182,6 +185,35 @@ export class DesktopTaskMutations {
     node.importTasks = detached([...tasks]); node.expectedHeads = tasks.map((task) => ({ taskId: task.id, generation: "0", revision: "0", state: "never_seen" }));
     return this.action(node);
   }
+  prepareQueueOrder(tasks: readonly AnalysisTask[]): TaskAction {
+    if (!this.ready || !tasks.length || new Set(tasks.map(task => task.id)).size !== tasks.length) throw new Error(conflict.message);
+    const parents = tasks.map(task => {
+      const parent = this.resolve(this.capture(task));
+      if (parent.owner?.tail !== parent || parent.owner.deleting || parent.owner.blocked || task.status !== "queued") throw new Error(conflict.message);
+      const captured = this.recoveryParent(this.action(parent));
+      return { parent, head: captured.head };
+    });
+    const node = this.node("reorder", this.authority!.collection, Promise.resolve({} as AnalysisTask));
+    node.queueParents = parents.map(item => item.parent); node.expectedHeads = parents.map(item => item.head);
+    this.orderingNode = node;
+    return this.action(node);
+  }
+  async publishQueueOrder(action: TaskAction): Promise<AnalysisTask[]> {
+    const node = this.resolve(action), outcome = node.outcome;
+    if (!outcome || !this.publishable(action, outcome) || !node.queueParents || this.orderingNode !== node) throw new Error(conflict.message);
+    const projections = await Promise.all(node.queueParents.map(async (parent, index) => Object.freeze({ ...await parent.projection, queueOrder: index + 1 })));
+    if (!this.publishable(action, outcome) || this.orderingNode !== node || node.queueParents.some(parent => parent.owner?.tail !== parent || parent.owner.deleting)) throw new Error(conflict.message);
+    projections.forEach((task, index) => {
+      const owner = node.queueParents![index].owner!;
+      const next = this.node("snapshot", node.collection, Promise.resolve(task));
+      next.head = outcome.kind === "committed" ? outcome.reply.receipt!.heads.find(head => head.taskId === task.id) : undefined;
+      next.owner = owner; owner.tail = next; owner.published = next.serial; owner.blocked = false;
+      owner.runs.forEach(run => { if (run.active) run.tail = next; });
+      this.bindings.set(task, next);
+    });
+    this.orderingNode = undefined; this.refreshState();
+    return projections;
+  }
   private async realize(node: Node) {
     if (node.request) return node.request;
     let head = node.head;
@@ -198,6 +230,7 @@ export class DesktopTaskMutations {
     if (!this.valid(node)) throw new CancelledIntent(conflict.message);
     const common = { protocolVersion: 1 as const, requestId: node.requestId, collection: node.collection };
     const request: TaskMutationRequest = node.operation === "clear" ? { ...common, operation: "clear" }
+      : node.operation === "reorder" ? { ...common, operation: "reorder", expectedHeads: node.expectedHeads! }
       : node.operation === "import" ? { ...common, operation: "import", tasks: node.importTasks!, expectedHeads: node.expectedHeads! }
         : node.operation === "delete" ? { ...common, operation: "delete", expectedHead: head! }
           : { ...common, operation: node.operation as "create" | "recreate" | "update", expectedHead: head!, task: await node.projection };
@@ -240,14 +273,19 @@ export class DesktopTaskMutations {
   }
   private finish(node: Node, outcome: MutationOutcome) {
     node.outcome = outcome;
+    if (node.operation === "reorder" && outcome.kind === "rejected" && this.orderingNode === node) {
+      this.orderingNode = undefined;
+      node.queueParents?.forEach(parent => { if (parent.owner) parent.owner.blocked = true; });
+    }
     if (outcome.kind === "unknown" || outcome.kind === "committed" && !outcome.publishable) {
       if (node.owner) node.owner.blocked = true;
+      node.queueParents?.forEach(parent => { if (parent.owner) parent.owner.blocked = true; });
     } else {
       this.pending.delete(node);
       if (node.owner && outcome.kind === "rejected") { node.owner.deleting = false; node.owner.blocked = outcome.error.code !== "storage_owned"; if (node.owner.tail === node && node.parent) node.owner.tail = node.parent; }
       if (outcome.kind === "committed" && outcome.publishable && node.owner) node.owner.blocked = false;
       if (outcome.kind === "committed" && node.operation === "delete" && outcome.publishable && node.owner && this.owners.get(node.owner.id) === node.owner) { node.owner.alive = false; this.owners.delete(node.owner.id); }
-      if (node.operation === "clear" && this.clearNode === node && outcome.kind === "committed" && outcome.publishable) { this.clearing = false; this.owners.clear(); }
+      if (node.operation === "clear" && this.clearNode === node && outcome.kind === "committed" && outcome.publishable) { this.clearing = false; this.orderingNode = undefined; this.owners.clear(); }
       if (node.operation === "clear" && this.clearNode === node && outcome.kind === "rejected") {
         this.clearing = !definitiveErrors.has(outcome.error.code);
         if (!this.clearing) this.clearNode = undefined;
@@ -293,7 +331,7 @@ export class DesktopTaskMutations {
   intent(action: TaskAction) { const node = this.actions.get(action.token); if (!node || !this.active) throw new Error(conflict.message); return { operation: node.operation, taskId: node.owner?.id }; }
   needsConfirmation(action: TaskAction) {
     const node = this.actions.get(action.token);
-    return !!node && this.active && (node === this.clearNode && this.clearing || this.valid(node) && this.inTail(node) && (node.outcome?.kind === "unknown" || node.outcome?.kind === "committed" && !node.outcome.publishable));
+    return !!node && this.active && (node === this.clearNode && this.clearing || this.valid(node) && (this.inTail(node) || this.orderingNode === node) && (node.outcome?.kind === "unknown" || node.outcome?.kind === "committed" && !node.outcome.publishable));
   }
   relevant(action: TaskAction) { const node = this.actions.get(action.token); return !!node && this.active && (this.valid(node) || node === this.clearNode && this.clearing); }
   async confirm(action: TaskAction) {
@@ -308,6 +346,7 @@ export class DesktopTaskMutations {
   publishable(action: TaskAction, outcome: MutationOutcome) {
     const node = this.actions.get(action.token);
     if (!node || !this.active || outcome.kind !== "committed" || !outcome.publishable) return false;
+    if (node.operation === "reorder") return this.valid(node) && this.orderingNode === node && !this.clearing && outcome.reply.receipt!.heads.every(head => sameHead(head, this.authority!.heads.find(current => current.taskId === head.taskId))) && !!node.queueParents?.every(parent => this.valid(parent) && parent.owner?.tail === parent && !parent.owner.deleting);
     if (node.operation === "delete") return !this.owners.has(node.owner!.id) && sameCollection(node.collection, this.authority!.collection);
     if (node.operation === "clear") return outcome.reply.scope === "desktop_clear" && !this.clearing && sameCollection(outcome.reply.receipt!.collection, this.authority!.collection) && this.authority!.heads.length === 0;
     return this.valid(node) && !node.owner?.deleting && this.inTail(node);

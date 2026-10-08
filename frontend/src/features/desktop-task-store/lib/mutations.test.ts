@@ -14,7 +14,7 @@ const live = (id: string, revision = "1"): TaskHead => ({ taskId: id, generation
 // native canonical digest, transaction durability, or OS clear effects.
 function ack(request: TaskMutationRequest, heads?: TaskHead[], scope: "sql" | "desktop_clear" = "sql"): StorageReply {
   const currentCollection = { ...request.collection, epoch: request.operation === "clear" ? String(BigInt(request.collection.epoch) + BigInt(1)) : request.collection.epoch };
-  const expected = request.operation === "clear" ? [] : request.operation === "import" ? request.expectedHeads : [request.expectedHead];
+  const expected = request.operation === "clear" ? [] : request.operation === "import" || request.operation === "reorder" ? request.expectedHeads : [request.expectedHead];
   const affected: TaskHead[] = expected.map((head) => ({ taskId: head.taskId, generation: head.state === "never_seen" ? "1" : request.operation === "recreate" ? String(BigInt(head.generation) + BigInt(1)) : head.generation,
     revision: head.state === "never_seen" || request.operation === "recreate" ? "1" : String(BigInt(head.revision) + BigInt(1)), state: request.operation === "delete" ? "tombstone" : "live" }));
   return { scope, receipt: { protocolVersion: 1, requestId: request.requestId, operation: request.operation, digest: "a".repeat(64), collection: currentCollection, heads: affected, sqlCommitted: true }, rejection: null, current: { collection: currentCollection, heads: heads ?? affected } };
@@ -29,6 +29,61 @@ function setup(tasks: AnalysisTask[] = [], heads = tasks.map((task) => live(task
 beforeEach(() => vi.stubGlobal("crypto", webcrypto)); afterEach(() => vi.unstubAllGlobals());
 
 describe("operation-local native task causal intents with fictional transport", () => {
+  it("commits queue positions together and binds every task to its new native head", async () => {
+    const a = { ...makeTask("a"), status: "queued" as const, queueOrder: 1 };
+    const b = { ...makeTask("b"), status: "queued" as const, queueOrder: 2 };
+    const { store, execute } = setup([a, b]);
+    const action = store.prepareQueueOrder([b, a]);
+    expect(store.ready).toBe(false);
+    expect(() => store.prepareUpdate(store.capture(a), body => body)).toThrow();
+    expect(() => store.prepareDelete(b)).toThrow();
+    expect((await store.commit(action)).kind).toBe("committed");
+    expect(store.ready).toBe(false);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0][0]).toMatchObject({ operation: "reorder", expectedHeads: [live("b"), live("a")] });
+    expect(execute.mock.calls[0][0]).not.toHaveProperty("tasks");
+    const ordered = await store.publishQueueOrder(action);
+    expect(ordered.map(task => [task.id, task.queueOrder])).toEqual([["b", 1], ["a", 2]]);
+    expect(store.ready).toBe(true);
+    expect(store.recoveryParent(store.capture(ordered[0])).head).toEqual(live("b", "2"));
+    expect(() => store.prepareUpdate(store.capture(a), body => body)).toThrow();
+    const next = store.prepareUpdate(store.capture(ordered[1]), body => ({ ...body, status: "idle" }));
+    await store.commit(next);
+    expect(execute.mock.calls[1][0]).toMatchObject({ operation: "update", expectedHead: live("a", "2") });
+  });
+  it("confirms the original queue packet after lost acknowledgement without a second write", async () => {
+    const a = { ...makeTask("a"), status: "queued" as const };
+    const b = { ...makeTask("b"), status: "queued" as const };
+    const { store, execute, query } = setup([a, b]);
+    execute.mockImplementationOnce(async (_request, before) => { before(); throw new Error("lost ack"); });
+    const action = store.prepareQueueOrder([b, a]);
+    expect((await store.commit(action)).kind).toBe("unknown");
+    expect(store.needsConfirmation(action)).toBe(true); expect(store.ready).toBe(false);
+    await expect(store.publishQueueOrder(action)).rejects.toThrow();
+    query.mockImplementation(async request => ack(request));
+    const result = await store.confirm(action);
+    expect(store.publishable(action, result)).toBe(true);
+    expect((await store.publishQueueOrder(action)).map(task => task.id)).toEqual(["b", "a"]);
+    expect(query.mock.calls.every(call => call[0] === execute.mock.calls[0][0])).toBe(true);
+    expect(execute).toHaveBeenCalledTimes(1); expect(store.ready).toBe(true);
+  });
+  it("does not publish an old queue receipt after clear or a newer task revision", async () => {
+    for (const clear of [false, true]) {
+      const a = { ...makeTask("a"), status: "queued" as const };
+      const { store, execute } = setup([a]);
+      const gate = deferred<StorageReply>();
+      execute.mockImplementationOnce(async (_request, before) => { before(); return gate.promise; });
+      const action = store.prepareQueueOrder([a]), pending = store.commit(action);
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+      if (clear) {
+        execute.mockImplementation(async request => ack(request, [], "desktop_clear"));
+        await store.commit(store.prepareClear());
+      }
+      gate.resolve(ack(execute.mock.calls[0][0], clear ? undefined : [live("a", "3")]));
+      await pending;
+      await expect(store.publishQueueOrder(action)).rejects.toThrow();
+    }
+  });
   it("reuses unchanged frozen reports through progress updates without aliasing task revisions", async () => {
     const task = createFictionalDemoTask("en"), { store } = setup([task]);
     const parent = store.capture(task), prior = await store.projection(parent);
@@ -108,7 +163,7 @@ describe("operation-local native task causal intents with fictional transport", 
   });
   it("retains newer complete heads when globally valid cuts acknowledge in reverse order", async () => {
     const a = makeTask("a"), b = makeTask("b"), { store, execute } = setup([a, b]); const delayedA = deferred<StorageReply>();
-    execute.mockImplementation(async (request, before) => { before(); return request.operation !== "clear" && request.operation !== "import" && request.expectedHead.taskId === "a" ? delayedA.promise : ack(request, [live("a", "2"), live("b", "2")]); });
+    execute.mockImplementation(async (request, before) => { before(); return request.operation !== "clear" && request.operation !== "import" && request.operation !== "reorder" && request.expectedHead.taskId === "a" ? delayedA.promise : ack(request, [live("a", "2"), live("b", "2")]); });
     const first = store.prepareUpdate(store.capture(a), (body) => ({ ...body, ticker: "A2" })), second = store.prepareUpdate(store.capture(b), (body) => ({ ...body, ticker: "B2" }));
     const firstWork = store.commit(first); await store.commit(second); delayedA.resolve(ack(execute.mock.calls[0][0], [live("a", "2"), live("b")])); expect((await firstWork).kind).toBe("committed");
     const next = store.prepareUpdate(second, (body) => ({ ...body, ticker: "B3" })); await store.commit(next); const packet = execute.mock.calls[2][0]; if (packet.operation !== "update") throw new Error(); expect(packet.expectedHead.revision).toBe("2");
@@ -120,7 +175,7 @@ describe("operation-local native task causal intents with fictional transport", 
   it("retains a later tombstone omitted by an earlier complete cut and explicitly recreates its generation", async () => {
     const a = makeTask("a"), { store, execute } = setup([a]), delayed = deferred<StorageReply>(), entered = deferred<void>();
     execute.mockImplementation(async (request, before) => {
-      before(); if (request.operation !== "clear" && request.operation !== "import" && request.expectedHead.taskId === "a") { entered.resolve(); return delayed.promise; }
+      before(); if (request.operation !== "clear" && request.operation !== "import" && request.operation !== "reorder" && request.expectedHead.taskId === "a") { entered.resolve(); return delayed.promise; }
       const own = ack(request); return { ...own, current: { collection, heads: [live("a", "2"), ...own.receipt!.heads] } };
     });
     const first = store.prepareUpdate(store.capture(a), (body) => ({ ...body, ticker: "A2" })), work = store.commit(first); await entered.promise;

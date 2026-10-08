@@ -1,7 +1,7 @@
 import type { CollectionToken, SnapshotStorage, SqlMutationReceipt, StorageAuthority, StorageError, StorageReply, TaskHead, TaskMutationRequest } from "../types";
 
 const MAX = BigInt("9223372036854775807");
-const operations = new Set(["create", "recreate", "update", "delete", "import", "clear"]);
+const operations = new Set(["create", "recreate", "update", "delete", "import", "clear", "reorder"]);
 const errorCodes = new Set(["storage_invalid_request", "storage_conflict", "storage_owned", "storage_unavailable", "storage_unknown_outcome", "storage_partial_clear"]);
 export const definitiveErrors = new Set(["storage_invalid_request", "storage_conflict", "storage_owned"]);
 export function detached<T>(value: T): T {
@@ -42,7 +42,7 @@ export function readStorageError(value: unknown): StorageError | null {
 }
 function expectedResult(request: TaskMutationRequest): TaskHead[] {
   if (request.operation === "clear") return [];
-  const source = request.operation === "import" ? request.expectedHeads : [request.expectedHead];
+  const source = request.operation === "import" || request.operation === "reorder" ? request.expectedHeads : [request.expectedHead];
   return source.map((head) => ({ taskId: head.taskId,
     generation: request.operation === "create" || request.operation === "import" || head.state === "never_seen" ? "1" : request.operation === "recreate" ? nextCounter(head.generation) : head.generation,
     revision: request.operation === "create" || request.operation === "recreate" || request.operation === "import" || head.state === "never_seen" ? "1" : nextCounter(head.revision),
@@ -73,7 +73,10 @@ export function validateRequest(request: TaskMutationRequest): TaskMutationReque
   readCollection(o.collection);
   const keys = ["protocolVersion", "requestId", "collection", "operation"];
   if (request.operation === "clear") exact(o, keys);
-  else if (request.operation === "import") {
+  else if (request.operation === "reorder") {
+    exact(o, [...keys, "expectedHeads"]); const heads = readHeads(request.expectedHeads);
+    if (!heads.length || heads.some(head => head.state !== "live")) invalid();
+  } else if (request.operation === "import") {
     exact(o, [...keys, "expectedHeads", "tasks"]); const heads = readHeads(request.expectedHeads, false);
     if (!Array.isArray(request.tasks) || heads.length !== request.tasks.length || heads.some((head) => head.state !== "never_seen") || new Set(request.tasks.map((task) => task.id)).size !== request.tasks.length || request.tasks.some((task) => !heads.some((head) => head.taskId === task.id))) invalid();
   } else {

@@ -1719,3 +1719,53 @@ fn analysis_journal_verified_projection_preserves_running_until_cancelled_in_sql
     assert_eq!(boot.journals[0].result_state, "projected");
     assert!(boot.tasks[0].report_versions.as_array().unwrap().is_empty());
 }
+
+#[test]
+fn queue_order_cannot_change_a_reserved_analysis_or_partially_move_its_peer() {
+    let conn = db();
+    conn.execute(
+        "UPDATE tasks SET status='queued',queue_order=1 WHERE id='fiction'",
+        [],
+    )
+    .unwrap();
+    let mut peer = serde_json::to_value(load_tasks_from_conn(&conn).unwrap().remove(0)).unwrap();
+    peer["id"] = json!("peer");
+    peer["queueOrder"] = json!(2);
+    let authority = task_mutation::current(&conn).unwrap();
+    let create = task_mutation::parse(json!({"protocolVersion":1,"requestId":"queue-peer","operation":"create",
+        "collection":authority.collection,"expectedHead":{"taskId":"peer","generation":"0","revision":"0","state":"never_seen"},"task":peer}), &["create"]).unwrap();
+    task_mutation::execute(&conn, &create).unwrap();
+    // This fixture's admission helper selects the newest task. Reserve before
+    // selecting the packet's ordering, then move its unowned peer first.
+    let (_, seed) = reserve(&conn);
+    let owner_id = seed.origin.task_id;
+    let mut heads = task_mutation::current(&conn).unwrap().heads;
+    heads.sort_by_key(|head| head.task_id == owner_id);
+    let order = task_mutation::parse(
+        json!({"protocolVersion":1,"requestId":"owned-order","operation":"reorder",
+        "collection":authority.collection,"expectedHeads":heads}),
+        &["reorder"],
+    )
+    .unwrap();
+    let before = load_tasks_from_conn(&conn).unwrap();
+    assert_eq!(
+        task_mutation::execute(&conn, &order).unwrap_err().code,
+        "storage_owned"
+    );
+    let after = load_tasks_from_conn(&conn).unwrap();
+    for task in before {
+        assert_eq!(
+            after
+                .iter()
+                .find(|row| row.id == task.id)
+                .unwrap()
+                .queue_order,
+            task.queue_order
+        );
+    }
+    assert!(task_mutation::current(&conn)
+        .unwrap()
+        .heads
+        .iter()
+        .all(|head| head.revision == "1"));
+}

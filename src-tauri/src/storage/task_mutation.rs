@@ -173,6 +173,7 @@ pub fn parse(request: Value, allowed: &[&str]) -> Result<Packet, StorageError> {
         "create" | "recreate" | "update" => &["expectedHead", "task"],
         "delete" => &["expectedHead"],
         "import" => &["expectedHeads", "tasks"],
+        "reorder" => &["expectedHeads"],
         "clear" => &[],
         _ => {
             return Err(StorageError::invalid(
@@ -205,7 +206,7 @@ pub fn parse(request: Value, allowed: &[&str]) -> Result<Packet, StorageError> {
     let collection: CollectionToken =
         serde_json::from_value(request["collection"].clone()).map_err(StorageError::invalid)?;
     validate_collection(&collection)?;
-    let expected_heads = if operation == "import" {
+    let expected_heads = if matches!(operation, "import" | "reorder") {
         serde_json::from_value::<Vec<TaskHead>>(request["expectedHeads"].clone())
             .map_err(StorageError::invalid)?
     } else if operation != "clear" {
@@ -216,6 +217,13 @@ pub fn parse(request: Value, allowed: &[&str]) -> Result<Packet, StorageError> {
     };
     for head in &expected_heads {
         validate_head(head)?;
+    }
+    if operation == "reorder"
+        && (expected_heads.is_empty() || expected_heads.iter().any(|head| head.state != "live"))
+    {
+        return Err(StorageError::invalid(
+            "Queue ordering requires live task heads.",
+        ));
     }
     let tasks = if operation == "import" {
         request["tasks"]
@@ -660,7 +668,7 @@ fn next_heads(packet: &Packet) -> Result<Vec<TaskHead>, StorageError> {
                 head.revision = "1".into();
                 head.state = "live".into();
             }
-            "update" if expected.state == "live" => {
+            "update" | "reorder" if expected.state == "live" => {
                 head.revision = increment(&head.revision)?;
             }
             "delete" => {
@@ -727,6 +735,9 @@ fn effects_with_status_policy(
         }
     }
     let heads = next_heads(packet)?;
+    if packet.operation == "reorder" {
+        reorder_queue(conn, &packet.expected_heads)?;
+    }
     for value in &packet.tasks {
         let task: AnalysisTaskRecord = serde_json::from_value(value.clone())
             .map_err(|_| StorageError::invalid("The task body could not be decoded."))?;
@@ -758,15 +769,44 @@ fn effects_with_status_policy(
     for head in &heads {
         write_head(conn, head)?;
     }
-    prune_evidence(conn).map_err(|_| {
-        StorageError::unavailable("The task attachment prune could not be completed.")
-    })?;
+    if packet.operation != "reorder" {
+        prune_evidence(conn).map_err(|_| {
+            StorageError::unavailable("The task attachment prune could not be completed.")
+        })?;
+    }
     conn.execute(
         "UPDATE task_store_metadata SET legacy_import_closed=1 WHERE id=1",
         [],
     )
     .map_err(StorageError::unavailable)?;
     Ok(heads)
+}
+
+// Runs inside the same transaction/savepoint as head revisions and the receipt.
+// Only queue positions change: report bodies and immutable attachments are untouched.
+fn reorder_queue(conn: &Connection, heads: &[TaskHead]) -> Result<(), StorageError> {
+    for (index, head) in heads.iter().enumerate() {
+        super::analysis_journal::assert_removal_allowed(conn, Some(&head.task_id)).map_err(
+            |_| {
+                StorageError::new(
+                    "storage_owned",
+                    "An unconfirmed analysis cannot be reordered.",
+                )
+            },
+        )?;
+        let changed = conn
+            .execute(
+                "UPDATE tasks SET queue_order=?1 WHERE id=?2 AND status='queued'",
+                params![index as i64 + 1, head.task_id],
+            )
+            .map_err(StorageError::unavailable)?;
+        if changed != 1 {
+            return Err(StorageError::conflict(
+                "Only queued tasks can be reordered.",
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub fn execute(conn: &Connection, packet: &Packet) -> Result<MutationReply, StorageError> {

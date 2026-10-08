@@ -51,7 +51,9 @@ fn request(
 fn packet(value: Value) -> Packet {
     parse(
         value,
-        &["create", "recreate", "update", "delete", "import", "clear"],
+        &[
+            "create", "recreate", "update", "delete", "import", "clear", "reorder",
+        ],
     )
     .unwrap()
 }
@@ -1771,3 +1773,6 @@ fn task_mutation_verified_projection_guard_preserves_ordinary_normalization() {
         "stopped"
     );
 }
+
+#[path = "queue_tests.rs"]
+mod queue_tests;

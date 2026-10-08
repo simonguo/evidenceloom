@@ -354,6 +354,27 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     } catch { setNotice(createTranslator(settings.systemLanguage)("taskStorageChanged")); return undefined; }
   }, [confirmTaskAction, settings.systemLanguage]);
 
+  const publishDesktopQueueOrder = useCallback(async (action: TaskAction) => {
+    const projections = await mutationsRef.current!.publishQueueOrder(action);
+    const byId = new Map(projections.map(task => [task.id, task]));
+    tasksRef.current = tasksRef.current.map(task => byId.get(task.id) ?? task);
+    setTasks(tasksRef.current);
+  }, []);
+
+  const reorderDesktopTasks = useCallback((ordered: AnalysisTask[], rejected: () => void) => {
+    const mutations = mutationsRef.current;
+    if (!mutations) return false;
+    try {
+      const action = mutations.prepareQueueOrder(ordered);
+      void confirmTaskAction(action).then(() => publishDesktopQueueOrder(action))
+        .catch(() => {
+          if (!mutations.needsConfirmation(action)) rejected();
+          if (mutations.relevant(action)) setNotice(createTranslator(settings.systemLanguage)("taskStorageUnconfirmed"));
+        });
+      return true;
+    } catch { setNotice(createTranslator(settings.systemLanguage)("taskStorageChanged")); return false; }
+  }, [confirmTaskAction, publishDesktopQueueOrder, settings.systemLanguage]);
+
   const persistTask = useCallback(() => {}, []);
 
   const updateTask = useCallback((taskId: string, updater: (task: AnalysisTask) => AnalysisTask) => {
@@ -478,6 +499,8 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     admissionReady: !isTauriRuntime() || recoveryReady,
     blockedQueueNotice: t(storageState === "ready" || storageState === "pending" ? "analysisRecoveryBlocked" : "taskStorageUnconfirmed"),
     nativeOwnedTaskId: nativeObservation?.owner?.binding.taskId,
+    reorderDesktopTasks,
+    queueOrderReady: !isTauriRuntime() || storageState === "ready",
     mutateDesktopTask,
     beginDesktopRun: async (task) => {
       const mutations = mutationsRef.current;
@@ -1015,6 +1038,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
           if (!mutations.publishable(action, outcome)) throw new Error();
           const intent = mutations.intent(action);
           if (intent.operation === "delete") { tasksRef.current = tasksRef.current.filter((task) => task.id !== intent.taskId); setTasks(tasksRef.current); }
+          else if (intent.operation === "reorder") await publishDesktopQueueOrder(action);
           else if (intent.operation !== "clear" && intent.operation !== "import") {
             const projection = await mutations.projection(action);
             if (mutations.markProjected(projection, action)) { tasksRef.current = tasksRef.current.map((task) => task.id === intent.taskId ? projection : task); setTasks(tasksRef.current); }

@@ -715,7 +715,9 @@ fn analysis_recovery_command_bridge() {
                 "query_desktop_task_mutation" => {
                     let packet = task_mutation::parse(
                         args["request"].clone(),
-                        &["create", "recreate", "update", "delete", "clear", "import"],
+                        &[
+                            "create", "recreate", "update", "delete", "clear", "import", "reorder",
+                        ],
                     )
                     .map_err(|_| RecoveryError::invalid())?;
                     serde_json::to_value(
@@ -863,7 +865,7 @@ fn analysis_recovery_command_bridge() {
                 "save_desktop_task" => {
                     let p = task_mutation::parse(
                         args["request"].clone(),
-                        &["create", "recreate", "update"],
+                        &["create", "recreate", "update", "reorder"],
                     )
                     .map_err(|_| RecoveryError::invalid())?;
                     serde_json::to_value(

@@ -13,8 +13,41 @@ import type { ReportVersion } from "@/lib/types";
 import type { SnapshotStorage } from "@/features/desktop-task-store/types";
 import { nativeCommandBridge } from "../test-support/native-command-bridge";
 import { finished, gateReady, readCurrent, recoveryMessages } from "./protocol";
+import { DesktopTaskMutations } from "@/features/desktop-task-store/lib/mutations";
 
 const executable = process.env.EVIDENCELOOM_RECOVERY_BRIDGE_EXE;
+it.skipIf(!executable)("confirms one atomic queue batch through actual SQLite after losing its acknowledgement", async () => {
+  const bridge = await nativeCommandBridge(executable!, undefined, process.env.EVIDENCELOOM_RECOVERY_RUSTC_DIRECTORY);
+  vi.stubGlobal("crypto", webcrypto);
+  try {
+    await bridge.invoke("fixture_queue_tasks");
+    type Saved = Awaited<ReturnType<typeof tauriRuntimeAdapter.loadDesktopData>> & { storage: SnapshotStorage };
+    const saved = await bridge.invoke("load_desktop_data") as Saved;
+    const ordered = [...saved.tasks].sort((a, b) => b.id.localeCompare(a.id));
+    let queryAvailable = false;
+    const store = new DesktopTaskMutations({
+      execute: async (request, before) => { before(); await bridge.invoke("save_desktop_task", { request }); throw new Error("Owned dropped queue acknowledgement"); },
+      query: async request => { if (!queryAvailable) throw new Error("Owned delayed queue confirmation"); return bridge.invoke("query_desktop_task_mutation", { request }); },
+    });
+    store.initialize(saved.storage, saved.tasks); store.seal();
+    const action = store.prepareQueueOrder(ordered);
+    expect((await store.commit(action)).kind).toBe("unknown"); expect(store.ready).toBe(false);
+    const committed = await bridge.invoke("load_desktop_data") as Saved;
+    expect([...committed.tasks].sort((a, b) => a.queueOrder! - b.queueOrder!).map(task => task.id)).toEqual(ordered.map(task => task.id));
+    queryAvailable = true;
+    expect((await store.confirm(action)).kind).toBe("committed");
+    const published = await store.publishQueueOrder(action);
+    expect(published.map(task => task.queueOrder)).toEqual([1, 2]); expect(store.ready).toBe(true);
+    for (const task of published) expect(store.recoveryParent(store.capture(task)).head).toEqual(committed.storage.heads.find(head => head.taskId === task.id));
+    const requests = bridge.requests.map(line => JSON.parse(line));
+    const writes = requests.filter(item => item.command === "save_desktop_task");
+    expect(writes).toHaveLength(1);
+    expect(requests.find(item => item.command === "query_desktop_task_mutation").args.request).toEqual(writes[0].args.request);
+    expect(requests.some(item => item.command === "start_analysis")).toBe(false);
+    store.dispose();
+  } finally { vi.unstubAllGlobals(); expect(await bridge.close()).toBe(0); }
+}, 30000);
+
 it.skipIf(!executable).each(["safe", "safe_with_history", "safe_float", "empty", "critical_then_safe", "no_terminal", "malformed"])("two queued %s runs use actual native worker/journal/SQLite through the production Provider and consumer", async (mode) => {
   const artifactRoot = process.env.EVIDENCELOOM_RECOVERY_BRIDGE_ARTIFACTS, artifacts = artifactRoot ? join(artifactRoot, mode) : undefined;
   if (artifacts) await mkdir(artifacts);
