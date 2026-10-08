@@ -34,6 +34,7 @@ describe("bounded workspace task pages", () => {
       id: `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
       ticker: `FICT-${index}`, instrumentName: "Fictional instrument", status: "completed" as const,
       decision: index % 2 ? "BUY" : "HOLD",
+      reportSections: { final_trade_decision: "Fictional completed conclusion." },
     }));
     center.tasks = new Map(tasks.map(task => [task.id, task])); frames.length = 0;
     status.mockClear(); open.mockClear(); prefetch.mockClear();

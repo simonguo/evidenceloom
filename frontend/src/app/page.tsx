@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useCallback } from "react";
 import { SearchX } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { useTaskCenter } from "@/components/task-center/context";
@@ -16,9 +17,9 @@ export default function Page() {
   const router = useRouter();
   const { settings, sortedTasks, runningTask, startingTask, queuedTasks, cleanupFailedTask, cleanupRetrying, cleanupUnconfirmed, retryCleanup, resultPendingTask, resultRetrying, retryResult, stopping, getQueuePosition, stopRunningTask, cancelQueuedTask, moveQueuedTask, getTaskDisplayStatus } = useTaskCenter();
   const t = createTranslator(settings.systemLanguage);
-  const displayStatus = (task: (typeof sortedTasks)[number]) => getTaskDisplayStatus?.(task) ?? task.status;
+  const displayStatus = useCallback((task: (typeof sortedTasks)[number]) => getTaskDisplayStatus?.(task) ?? task.status, [getTaskDisplayStatus]);
   const summary = workspaceSummary(sortedTasks, displayStatus);
-  const { query, setQuery, decisionFilter, setDecisionFilter, filteredTasks, filterKey } = useTaskFilters(sortedTasks);
+  const { query, setQuery, decisionFilter, setDecisionFilter, filteredTasks, filterKey } = useTaskFilters(sortedTasks, displayStatus);
 
   return (
     <div className="space-y-6">

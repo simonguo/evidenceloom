@@ -10,6 +10,7 @@ import type { TaskDisplayStatus } from "../queue/task-display-status";
 import { workspaceOpenLabel } from "./research-workspace";
 import { useTaskPagination } from "./useTaskPagination";
 import { ResearchTaskPagination } from "./ResearchTaskPagination";
+import { workspaceConclusion } from "./workspace-conclusion";
 
 type Props = {
   tasks: AnalysisTask[];
@@ -57,6 +58,7 @@ export function ResearchTaskTable({ tasks, filterKey = "", language, status, get
               const href = taskDetailHref(task.id), current = status(task);
               const position = current === "queued" ? getQueuePosition(task.id) : null;
               const action = t(workspaceOpenLabel(task, current));
+              const conclusion = workspaceConclusion(task, current);
               const scope = task.analysts.flatMap(key => { const option = analystOptions.find(item => item.key === key); return option ? [t(option.labelKey)] : []; }).join(" · ");
               return (
                 <tr key={task.id} data-task-id={task.id} role="link" tabIndex={0}
@@ -75,11 +77,15 @@ export function ResearchTaskTable({ tasks, filterKey = "", language, status, get
                     <div className="flex flex-col items-start gap-2">
                       <StatusPill status={task.status} taskId={task.id} />
                       {position !== null && Number.isSafeInteger(position) && position > 0 && <span className="text-xs text-amber-200">{t("queuePosition", { position })}</span>}
+                      {task.error && <p className="line-clamp-2 max-w-56 break-words text-xs text-rose-300">{task.error}</p>}
                     </div>
                   </td>
                   <td className="min-w-36 px-4 py-4 align-top text-sm leading-6 text-zinc-300">{scope || t("workspaceScopeNotSelected")}</td>
                   <td className="max-w-md px-4 py-4 align-top">
-                    <div className="line-clamp-2 text-sm leading-6 text-zinc-300">{task.error || localizedDecision(task.decision, language) || t("noResultYet")}</div>
+                    <div className="line-clamp-2 text-sm leading-6 text-zinc-300">{conclusion ? localizedDecision(conclusion.decision, language) || t("workspaceReviewConclusion") : t("noResultYet")}</div>
+                    {conclusion?.source === "saved" && <p className="mt-1 text-xs text-zinc-400">{t("workspaceSavedJudgment")} · {conclusion.ticker} · {conclusion.date
+                      ? <time dateTime={conclusion.date}>{conclusion.date}</time> : t("workspaceDateUnknown")}</p>}
+                    {conclusion?.source === "current" && <p className="mt-1 text-xs text-zinc-400">{t("workspaceCurrentJudgment")}</p>}
                     <div className="mt-2 text-xs text-zinc-400">{t("updated")}: {formatDateTime(task.updatedAt)}</div>
                   </td>
                 </tr>
