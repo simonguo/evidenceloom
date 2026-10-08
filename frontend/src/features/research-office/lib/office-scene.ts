@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { officeColors, type OfficeSeat } from "./office-model";
+import { batchFixedFurniture } from "./fixed-furniture";
 
 type Station = { person: THREE.Group; arms: THREE.Group; light: THREE.MeshBasicMaterial; ring: THREE.Mesh; state: OfficeSeat["state"] };
 
@@ -17,8 +18,12 @@ export function createOfficeScene(canvas: HTMLCanvasElement, seats: OfficeSeat[]
   const dark = material("#152436"), desk = material("#35516b"), trim = material("#54738d"), skin = material("#d4a88a"), hair = material("#172435");
   const cyan = new THREE.MeshBasicMaterial({ color: "#32677b" }); materials.add(cyan);
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1); geometries.add(boxGeometry);
+  const fixedParents = new Set<THREE.Object3D>([scene]);
+  const furniture: THREE.Mesh[] = [];
   function box(parent: THREE.Object3D, dimensions: [number, number, number], position: [number, number, number], mat: THREE.Material) {
-    const mesh = new THREE.Mesh(boxGeometry, mat); mesh.scale.set(...dimensions); mesh.position.set(...position); parent.add(mesh); return mesh;
+    const mesh = new THREE.Mesh(boxGeometry, mat); mesh.scale.set(...dimensions); mesh.position.set(...position); parent.add(mesh);
+    if (fixedParents.has(parent)) furniture.push(mesh);
+    return mesh;
   }
   function sphere(parent: THREE.Object3D, radius: number, position: [number, number, number], mat: THREE.Material) {
     const geometry = new THREE.SphereGeometry(radius, 12, 8); geometries.add(geometry);
@@ -39,6 +44,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, seats: OfficeSeat[]
   const ringGeometry = new THREE.TorusGeometry(0.72, 0.025, 6, 32); geometries.add(ringGeometry);
   seats.forEach((seat, index) => {
     const station = new THREE.Group(); station.position.set(seat.x, 0, seat.z); scene.add(station);
+    fixedParents.add(station);
     box(station, [2.5, 0.12, 1.25], [0, 0.9, -0.4], desk);
     for (const x of [-1, 1]) box(station, [0.12, 0.9, 0.9], [x, 0.4, -0.4], dark);
     box(station, [1.12, 0.73, 0.1], [0, 1.38, -0.78], dark);
@@ -62,6 +68,7 @@ export function createOfficeScene(canvas: HTMLCanvasElement, seats: OfficeSeat[]
     const ring = new THREE.Mesh(ringGeometry, screen); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.02, 0.67); station.add(ring);
     stations.set(seat.agent, { person, arms, light: screen, ring, state: seat.state });
   });
+  const releaseFurniture = batchFixedFurniture(scene, furniture);
   function update(next: OfficeSeat[], selected: string) {
     next.forEach(seat => {
       const station = stations.get(seat.agent)!;
@@ -87,6 +94,6 @@ export function createOfficeScene(canvas: HTMLCanvasElement, seats: OfficeSeat[]
       });
       renderer.render(scene, camera);
     },
-    dispose() { geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { releaseFurniture(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }
