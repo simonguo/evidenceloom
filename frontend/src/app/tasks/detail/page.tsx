@@ -147,7 +147,10 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
     setDrawerAgent(agent);
     setReportDrawerOpen(true);
   };
-  const openHistory = () => { historyNavigationRef.current = selectionRef.current; setActiveTopTab("history"); };
+  const openHistory = (versionId?: string) => {
+    if (versionId) setReportSelection({ scope: currentSelection, versionId });
+    historyNavigationRef.current = selectionRef.current; setActiveTopTab("history");
+  };
   const changeTab = (tab: string) => { historyNavigationRef.current = null; setActiveTopTab(tab); };
 
   const reportDrawer = reportDrawerOpen && drawerAgent && mounted

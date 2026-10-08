@@ -113,9 +113,9 @@ describe("decision-first task report", () => {
     expect(historyTab().getAttribute("aria-selected")).toBe("true");
   });
   it("does not present retained output as a final conclusion while the run is stopped or unconfirmed", async () => {
-    for (const state of ["stopped", "result_pending", "cleanup_failed"] as const) {
+    for (const [state, title] of [["stopped", "本次分析已停止"], ["result_pending", "分析结果待确认"], ["cleanup_failed", "结束状态待确认"]] as const) {
       status = state; await act(async () => root.render(createElement(Page)));
-      expect(element.querySelector('[aria-label="投资结论"]')?.textContent).toContain("本次尚未形成完整结论");
+      expect(element.querySelector('[aria-label="投资结论"] h3')?.textContent).toBe(title);
       expect(element.querySelector('[aria-label="决策理由与风险"]')).toBeNull();
     }
     expect(task.decision).toBe("BUY"); expect(task.reportSections.final_trade_decision).toContain("虚构");
@@ -123,7 +123,7 @@ describe("decision-first task report", () => {
   it("does not claim a complete conclusion from a rating alone when the final report is missing", async () => {
     task.reportSections.final_trade_decision = "";
     await act(async () => root.render(createElement(Page)));
-    expect(element.querySelector('[aria-label="投资结论"]')?.textContent).toContain("本次尚未形成完整结论");
+    expect(element.querySelector('[aria-label="投资结论"] h3')?.textContent).toBe("未保存最终结论");
     expect(element.querySelector('[aria-label="决策理由与风险"]')).toBeNull();
   });
   it("opens and focuses report history from the header after its dynamic panel mounts", async () => {

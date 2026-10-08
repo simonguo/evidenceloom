@@ -64,6 +64,22 @@ describe("saved report navigation context", () => {
     expect(JSON.parse(control.saveTextExport.mock.calls[0][0].content).report.id).toBe("a-1");
   });
 
+  it("opens the saved report named by an interrupted-run card instead of the previously selected history version", async () => {
+    const task = { ...tasks[0], status: "stopped" as const };
+    visible.set(task.id, task); identities.set(task, {});
+    await render(); await history();
+    await act(async () => { select().value = "a-1"; select().dispatchEvent(new Event("change", { bubbles: true })); });
+    await click("Decision");
+    expect(container.querySelector('[aria-label="Latest saved report"]')?.textContent).toContain("v2");
+    expect(container.textContent).not.toContain("FROZEN-a-2");
+    await click("Read this report");
+    expect(select().value).toBe("a-2");
+    expect(container.textContent).toContain("FROZEN-a-2");
+    expect(container.textContent).not.toContain("FROZEN-a-1");
+    expect(document.activeElement).toBe(container.querySelector("#report-history"));
+    expect(control.saveTextExport).not.toHaveBeenCalled();
+  });
+
   it("restores opened research and full reasoning across task views without retaining hidden report DOM", async () => {
     const task = { ...tasks[0], reportVersions: tasks[0].reportVersions.map(version => ({ ...version, reportSections: {
       final_trade_decision: `**Executive Summary**: Wait for confirmation.\n\n**Investment Thesis**: ${"Detailed reasoning. ".repeat(100)} END-OF-SAVED-REASONING`,
