@@ -77,6 +77,47 @@ def parse_rating(text: str, default: str = RATING_REVIEW) -> str:
     return extract_rating(text) or default
 
 
+def parse_generated_rating(text: str) -> str:
+    """Require a consistent own rating in a newly generated plain-text decision.
+
+    Historical validation deliberately retains ``extract_rating``'s first-label
+    rule so a later REVIEW cannot conceal a stored directional recommendation.
+    New model output must not silently choose between contradictory labels.
+    """
+    ratings = set()
+    fence = None
+    for line in unicodedata.normalize("NFKC", text).splitlines():
+        delimiter = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence is not None:
+            if (
+                delimiter
+                and delimiter[1][0] == fence[0]
+                and len(delimiter[1]) >= fence[1]
+                and not delimiter[2].strip()
+            ):
+                fence = None
+            continue
+        if delimiter:
+            fence = (delimiter[1][0], len(delimiter[1]))
+            continue
+        match = _RATING_LINE_RE.match(line)
+        if line.startswith(("    ", "\t")) or match is None:
+            continue
+        rating = extract_rating(line)
+        if rating is None:
+            clause = _EXPLANATION_RE.split(match[1].strip(), maxsplit=1)[0]
+            if _ENGLISH_RATING_RE.search(clause) or any(
+                label in clause for label in _CHINESE_RATINGS
+            ):
+                raise ValueError("Portfolio Manager returned an ambiguous rating")
+            # A heading such as "最终决策：控制风险" is not a labelled rating.
+            continue
+        ratings.add(rating)
+        if len(ratings) > 1:
+            raise ValueError("Portfolio Manager returned conflicting ratings")
+    return next(iter(ratings), RATING_REVIEW)
+
+
 def run_rating(final_state: Mapping[str, Any]) -> str:
     """Prefer the typed Portfolio Manager rating; support older saved states."""
     rating = normalize_rating(final_state.get("final_rating"))

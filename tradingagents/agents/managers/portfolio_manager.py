@@ -14,7 +14,7 @@ from functools import partial
 
 from tradingagents.agents.schemas import PortfolioDecision, render_pm_decision
 from tradingagents.dataflows.config import get_config
-from tradingagents.agents.utils.rating import parse_rating
+from tradingagents.agents.utils.rating import parse_generated_rating
 from tradingagents.agents.utils.agent_utils import (
     get_instrument_context_from_state,
     get_language_instruction,
@@ -105,7 +105,7 @@ When returning structured output, put the canonical rating ONLY in the rating fi
         if decision is not None:
             final_rating = decision.rating.value
         else:
-            final_rating = parse_rating(final_trade_decision)
+            final_rating = parse_generated_rating(final_trade_decision)
 
         new_risk_debate_state = {
             "judge_decision": final_trade_decision,

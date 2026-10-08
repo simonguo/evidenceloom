@@ -262,6 +262,39 @@ def test_real_portfolio_graph_gate_skips_model_when_inputs_are_thin(
     )
 
 
+@pytest.mark.parametrize("row_count", [2, 250])
+def test_actual_portfolio_node_never_publishes_a_conflicting_plain_decision(
+    tmp_path, monkeypatch, row_count
+):
+    from tradingagents.graph import setup
+    from tradingagents.graph.conditional_logic import ConditionalLogic
+    from tradingagents.graph.propagation import Propagator
+    from tests import test_graph_runtime
+
+    evidence, policy = fictional_bundle(tmp_path, row_count=row_count)
+    monkeypatch.setattr(test_graph_runtime, "TEXT", "Rating: Buy\n\nFinal Rating: Sell")
+    model = test_graph_runtime.ScriptedModel(structured=False)
+    workflow = setup.GraphSetup(model, model, {}, ConditionalLogic()).setup_graph(["market"])
+    state = Propagator().create_initial_state(evidence["instrument"], evidence["analysis_date"])
+    state.update(
+        {
+            "evidence_bundle": evidence,
+            "research_readiness_policy": policy,
+            "investment_plan": "Fictional research plan.",
+            "trader_investment_plan": "Fictional trading plan.",
+        }
+    )
+    node = workflow.nodes["Portfolio Manager"].runnable
+    if row_count == 2:
+        result = node.invoke(state)
+        assert result["final_rating"] == "REVIEW"
+        assert not model.calls
+    else:
+        with pytest.raises(ValueError, match="conflicting ratings"):
+            node.invoke(state)
+        assert len(model.calls) == 1
+
+
 def test_new_frozen_policy_cannot_resume_without_its_original_memory_start(
     tmp_path, monkeypatch, request
 ):

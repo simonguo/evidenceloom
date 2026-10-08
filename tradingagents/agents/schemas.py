@@ -296,6 +296,13 @@ class PortfolioDecision(BaseModel):
     def optional_target(cls, value):
         return _coerce_optional_float(value)
 
+    @field_validator("executive_summary")
+    @classmethod
+    def require_decision_summary(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("A portfolio decision requires a nonempty summary")
+        return value
+
 
 def render_pm_decision(decision: PortfolioDecision, output_language: str = "English") -> str:
     """Render a PortfolioDecision back to the markdown shape the rest of the system expects.
