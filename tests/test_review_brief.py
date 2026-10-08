@@ -37,9 +37,34 @@ def test_historical_review_names_the_time_limitation_and_preserves_real_referenc
     assessment = assess_readiness(evidence, policy)
     text = withheld_decision(assessment, output_language="zh")
     assert "无法确认资料在研究日期当时已公开" in text
+    assert "先取得能核对当时披露时间的资料" in text
+    assert "新建以今天为研究日期的分析" in text
+    assert "其余资料缺口仍需核对" in text
     assert f"[E:{evidence['records'][0]['id']}]" in text
     assert extract_rating(text) == "REVIEW"
     validate_readiness(assessment, evidence, rating="REVIEW", final_text=text)
+
+
+def test_historical_guidance_is_localized_and_does_not_change_the_saved_assessment(tmp_path):
+    evidence, policy = fictional_bundle(tmp_path, historical=True)
+    assessment = assess_readiness(evidence, policy)
+    original = deepcopy(assessment)
+    text = withheld_decision(assessment)
+    assert "obtain sources with publication times" in text
+    assert "new analysis dated today" in text
+    assert "other input gaps still need review" in text
+    assert assessment == original
+    validate_readiness(assessment, evidence, rating="REVIEW", final_text=text)
+
+
+@pytest.mark.parametrize("required,status", [(False, "unknown"), (True, "passed")])
+def test_nonblocking_historical_checks_do_not_redirect_current_research(required, status):
+    assessment = {"checks": [{"key": "temporal_availability", "required": required,
+                              "status": status, "reason_codes": ["historical_availability_unknown"],
+                              "evidence_ids": []}]}
+    for language in ("zh", "English"):
+        text = withheld_decision(assessment, output_language=language)
+        assert "今天" not in text and "dated today" not in text
 
 
 def test_duplicate_market_failures_are_not_repeated_as_indicator_failures(tmp_path):

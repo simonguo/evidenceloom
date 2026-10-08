@@ -87,6 +87,7 @@ def render_review_brief(assessment=None, *, output_language="English", unsafe_re
     }
     language = 0 if zh else 1
     bullets = []
+    unresolved_reasons = set()
 
     def citations(ids):
         # A couple of relevant receipts are enough for the reading view; the
@@ -107,6 +108,7 @@ def render_review_brief(assessment=None, *, output_language="English", unsafe_re
             if not check["required"] or check["status"] == "passed":
                 continue
             reasons = set(check["reason_codes"])
+            unresolved_reasons.update(reasons)
             if check["key"] == "market_verification":
                 market_reasons = reasons
             if check["key"] == "indicator_warmup":
@@ -156,6 +158,15 @@ def render_review_brief(assessment=None, *, output_language="English", unsafe_re
             "重新运行分析，保存资料后再形成结论。"
             if zh
             else "Run the analysis again with recorded inputs before forming a conclusion."
+        )
+    elif "historical_availability_unknown" in unresolved_reasons:
+        next_step = (
+            "历史复盘需先取得能核对当时披露时间的资料，再重新分析。"
+            "若你要评估当前机会，请新建以今天为研究日期的分析；其余资料缺口仍需核对。"
+            if zh
+            else "Before rerunning historical research, obtain sources with publication times "
+            "that establish availability at the research date. To assess the current opportunity, "
+            "start a new analysis dated today. The other input gaps still need review."
         )
     return (
         "Rating: REVIEW\n\n"
