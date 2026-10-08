@@ -175,11 +175,42 @@ class GraphSetup:
         conservative_analyst = create_conservative_debator(self.quick_thinking_llm)
         portfolio_manager_node = create_portfolio_manager(self.deep_thinking_llm)
 
-        def gated_portfolio_manager(state):
+        def input_assessment(state):
             ledger = current_ledger()
             evidence = ledger.bundle() if ledger is not None else state.get("evidence_bundle")
             policy = state.get("research_readiness_policy")
             if not evidence or not policy:
+                return evidence, None
+            assessment = assess_readiness(evidence, policy)
+            if state.get("research_readiness"):
+                validate_readiness(state["research_readiness"], evidence)
+                if state["research_readiness"] != assessment:
+                    raise ValueError("Research readiness changed after it was frozen")
+            return evidence, assessment
+
+        def check_inputs(state):
+            evidence, assessment = input_assessment(state)
+            return (
+                {"research_readiness": assessment, "evidence_bundle": evidence}
+                if assessment
+                else {}
+            )
+
+        def after_input_check(state):
+            assessment = state.get("research_readiness")
+            if (
+                assessment
+                and state.get("research_readiness_policy")
+                and state.get("evidence_bundle")
+                and assessment["recommendation_allowed"]
+                and not unsafe_effective_request_ids(state["evidence_bundle"])
+            ):
+                return "Bull Researcher"
+            return "Portfolio Manager"
+
+        def gated_portfolio_manager(state):
+            evidence, assessment = input_assessment(state)
+            if assessment is None:
                 # Embedded callers without a frozen capture cannot establish
                 # input readiness from model prose or a completed execution.
                 text = withheld_decision(
@@ -194,11 +225,6 @@ class GraphSetup:
                         "latest_speaker": "Judge",
                     },
                 }
-            assessment = assess_readiness(evidence, policy)
-            if state.get("research_readiness"):
-                validate_readiness(state["research_readiness"], evidence)
-                if state["research_readiness"] != assessment:
-                    raise ValueError("Research readiness changed after it was frozen")
             unsafe_requests = unsafe_effective_request_ids(evidence)
             if assessment["recommendation_allowed"] and not unsafe_requests:
                 result = portfolio_manager_node(state)
@@ -255,21 +281,34 @@ class GraphSetup:
         for spec in plan.specs:
             workflow.add_node(spec.agent_node, bounded_analyst(spec))
 
-        workflow.add_node("Bull Researcher", bull_researcher_node)
-        workflow.add_node("Bear Researcher", bear_researcher_node)
-        workflow.add_node("Research Manager", research_manager_node)
-        workflow.add_node("Trader", trader_node)
-        workflow.add_node("Aggressive Analyst", aggressive_analyst)
-        workflow.add_node("Neutral Analyst", neutral_analyst)
-        workflow.add_node("Conservative Analyst", conservative_analyst)
-        workflow.add_node("Portfolio Manager", gated_portfolio_manager)
+        def observed_node(name, node):
+            def run(state):
+                get_stream_writer()({"agent": name, "agent_started": True})
+                return node(state)
 
-        # The analysts work at the same time; the research debate starts once
-        # every one of them has filed its report.
+            return run
+
+        workflow.add_node("Research Input Check", check_inputs)
+        for name, node in (
+            ("Bull Researcher", bull_researcher_node),
+            ("Bear Researcher", bear_researcher_node),
+            ("Research Manager", research_manager_node),
+            ("Trader", trader_node),
+            ("Aggressive Analyst", aggressive_analyst),
+            ("Neutral Analyst", neutral_analyst),
+            ("Conservative Analyst", conservative_analyst),
+            ("Portfolio Manager", gated_portfolio_manager),
+        ):
+            workflow.add_node(name, observed_node(name, node))
+
+        # Assess the combined inputs only after all parallel analysts finish.
         analysts = [spec.agent_node for spec in plan.specs]
         for node in analysts:
             workflow.add_edge(START, node)
-        workflow.add_edge(analysts, "Bull Researcher")
+        workflow.add_edge(analysts, "Research Input Check")
+        workflow.add_conditional_edges(
+            "Research Input Check", after_input_check, ["Bull Researcher", "Portfolio Manager"]
+        )
 
         # Both research-debate edges share the complete DEBATE_PATH_MAP (#1088).
         for debate_node in ("Bull Researcher", "Bear Researcher"):

@@ -1,8 +1,9 @@
 """The whole graph, end to end, with scripted models and no network.
 
 Every tool-using analyst calls each of its tools once through the vendor router,
-the debates and managers run, and the decision is parsed and logged. This pins
-the wiring: a restructure that drops a node, a tool or an edge fails here.
+the input gate withholds recommendations from unverified fixture sources, and
+the decision is parsed and logged. Permitted synthesis paths are covered by
+test_early_input_gate.py.
 """
 
 from __future__ import annotations
@@ -183,11 +184,13 @@ def test_a_full_run_reaches_a_logged_decision(tmp_path, monkeypatch, offline, st
         "sentiment_report",
         "news_report",
         "fundamentals_report",
-        "investment_plan",
-        "trader_investment_plan",
         "final_trade_decision",
     ):
         assert state[key].strip(), key
+    assert not state["investment_plan"]
+    assert not state["trader_investment_plan"]
+    assert not state["investment_debate_state"]["history"]
+    assert not state["risk_debate_state"]["history"]
     tool_methods = {
         "get_stock_data",
         "get_indicators",
@@ -210,7 +213,7 @@ def test_a_full_run_reaches_a_logged_decision(tmp_path, monkeypatch, offline, st
 
 @pytest.mark.unit
 def test_an_interrupted_run_resumes_from_its_checkpoint(tmp_path, monkeypatch, offline):
-    model = ScriptedModel(fail_at=12)  # past the analysts, before the decision
+    model = ScriptedModel(fail_at=7)  # final analyst reply, before the input assessment
     graph = _graph(tmp_path, monkeypatch, model, checkpoint_enabled=True)
     with pytest.raises(RuntimeError, match="provider unavailable"):
         graph.propagate("NVDA", TRADE_DATE)

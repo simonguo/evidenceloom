@@ -341,7 +341,7 @@ def test_sanitized_identity_context_hash_stays_valid_on_fresh_run_and_resume(
         "holding_period_days": 9,
         "benchmark_ticker": "QQQ",
     }
-    first = _graph(tmp_path, monkeypatch, ScriptedModel(fail_at=12), **settings)
+    first = _graph(tmp_path, monkeypatch, ScriptedModel(fail_at=7), **settings)
     with pytest.raises(RuntimeError, match="provider unavailable"):
         first.propagate("NVDA", TRADE_DATE)
     bundle = first._evidence_ledger.bundle()

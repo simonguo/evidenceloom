@@ -243,6 +243,7 @@ def test_real_portfolio_graph_gate_skips_model_when_inputs_are_thin(
 
     monkeypatch.setattr(setup, "create_portfolio_manager", lambda model: manager)
     model = ScriptedModel(structured=True)
+    monkeypatch.setattr(setup, "get_stream_writer", lambda: lambda _: None)
     workflow = setup.GraphSetup(model, model, {}, ConditionalLogic()).setup_graph(["market"])
     result = workflow.nodes["Portfolio Manager"].runnable.invoke(
         {
@@ -274,6 +275,7 @@ def test_actual_portfolio_node_never_publishes_a_conflicting_plain_decision(
     evidence, policy = fictional_bundle(tmp_path, row_count=row_count)
     monkeypatch.setattr(test_graph_runtime, "TEXT", "Rating: Buy\n\nFinal Rating: Sell")
     model = test_graph_runtime.ScriptedModel(structured=False)
+    monkeypatch.setattr(setup, "get_stream_writer", lambda: lambda _: None)
     workflow = setup.GraphSetup(model, model, {}, ConditionalLogic()).setup_graph(["market"])
     state = Propagator().create_initial_state(evidence["instrument"], evidence["analysis_date"])
     state.update(

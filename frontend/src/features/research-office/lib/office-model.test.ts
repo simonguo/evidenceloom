@@ -3,6 +3,18 @@ import { createFictionalDemoTask } from "@/features/report-export/fixtures/ficti
 import { officeFocus, officeSeats } from "./office-model";
 
 describe("office reflects actual research state", () => {
+  it("leaves bypassed synthesis roles unassigned when the input gate returns review", () => {
+    const task = createFictionalDemoTask("en");
+    task.decision = "REVIEW";
+    task.agentStatuses = { "Market Analyst": "completed", "News Analyst": "completed", "Portfolio Manager": "completed" };
+    const seats = officeSeats(task, "completed");
+    expect(seats.filter(seat => seat.state === "completed").map(seat => seat.agent)).toEqual(["Market Analyst", "News Analyst", "Portfolio Manager"]);
+    expect(seats.find(seat => seat.agent === "Bull Researcher")?.state).toBe("not_selected");
+    expect(seats.find(seat => seat.agent === "Trader")?.state).toBe("not_selected");
+    expect(seats.some(seat => seat.state === "in_progress" || seat.state === "pending")).toBe(false);
+    expect(officeFocus(seats)).toBe("Portfolio Manager");
+  });
+
   it("never keeps a worker animated after a stop, unresolved result, or failure", () => {
     const task = createFictionalDemoTask("en");
     task.agentStatuses = { "Market Analyst": "in_progress", "News Analyst": "completed" };

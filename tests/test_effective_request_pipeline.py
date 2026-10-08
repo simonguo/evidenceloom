@@ -75,6 +75,7 @@ def test_real_pm_gate_does_not_turn_ready_but_unsafe_requests_into_a_call(
         return {"final_rating": "Buy", "final_trade_decision": "Rating: Buy"}
 
     monkeypatch.setattr(setup, "create_portfolio_manager", lambda model: manager)
+    monkeypatch.setattr(setup, "get_stream_writer", lambda: lambda _: None)
     model = ScriptedModel(structured=True)
     workflow = setup.GraphSetup(model, model, {}, ConditionalLogic()).setup_graph(["market"])
     result = workflow.nodes["Portfolio Manager"].runnable.invoke(

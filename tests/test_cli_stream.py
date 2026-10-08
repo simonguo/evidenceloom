@@ -53,7 +53,7 @@ def test_cli_stream_reports_parallel_starts_and_resumes_a_typed_decision(
         lambda *args, **kwargs: status_snapshots.append(dict(cli.message_buffer.agent_status)),
     )
     models = [
-        ScriptedModel(structured=True, fail_at=12),
+        ScriptedModel(structured=True, fail_at=7),
         ScriptedModel(structured=True),
         ScriptedModel(structured=True),
     ]

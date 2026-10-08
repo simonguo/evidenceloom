@@ -52,7 +52,7 @@ def test_desktop_progress_completion_and_saved_log_keep_exact_evidence(request):
 
 def test_desktop_resume_reuses_frozen_bundle_and_extends_captured_inputs(request):
     model, events, _ = request.getfixturevalue("bridge")
-    model.fail_at = 12
+    model.fail_at = 6
     request = payload(checkpointEnabled=True)
     with pytest.raises(RuntimeError, match="provider unavailable"):
         runner.run(request)

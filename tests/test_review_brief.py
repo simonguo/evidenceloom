@@ -93,6 +93,7 @@ def test_graph_uses_localized_brief_for_every_withheld_path(
         return {"final_rating": "Buy", "final_trade_decision": "Rating: Buy"}
 
     monkeypatch.setattr(setup, "create_portfolio_manager", lambda model: manager)
+    monkeypatch.setattr(setup, "get_stream_writer", lambda: lambda _: None)
     if mode in {"unsafe_request", "both"}:
         monkeypatch.setattr(
             setup, "unsafe_effective_request_ids", lambda bundle: [evidence["records"][0]["id"]]

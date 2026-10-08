@@ -25,6 +25,8 @@ try:
         MessageBuffer,
         classify_message_type,
         update_analyst_statuses,
+        update_reports_from_chunk,
+        finish_agent_statuses,
     )
     from cli.stats_handler import StatsCallbackHandler
     from cli.symbols import detect_asset_type, normalize_ticker_symbol
@@ -333,66 +335,6 @@ def resolve_pending_entries_safely(
         )
 
 
-def update_reports_from_chunk(buffer: MessageBuffer, chunk: Dict[str, Any]) -> None:
-    if chunk.get("investment_debate_state"):
-        debate_state = chunk["investment_debate_state"]
-        bull_hist = debate_state.get("bull_history", "").strip()
-        bear_hist = debate_state.get("bear_history", "").strip()
-        judge = debate_state.get("judge_decision", "").strip()
-
-        if bull_hist or bear_hist:
-            for agent in ["Bull Researcher", "Bear Researcher", "Research Manager"]:
-                buffer.update_agent_status(agent, "in_progress")
-        if bull_hist:
-            buffer.update_report_section(
-                "investment_plan", f"### Bull Researcher Analysis\n{bull_hist}"
-            )
-        if bear_hist:
-            buffer.update_report_section(
-                "investment_plan", f"### Bear Researcher Analysis\n{bear_hist}"
-            )
-        if judge:
-            buffer.update_report_section(
-                "investment_plan", f"### Research Manager Decision\n{judge}"
-            )
-            for agent in ["Bull Researcher", "Bear Researcher", "Research Manager"]:
-                buffer.update_agent_status(agent, "completed")
-            buffer.update_agent_status("Trader", "in_progress")
-
-    if chunk.get("trader_investment_plan"):
-        buffer.update_report_section("trader_investment_plan", chunk["trader_investment_plan"])
-        buffer.update_agent_status("Trader", "completed")
-        buffer.update_agent_status("Aggressive Analyst", "in_progress")
-
-    if chunk.get("risk_debate_state"):
-        risk_state = chunk["risk_debate_state"]
-        risk_updates = [
-            ("aggressive_history", "Aggressive Analyst", "### Aggressive Analyst Analysis"),
-            ("conservative_history", "Conservative Analyst", "### Conservative Analyst Analysis"),
-            ("neutral_history", "Neutral Analyst", "### Neutral Analyst Analysis"),
-        ]
-        for state_key, agent, heading in risk_updates:
-            history = risk_state.get(state_key, "").strip()
-            if history:
-                if buffer.agent_status.get(agent) != "completed":
-                    buffer.update_agent_status(agent, "in_progress")
-                buffer.update_report_section("final_trade_decision", f"{heading}\n{history}")
-
-        judge = risk_state.get("judge_decision", "").strip()
-        if judge:
-            buffer.update_agent_status("Portfolio Manager", "in_progress")
-            buffer.update_report_section(
-                "final_trade_decision", f"### Portfolio Manager Decision\n{judge}"
-            )
-            for agent in [
-                "Aggressive Analyst",
-                "Conservative Analyst",
-                "Neutral Analyst",
-                "Portfolio Manager",
-            ]:
-                buffer.update_agent_status(agent, "completed")
-
-
 def compact_final_state(final_state: Dict[str, Any]) -> Dict[str, Any]:
     from tradingagents.memory.publication import validate_completed_memory
 
@@ -626,15 +568,18 @@ def run(payload: Dict[str, Any]) -> None:
                 buffer, stats_handler, started_at, output_quality=quality, evidence_bundle=evidence
             )
             final_state.update(
-                {key: value for key, value in chunk.items() if key != "analyst_started"}
+                {
+                    key: value
+                    for key, value in chunk.items()
+                    if key not in {"analyst_started", "agent_started"}
+                }
             )
             final_state["output_quality"] = quality
             if evidence:
                 final_state["evidence_bundle"] = evidence
 
         decision = run_rating(final_state)
-        for agent in list(buffer.agent_status.keys()):
-            buffer.update_agent_status(agent, "completed")
+        finish_agent_statuses(buffer)
         published_final = public_report_copy(final_state, secrets=secrets)
         for section in list(buffer.report_sections.keys()):
             if section in published_final:

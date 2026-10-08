@@ -6,7 +6,7 @@ from collections import deque
 
 # Create a deque to store recent messages with a maximum length
 class MessageBuffer:
-    # Fixed teams that always run (not user-selectable)
+    # Fixed teams eligible to run after the input check (not user-selectable)
     FIXED_AGENTS = {
         "Research Team": ["Bull Researcher", "Bear Researcher", "Research Manager"],
         "Trading Team": ["Trader"],
@@ -223,15 +223,43 @@ def update_analyst_statuses(message_buffer, chunk, wall_time_tracker=None):
             if wall_time_tracker is not None:
                 wall_time_tracker.mark_started(key)
                 wall_time_tracker.mark_completed(key)
-    if (
-        selected
-        and all(
-            message_buffer.agent_status.get(ANALYST_AGENT_NAMES[key]) == "completed"
-            for key in selected
-        )
-        and message_buffer.agent_status.get("Bull Researcher") == "pending"
+    if chunk.get("agent_started"):
+        message_buffer.update_agent_status(chunk["agent_started"], "in_progress")
+
+
+def finish_agent_statuses(buffer):
+    """Unexecuted roles are absent, not fabricated deliveries, in saved progress."""
+    for agent, status in list(buffer.agent_status.items()):
+        if status == "pending":
+            del buffer.agent_status[agent]
+
+
+def update_reports_from_chunk(buffer, chunk):
+    """Project actual deliveries identically in desktop and terminal displays."""
+    debate = chunk.get("investment_debate_state") or {}
+    for field, agent, heading in (
+        ("bull_history", "Bull Researcher", "Bull Researcher Analysis"),
+        ("bear_history", "Bear Researcher", "Bear Researcher Analysis"),
+        ("judge_decision", "Research Manager", "Research Manager Decision"),
     ):
-        message_buffer.update_agent_status("Bull Researcher", "in_progress")
+        text = debate.get(field, "").strip()
+        if text:
+            buffer.update_report_section("investment_plan", f"### {heading}\n{text}")
+            buffer.update_agent_status(agent, "completed")
+    if chunk.get("trader_investment_plan"):
+        buffer.update_report_section("trader_investment_plan", chunk["trader_investment_plan"])
+        buffer.update_agent_status("Trader", "completed")
+    risk = chunk.get("risk_debate_state") or {}
+    for field, agent, heading in (
+        ("aggressive_history", "Aggressive Analyst", "Aggressive Analyst Analysis"),
+        ("conservative_history", "Conservative Analyst", "Conservative Analyst Analysis"),
+        ("neutral_history", "Neutral Analyst", "Neutral Analyst Analysis"),
+        ("judge_decision", "Portfolio Manager", "Portfolio Manager Decision"),
+    ):
+        text = risk.get(field, "").strip()
+        if text:
+            buffer.update_report_section("final_trade_decision", f"### {heading}\n{text}")
+            buffer.update_agent_status(agent, "completed")
 
 
 def extract_content_string(content):

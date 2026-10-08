@@ -330,7 +330,7 @@ class TradingAgentsGraph:
             [
                 "analysts=" + ",".join(self.selected_analysts),
                 f"asset={asset_type}",
-                "layout=parallel-v5-evidence-v1-memory-v2-readiness-v1-effective-request-v1",
+                "layout=parallel-v6-early-input-gate-evidence-v1-memory-v2-readiness-v1-effective-request-v1",
                 "code=" + _source_code_sha256(Path(tradingagents.__file__).parent)[:16],
                 f"settings={digest}",
             ]
@@ -785,7 +785,11 @@ class TradingAgentsGraph:
                         message.pretty_print()
                 if state:
                     final_state.update(
-                        {key: value for key, value in state.items() if key != "analyst_started"}
+                        {
+                            key: value
+                            for key, value in state.items()
+                            if key not in {"analyst_started", "agent_started"}
+                        }
                     )
         else:
             ledger = self._ledger_for_state(initial)
@@ -819,10 +823,21 @@ class TradingAgentsGraph:
             stream = context.run(self.graph.stream, graph_input, subgraphs=True, **args)
             while (step := context.run(next, stream, None)) is not None:
                 namespace, mode, chunk = step
-                if mode == "custom" and isinstance(chunk, dict) and chunk.get("analyst"):
-                    agent = chunk["analyst"]
-                    if chunk.get("analyst_started"):
-                        event = ([], {"analyst_started": agent})
+                if (
+                    mode == "custom"
+                    and isinstance(chunk, dict)
+                    and (chunk.get("analyst") or chunk.get("agent"))
+                ):
+                    agent = chunk.get("analyst") or chunk["agent"]
+                    if chunk.get("analyst_started") or chunk.get("agent_started"):
+                        event = (
+                            [],
+                            {
+                                "analyst_started"
+                                if chunk.get("analyst_started")
+                                else "agent_started": agent
+                            },
+                        )
                         yield (*event, agent) if include_agent else event
                     else:
                         messages, report = chunk.get("messages", []), chunk.get("report")
