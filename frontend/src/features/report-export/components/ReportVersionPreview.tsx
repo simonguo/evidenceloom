@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ReportVersion, SystemLanguage, TaskOrigin } from "@/lib/types";
 import { ReportMarkdown } from "@/components/task-center/components/ReportMarkdown";
-import { buildReportPreview } from "../lib/report-document";
+import { buildReportPreview } from "../lib/report-content";
 import { useSavedReportCitations } from "../hooks/useSavedReportCitations";
 import { navigateSavedEvidence, remarkSavedReportCitations, savedEvidenceHref } from "../lib/saved-report-citations";
 import type { SavedEvidenceNavigation, SavedReportCitations } from "../lib/saved-report-citations";
@@ -45,9 +45,11 @@ function SavedReportSection({ section, primary = false, citations, language, rat
 }) {
   const [open, setOpen] = useState(primary);
   const markdown = useMemo(() => {
+    if (!primary && !open) return null;
+    const content = section.readContent();
     const plugins = section.id === "risk-and-portfolio" ? decisionReportPlugins(rating) : [];
     const Markdown = section.id === "risk-and-portfolio" ? DecisionReportReading : ReportMarkdown;
-    return <Markdown content={section.content} language={language} identity={section.content} remarkPlugins={citations ? [...plugins, [remarkSavedReportCitations, citations]] : plugins} components={citations ? {
+    return <Markdown content={content} language={language} identity={content} remarkPlugins={citations ? [...plugins, [remarkSavedReportCitations, citations]] : plugins} components={citations ? {
             a: ({ node, href, children, ...props }) => {
               const recordId = node?.properties["dataEvidenceId"] ?? node?.properties["data-evidence-id"];
               const target = typeof recordId === "string" ? citations.targets.get(recordId) : undefined;
@@ -64,7 +66,7 @@ function SavedReportSection({ section, primary = false, citations, language, rat
               }}>{children}</a>;
             },
           } : undefined} />;
-  }, [section.id, section.content, citations, language, rating, onNavigateEvidence]);
+  }, [section, primary, open, citations, language, rating, onNavigateEvidence]);
   const report = (primary || open) && markdown;
   const className = primary ? "py-2" : "rounded-lg border border-zinc-800 p-4";
   return primary ? <section className={className} aria-label={section.title}>{report}</section>
