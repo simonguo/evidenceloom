@@ -1,24 +1,35 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getRuntimeAdapter } from "@/lib/runtime";
 import type { AnalysisTask, ReportVersion, SystemLanguage } from "@/lib/types";
 import type { ExportFormat } from "../types";
 
-export function useReportExport(task: AnalysisTask, language: SystemLanguage) {
+export type ReportVersionSelection = {
+  versionId?: string;
+  onSelect: (versionId: string) => void;
+};
+
+export function useReportExport(task: AnalysisTask, language: SystemLanguage, selection?: ReportVersionSelection) {
   const versions = useMemo(
     () => [...task.reportVersions].sort((a, b) => b.versionNumber - a.versionNumber),
     [task.reportVersions],
   );
-  const [selectedVersionId, setSelectedVersionId] = useState(versions[0]?.id ?? "");
+  const [localVersionId, setLocalVersionId] = useState(versions[0]?.id ?? "");
+  const selectedVersionId = selection ? selection.versionId ?? "" : localVersionId;
+  const onSelect = selection?.onSelect;
+  const setSelectedVersionId = useCallback((id: string) => {
+    if (onSelect) onSelect(id);
+    else setLocalVersionId(id);
+  }, [onSelect]);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    if (!versions.some((version) => version.id === selectedVersionId)) {
+    if (selectedVersionId !== (versions[0]?.id ?? "") && !versions.some((version) => version.id === selectedVersionId)) {
       setSelectedVersionId(versions[0]?.id ?? "");
     }
-  }, [selectedVersionId, versions]);
+  }, [selectedVersionId, versions, setSelectedVersionId]);
 
   const selectedVersion = versions.find((version) => version.id === selectedVersionId) ?? versions[0];
 

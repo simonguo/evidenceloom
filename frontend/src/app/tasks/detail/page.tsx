@@ -42,7 +42,8 @@ export default function Page() {
 
 function TaskDetailRouteContent() {
   const searchParams = useSearchParams();
-  return <TaskDetailPage taskId={searchParams.get("id") ?? ""} />;
+  const taskId = searchParams.get("id") ?? "";
+  return <TaskDetailPage key={taskId} taskId={taskId} />;
 }
 
 function TaskDetailPage({ taskId }: { taskId: string }) {
@@ -69,6 +70,8 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   const deletionAttemptRef = useRef<{ selection: { taskId: string; identity: object | string | undefined } } | null>(null);
   const historyNavigationRef = useRef<typeof selectionRef.current | null>(null);
   if (selectionRef.current.taskId !== taskId || selectionRef.current.identity !== identity) selectionRef.current = { taskId, identity };
+  const currentSelection = selectionRef.current;
+  const [reportSelection, setReportSelection] = useState<{ scope: typeof currentSelection; versionId: string }>();
   const activeReports = Object.entries(task?.reportSections ?? {}).filter(([, content]) => Boolean(content));
 
   useEffect(() => {
@@ -275,7 +278,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
               if (node && historyNavigationRef.current === selectionRef.current) {
                 historyNavigationRef.current = null; node.focus(); node.scrollIntoView?.({ block: "start" });
               }
-            }} className="mt-5 scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Suspense fallback={<TaskPanelLoading label={zh ? "正在加载报告…" : "Loading reports…"} />}><ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} /></Suspense></div>
+            }} className="mt-5 scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Suspense fallback={<TaskPanelLoading label={zh ? "正在加载报告…" : "Loading reports…"} />}><ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} selection={{ versionId: reportSelection?.scope === currentSelection ? reportSelection.versionId : undefined, onSelect: versionId => setReportSelection({ scope: currentSelection, versionId }) }} /></Suspense></div>
           ) : activeTopTab === "details" ? (
             <section className="mt-5 space-y-5" aria-labelledby="task-technical-heading">
               <div className="flex flex-wrap items-center justify-between gap-3">

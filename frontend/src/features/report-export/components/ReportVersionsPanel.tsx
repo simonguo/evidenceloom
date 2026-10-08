@@ -8,7 +8,7 @@ import { SavedReportHeader } from "./SavedReportHeader";
 import type { AnalysisTask, GlobalSettings, SystemLanguage } from "@/lib/types";
 import type { NumericReview } from "@/features/numeric-review/types";
 import type { ReviewAttachment } from "@/features/memory/types";
-import { useReportExport } from "../hooks/useReportExport";
+import { useReportExport, type ReportVersionSelection } from "../hooks/useReportExport";
 import { ReportVersionPreview } from "./ReportVersionPreview";
 import { savedEvidenceScope, type SavedEvidenceNavigation } from "../lib/saved-report-citations";
 import { EvidenceVerificationScope } from "@/features/evidence/hooks/EvidenceVerificationScope";
@@ -21,6 +21,7 @@ export function ReportVersionsPanel({
   onReviews,
   onNumericReviews,
   beginReview,
+  selection,
 }: {
   task: AnalysisTask;
   language: SystemLanguage;
@@ -28,6 +29,7 @@ export function ReportVersionsPanel({
   onNumericReviews?: (taskId: string, versionId: string, reviews: NumericReview[], action?: unknown) => Promise<void>;
   onReviews?: (taskId: string, versionId: string, reviews: ReviewAttachment[], action?: unknown) => Promise<void>;
   beginReview?: (task: AnalysisTask, versionId: string) => unknown;
+  selection?: ReportVersionSelection;
 }) {
   const {
     versions,
@@ -36,7 +38,7 @@ export function ReportVersionsPanel({
     exporting,
     message,
     exportVersion,
-  } = useReportExport(task, language);
+  } = useReportExport(task, language, selection);
   const zh = language === "zh";
   const previewRef = useRef<HTMLDetailsElement>(null);
   const toolHeadingRef = useRef<HTMLHeadingElement>(null);
