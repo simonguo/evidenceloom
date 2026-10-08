@@ -23,7 +23,7 @@ describe("queue cleanup acknowledgement and retry controls", () => {
   let root: Root, container: HTMLDivElement, queue: ReturnType<typeof useTaskQueueController>, tasks: AnalysisTask[];
   let initial: AnalysisTask[], runs: Map<string, ReturnType<typeof deferred>>, handlers: Map<string, (event: AnalysisEvent) => void>;
   let adapter: RuntimeAdapter;
-  let storageReady: boolean, blockedQueueNotice: string | undefined;
+  let storageReady: boolean, admissionReady: boolean, blockedQueueNotice: string | undefined;
   const events = vi.fn(), notice = vi.fn(), persist = vi.fn();
   const settings = { ...defaultGlobalSettings(), systemLanguage: "en" as const };
   function Harness() {
@@ -32,7 +32,7 @@ describe("queue cleanup acknowledgement and retry controls", () => {
       runtimeAdapterRef: { current: adapter }, persistTask: persist, onEvent: (id, event) => {
         events(id, event);
         if (event.type === "completed") setTasks((current) => current.map((task) => task.id === id ? { ...task, status: "completed" } : task));
-      }, setNotice: notice, storageReady, blockedQueueNotice });
+      }, setNotice: notice, storageReady, admissionReady, blockedQueueNotice });
     return createElement(TaskQueuePanel, { runningTask: queue.runningTask, queuedTasks: queue.queuedTasks,
       cleanupFailedTask: queue.cleanupFailedTask, cleanupRetrying: queue.cleanupRetrying, stopping: queue.stopping,
       language: "en", onStop: queue.stopRunningTask, onRetryCleanup: () => { void queue.retryCleanup(); },
@@ -43,7 +43,7 @@ describe("queue cleanup acknowledgement and retry controls", () => {
     vi.stubGlobal("crypto", webcrypto); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     initial = [queued("owned-first", 1), queued("owned-second", 2)]; runs = new Map(); handlers = new Map();
     events.mockReset(); notice.mockReset(); persist.mockReset();
-    storageReady = true; blockedQueueNotice = undefined;
+    storageReady = true; admissionReady = true; blockedQueueNotice = undefined;
     adapter = { runAnalysis: vi.fn((id, _payload, callback) => {
       const run = deferred(); runs.set(id, run); handlers.set(id, callback); return run.promise;
     }), stopAnalysis: vi.fn().mockResolvedValue(undefined) } as unknown as RuntimeAdapter;
@@ -58,6 +58,16 @@ describe("queue cleanup acknowledgement and retry controls", () => {
     expect(notice).toHaveBeenLastCalledWith(reason ?? createTranslator("en")("taskStorageUnconfirmed"));
     expect(tasks[0].status).toBe("error"); expect(tasks[0].error).toBe("Previous model request failed.");
     expect(persist).not.toHaveBeenCalled(); expect(adapter.runAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("starts the selected first task after a saved queue rearrangement", async () => {
+    admissionReady = false; await mount();
+    await act(async () => queue.moveQueuedTask("owned-second", "up"));
+    expect(queue.queuedTasks.map((task) => task.id)).toEqual(["owned-second", "owned-first"]);
+    expect(adapter.runAnalysis).not.toHaveBeenCalled();
+    admissionReady = true; await mount();
+    expect(adapter.runAnalysis).toHaveBeenCalledTimes(1);
+    expect(queue.runningTask?.id).toBe("owned-second");
   });
 
   it("keeps stopping visible and the queue paused until stop acknowledgement", async () => {

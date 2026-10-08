@@ -34,6 +34,8 @@ The tested native executable SHA-256 is `ff0c1558e4edb931c9ea183f28d14af057fdfe0
 
 These local checks do not exercise live Tauri IPC, OS credentials, real model/data providers, Windows or packaged desktop UI. Two passing timing-dependent matrices do not establish absence of all concurrency defects; the controlled regressions establish the specific publication failures addressed here. Legacy null queue-order initialization remains a separate open issue. The broader product objective remains open.
 
+Subsequent work: the [queue publication fix](2026-10-08-queue-order-publication.md) addresses the legacy initialization race within a frontend lifetime and records its separate crash/restart limitation.
+
 ## Local evidence
 
 Owned root: `/private/var/folders/6p/hnp54csx5xb9nwgd2v5hvjdh0000gn/T/evidenceloom-recovery-validation-3hv5q3hn/artifacts-refresh`.

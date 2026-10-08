@@ -92,6 +92,7 @@ describe("desktop task mutation boundaries through the actual provider", () => {
   let saveGate: ReturnType<typeof deferred> | undefined, saveEntered: ReturnType<typeof deferred>;
   let recovery: ReturnType<typeof transportFixture> | undefined;
   const actions: Promise<unknown>[] = [];
+  const saveTaskGates = new Map<string, ReturnType<typeof deferred<void>>>();
   function Consumer() { center = useTaskCenter(); return createElement("p", { "data-notice": true }, center.notice); }
   function commands(command: string) { return ipc.invoke.mock.calls.filter(([name]) => name === command); }
   async function mount() {
@@ -100,7 +101,7 @@ describe("desktop task mutation boundaries through the actual provider", () => {
   }
   beforeEach(() => {
     store = ownedStore([]); recovery = undefined; failBootstrap = false; loseDeleteAck = false; loseDeleteBeforeCommit = false; loseSaveBeforeCommit = false; loseImportBeforeCommit = false; sqlOnlyClear = false; allowScriptedRun = false; pendingScriptedWorker = false; listener = undefined; queryGate = undefined;
-    saveGate = undefined; saveEntered = deferred(); actions.length = 0;
+    saveGate = undefined; saveEntered = deferred(); actions.length = 0; saveTaskGates.clear();
     vi.stubGlobal("crypto", webcrypto); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); localStorage.clear();
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: { invoke: (name: string, args?: Record<string, unknown>) => ipc.invoke(name, args) }, configurable: true });
     ipc.listen.mockReset().mockImplementation(async (_channel, handler) => { listener = handler; return vi.fn(); });
@@ -120,6 +121,7 @@ describe("desktop task mutation boundaries through the actual provider", () => {
       if (command === "load_desktop_data") { if (failBootstrap) throw new Error("Owned bootstrap unavailable"); return store.snapshot(); }
       if (command === "save_desktop_task") {
         saveEntered.resolve(); const captured = structuredClone(args); if (saveGate) await saveGate.promise;
+        await saveTaskGates.get(captured.request?.task?.id)?.promise;
         if (loseSaveBeforeCommit) throw new Error("Owned save acknowledgement unavailable");
         if (captured.request) return store.apply(captured.request);
         store.legacySave(captured.task); return;
@@ -147,7 +149,7 @@ describe("desktop task mutation boundaries through the actual provider", () => {
     element = document.createElement("div"); document.body.appendChild(element); root = createRoot(element);
   });
   afterEach(async () => {
-    saveGate?.resolve();
+    saveGate?.resolve(); saveTaskGates.forEach((gate) => gate.resolve());
     await act(async () => { await Promise.allSettled(actions); });
     await act(async () => root.unmount()); element.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
   });
@@ -158,6 +160,41 @@ describe("desktop task mutation boundaries through the actual provider", () => {
     await mount(); await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
     expect(commands("reserve_analysis")).toHaveLength(0); expect(commands("save_desktop_task")).toHaveLength(0);
     expect(center.notice).not.toBe("");
+  });
+  function legacyQueue() {
+    return ["first", "second"].map((name, index) => ({
+      ...createEmptyTask({ ...defaultTaskDraft(), ticker: "FICT", instrumentName: "Owned queue fixture", analysisDate: "2026-08-01" }, `legacy-${name}`),
+      status: "queued" as const, queueOrder: null, queuedAt: `2026-08-01T00:00:0${index}.000Z`,
+    }));
+  }
+  it("waits for all legacy queue positions to publish when the later task saves first", async () => {
+    const [first, second] = legacyQueue(); store = ownedStore([second, first]);
+    const delayed = deferred(); saveTaskGates.set(first.id, delayed);
+    await mount();
+    await vi.waitFor(async () => { await act(async () => {}); expect(center.getTask(second.id)?.queueOrder).toBe(2); });
+    expect.soft(center.getTask(first.id)?.queueOrder).toBeNull();
+    expect(center.getQueuePosition(first.id)).toBe(1); expect(center.getQueuePosition(second.id)).toBe(2);
+    await act(async () => center.moveQueuedTask(second.id, "up"));
+    expect(center.notice).toBe(createTranslator("en")("queueOrderSaving"));
+    expect(commands("save_desktop_task")).toHaveLength(2);
+    expect.soft(commands("reserve_analysis")).toHaveLength(0);
+    await act(async () => delayed.resolve());
+    await vi.waitFor(async () => { await act(async () => {}); expect(commands("reserve_analysis").length).toBeGreaterThan(0); });
+    expect(JSON.parse(commands("reserve_analysis")[0][1].requestJson).expectedHead.taskId).toBe(first.id);
+  });
+  it("keeps legacy ordering blocked after an unknown save and resumes through storage confirmation", async () => {
+    const [first, second] = legacyQueue(); store = ownedStore([second, first]); loseSaveBeforeCommit = true;
+    await mount();
+    await vi.waitFor(async () => { await act(async () => {}); expect(center.storageState).toBe("unknown"); expect(commands("save_desktop_task")).toHaveLength(2); });
+    expect.soft(commands("reserve_analysis")).toHaveLength(0);
+    // Simulate late commits of the original packets, then use the visible retry control.
+    const originals = commands("save_desktop_task").map(([, args]) => args.request);
+    originals.forEach((request) => store.apply(request)); loseSaveBeforeCommit = false;
+    const retry = [...element.querySelectorAll("button")].find((button) => button.textContent === "Retry task storage confirmation");
+    expect(retry).toBeDefined(); await act(async () => retry!.click());
+    await vi.waitFor(async () => { await act(async () => {}); expect(commands("reserve_analysis").length).toBeGreaterThan(0); });
+    expect(JSON.parse(commands("reserve_analysis")[0][1].requestJson).expectedHead.taskId).toBe(first.id);
+    expect(commands("save_desktop_task")).toHaveLength(2);
   });
   it("does not dispatch or announce confirmed creation before the initial SQL acknowledgement", async () => {
     await mount(); saveGate = deferred(); let resultObserved = false;

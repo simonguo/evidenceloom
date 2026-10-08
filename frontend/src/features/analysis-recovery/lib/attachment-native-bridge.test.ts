@@ -113,9 +113,7 @@ it.skipIf(!executable).each(["same-realm-stop", "fresh-realm-stop", "completion-
       const saved = ensureLegacyReportVersion({ ...queued, status: "completed", reportSections: { market_report: "Historical report retained through attachment." } });
       retainedVersionId = saved.reportVersions[0].id;
       Reflect.deleteProperty(saved.reportVersions[0], "evaluationReviews"); Reflect.deleteProperty(saved.reportVersions[0], "numericReviews");
-      await bridge.invoke("save_desktop_task", { request: { protocolVersion: 1, requestId: crypto.randomUUID(), collection: snapshot.storage.collection, operation: "update", expectedHead: snapshot.storage.heads.find(head => head.taskId === queued.id), task: { ...queued, queueOrder: 1, reportVersions: saved.reportVersions } } });
-      const next = snapshot.tasks.find(task => task.id !== queued.id)!;
-      await bridge.invoke("save_desktop_task", { request: { protocolVersion: 1, requestId: crypto.randomUUID(), collection: snapshot.storage.collection, operation: "update", expectedHead: snapshot.storage.heads.find(head => head.taskId === next.id), task: { ...next, queueOrder: 2 } } });
+      await bridge.invoke("save_desktop_task", { request: { protocolVersion: 1, requestId: crypto.randomUUID(), collection: snapshot.storage.collection, operation: "update", expectedHead: snapshot.storage.heads.find(head => head.taskId === queued.id), task: { ...queued, reportVersions: saved.reportVersions } } });
     }
     await bridge.invoke("fixture_mode", { mode: scenario === "completion-listener-gap" ? "controlled_safe" : "waiting" });
     await mount(false); await condition(() => requests().filter((r) => r.command === "start_analysis").length === 1);
@@ -130,6 +128,7 @@ it.skipIf(!executable).each(["same-realm-stop", "fresh-realm-stop", "completion-
     await act(async () => {
       const observed = readRuntime(await bridge.invoke("query_analysis_runtime", { requestJson: protocol }));
       expect(observed.owner).not.toBeNull(); original = observed.owner!;
+      if (scenario === "completion-listener-gap") expect(original.origin.taskId).toBe("fiction");
       if (scenario !== "completion-listener-gap") await releaseWorker();
     });
     const nextTaskId = initialTaskIds.find((id) => id !== original.origin.taskId)!;
