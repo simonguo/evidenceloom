@@ -65,22 +65,24 @@ export function loadTasks(): AnalysisTask[] {
 
 export function saveTasks(tasks: AnalysisTask[]) {
   if (typeof window === "undefined") return;
-  assertRetainedNumericAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
-  assertRetainedIdentityAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
-  assertRetainedMemoryAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
+  assertStoredAuthority(tasks);
   const safe = normalizeIdentityTasks(normalizeNumericTasks(normalizeReadinessTasks(normalizeMemoryTasks(tasks.map(normalizeTaskOutputQuality).map(normalizeTaskEvidence)))));
-  assertRetainedNumericAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], safe);
-  assertRetainedIdentityAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], safe);
-  assertRetainedMemoryAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], safe);
+  assertStoredAuthority(safe);
   window.localStorage.setItem(tasksStorageKey, JSON.stringify(safe));
 }
 
 export async function saveVerifiedTasks(tasks: AnalysisTask[]) {
-  if (typeof window !== "undefined") assertRetainedNumericAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
-  if (typeof window !== "undefined") assertRetainedIdentityAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
-  if (typeof window !== "undefined") assertRetainedMemoryAuthority(readJson<AnalysisTask[]>(tasksStorageKey) ?? [], tasks);
+  if (typeof window !== "undefined") assertStoredAuthority(tasks);
   const safe = await verifyResearchTasks(tasks);
   saveTasks(safe);
+}
+
+function assertStoredAuthority(tasks: AnalysisTask[]) {
+  // Share one snapshot within a checkpoint; re-read after asynchronous verification.
+  const stored = readJson<AnalysisTask[]>(tasksStorageKey) ?? [];
+  assertRetainedNumericAuthority(stored, tasks);
+  assertRetainedIdentityAuthority(stored, tasks);
+  assertRetainedMemoryAuthority(stored, tasks);
 }
 
 export function loadLegacyDesktopData(): LegacyDesktopData {
