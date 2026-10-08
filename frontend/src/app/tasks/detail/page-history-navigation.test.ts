@@ -64,6 +64,58 @@ describe("saved report navigation context", () => {
     expect(JSON.parse(control.saveTextExport.mock.calls[0][0].content).report.id).toBe("a-1");
   });
 
+  it("restores opened research and full reasoning across task views without retaining hidden report DOM", async () => {
+    const task = { ...tasks[0], reportVersions: tasks[0].reportVersions.map(version => ({ ...version, reportSections: {
+      final_trade_decision: `**Executive Summary**: Wait for confirmation.\n\n**Investment Thesis**: ${"Detailed reasoning. ".repeat(100)} END-OF-SAVED-REASONING`,
+      market_report: `SAVED-MARKET-${version.id}`, news_report: "UNOPENED-NEWS",
+    } })) };
+    visible.set(task.id, task); identities.set(task, {});
+    const original = JSON.stringify(task);
+    const disclosure = (label: string) => [...container.querySelectorAll("details")].find(node => node.querySelector(":scope > summary")?.textContent === label)!;
+    const expand = (label: string) => act(async () => { const node = disclosure(label); node.open = true; node.dispatchEvent(new Event("toggle")); });
+    await render(); await history();
+    await expand("Read full analysis"); await expand("Market Analysis"); await click("Read full reasoning and risks");
+    const originalBody = container.querySelector("#selected-report-body")!;
+    expect(container.textContent).toContain("END-OF-SAVED-REASONING");
+    for (const view of ["Decision", "Research"]) {
+      await click(view);
+      expect(originalBody.isConnected).toBe(false);
+      expect(container.querySelector("#selected-report-body")).toBeNull();
+      expect(container.textContent).not.toContain("SAVED-MARKET-a-2");
+      expect(container.textContent).not.toContain("END-OF-SAVED-REASONING");
+      await history();
+      expect(disclosure("Read full analysis").open).toBe(true);
+      expect(disclosure("Market Analysis").open).toBe(true);
+      expect(disclosure("News Analysis").open).toBe(false);
+      expect(container.textContent).toContain("SAVED-MARKET-a-2");
+      expect(container.textContent).toContain("END-OF-SAVED-REASONING");
+      expect(container.textContent).not.toContain("UNOPENED-NEWS");
+    }
+    for (const id of ["a-1", "a-2"]) {
+      await act(async () => { select().value = id; select().dispatchEvent(new Event("change", { bubbles: true })); });
+      expect(disclosure("Read full analysis").open).toBe(false);
+      expect(container.textContent).not.toContain("SAVED-MARKET-");
+      expect(container.textContent).not.toContain("END-OF-SAVED-REASONING");
+    }
+    expect(JSON.stringify(task)).toBe(original);
+  });
+
+  it("clears reading preferences for a recreated task even when it reuses the same report objects", async () => {
+    const task = { ...tasks[0], reportVersions: tasks[0].reportVersions.map(version => ({ ...version, reportSections: {
+      final_trade_decision: "Saved conclusion", market_report: "Owned saved research",
+    } })) };
+    visible.set(task.id, task); identities.set(task, {});
+    await render(); await history();
+    const expand = container.querySelector<HTMLDetailsElement>('details:has(> summary.text-sky-300)')!;
+    await act(async () => { expand.open = true; expand.dispatchEvent(new Event("toggle")); });
+    expect(container.querySelector('[aria-label="Market Analysis"]')).not.toBeNull();
+    await click("Decision");
+    const recreated = { ...task }; identities.set(recreated, {}); visible.set(task.id, recreated);
+    await render(); await history();
+    expect(container.querySelector('[aria-label="Market Analysis"]')).toBeNull();
+    expect(container.querySelector<HTMLDetailsElement>('details:has(> summary.text-sky-300)')?.open).toBe(false);
+  });
+
   it("starts a different task in its own decision view on the first committed frame", async () => {
     await render(); await history();
     await act(async () => { select().value = "a-1"; select().dispatchEvent(new Event("change", { bubbles: true })); });

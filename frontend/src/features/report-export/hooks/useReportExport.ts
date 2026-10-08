@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getRuntimeAdapter } from "@/lib/runtime";
 import type { AnalysisTask, ReportVersion, SystemLanguage } from "@/lib/types";
 import type { ExportFormat } from "../types";
+import { selectedReportVersion } from "../lib/selected-report";
 
 export type ReportVersionSelection = {
   versionId?: string;
@@ -31,7 +32,7 @@ export function useReportExport(task: AnalysisTask, language: SystemLanguage, se
     }
   }, [selectedVersionId, versions, setSelectedVersionId]);
 
-  const selectedVersion = versions.find((version) => version.id === selectedVersionId) ?? versions[0];
+  const selectedVersion = selectedReportVersion(versions, selectedVersionId);
 
   async function exportVersion(format: ExportFormat) {
     if (!selectedVersion || exporting) return;

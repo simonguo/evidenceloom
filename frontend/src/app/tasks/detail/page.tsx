@@ -2,7 +2,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, FileText, Loader2, MoreHorizontal, Play, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { agentTeams } from "@/lib/types";
@@ -18,6 +18,8 @@ import { useReportHistoryWarmup, warmReportHistory } from "@/features/report-exp
 import { DeferredReportVersionsPanel as ReportVersionsPanel } from "@/features/report-export/components/DeferredReportVersionsPanel";
 import { useTaskChart } from "@/components/charts/useTaskChart";
 import { TaskChartPanel } from "@/components/charts/TaskChartPanel";
+import { ReportReadingSession } from "@/features/report-export/hooks/ReportReadingSession";
+import { selectedReportVersion } from "@/features/report-export/lib/selected-report";
 
 const TaskRunDetails = dynamic(() => import("@/components/task-center/components/TaskRunDetails").then((module) => module.TaskRunDetails));
 
@@ -60,6 +62,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   const chart = useTaskChart({ enabled: hydrated && Boolean(task) && task?.origin !== "demo" && activeTopTab === "chart",
     symbol: task?.ticker ?? "", date: task?.analysisDate ?? "", settings, identity });
   const [reportSelection, setReportSelection] = useState<{ scope: typeof currentSelection; versionId: string }>();
+  const selectedReport = useMemo(() => selectedReportVersion(task?.reportVersions ?? [], reportSelection?.scope === currentSelection ? reportSelection.versionId : undefined), [task?.reportVersions, reportSelection, currentSelection]);
   const activeReports = Object.entries(task?.reportSections ?? {}).filter(([, content]) => Boolean(content));
 
   useEffect(() => {
@@ -229,6 +232,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
             </div>
         </TaskReportHeading>
         <div className="mt-4" ref={tabsRef}>
+          <ReportReadingSession identity={selectedReport} scope={currentSelection}>
           <TaskViewTabs items={topTabs} value={activeTopTab} label={zh ? "研究视图" : "Research views"} onChange={changeTab}>
           {activeTopTab === "overview" ? (
             <div className="mt-5"><TaskDecisionReport task={task} status={displayStatus} language={settings.systemLanguage} onHistory={openHistory} onResearch={() => changeTab("research")} /></div>
@@ -255,6 +259,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
             <TaskChartPanel chart={chart} date={task.analysisDate} language={settings.systemLanguage} />
           )}
           </TaskViewTabs>
+          </ReportReadingSession>
         </div>
       </section>
 
