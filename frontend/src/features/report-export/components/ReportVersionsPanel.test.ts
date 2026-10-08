@@ -20,6 +20,16 @@ describe("selected immutable report review", () => {
     await act(async () => { link.closest("details")!.open = true; link.click(); });
   }
 
+  async function clickExport(button: HTMLButtonElement) {
+    const count = saveTextExport.mock.calls.length;
+    await act(async () => button.click());
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(saveTextExport).toHaveBeenCalledTimes(count + 1);
+      expect(container.textContent).toMatch(/Report downloaded|报告已下载/);
+    });
+  }
+
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("crypto", webcrypto);
@@ -124,7 +134,7 @@ describe("selected immutable report review", () => {
     expect(container.textContent).toContain("Text fallback · format unvalidated");
 
     const exportButton = [...container.querySelectorAll("button")].find((button) => button.textContent === "Markdown")!;
-    await act(async () => exportButton.click());
+    await clickExport(exportButton);
     const request = saveTextExport.mock.calls[0][0];
     expect(request.content).toContain("First frozen report.");
     expect(request.content).not.toContain("Second frozen report.");
@@ -147,7 +157,7 @@ describe("selected immutable report review", () => {
     expect(report().textContent).toContain("Frozen summary 1"); expect(report().textContent).not.toContain("END-1");
     expect(report().textContent).not.toContain("Frozen summary 2");
     const markdown = [...container.querySelectorAll("button")].find(button => button.textContent === "Markdown")!;
-    await act(async () => markdown.click());
+    await clickExport(markdown);
     expect(saveTextExport.mock.calls[0][0].content).toContain(task.reportVersions[0].reportSections.final_trade_decision);
     expect(saveTextExport.mock.calls[0][0].content).not.toContain("END-2");
     expect(JSON.stringify(task)).toBe(original);
@@ -171,7 +181,7 @@ describe("selected immutable report review", () => {
     expect(container.textContent).not.toContain("US500 → ^GSPC");
     expect(container.textContent).not.toContain("Later evaluation review");
     const json = [...container.querySelectorAll("button")].find((button) => button.textContent === "Report JSON")!;
-    await act(async () => json.click());
+    await clickExport(json);
     const exported = JSON.parse(saveTextExport.mock.calls[0][0].content);
     expect(exported.memory_bundle).toBeNull();
     expect(exported.evaluation_reviews).toEqual([]);
@@ -199,7 +209,7 @@ describe("selected immutable report review", () => {
     const selected = container.querySelector<HTMLSelectElement>("#report-version-select")!;
     expect(selected.value).toBe(versions[2].id);
     const markdown = [...container.querySelectorAll("button")].find((button) => button.textContent === "Markdown")!;
-    await act(async () => markdown.click());
+    await clickExport(markdown);
     expect(saveTextExport.mock.calls[0][0].content).toContain("FROZEN-3");
     expect(saveTextExport.mock.calls[0][0].content).not.toContain("FROZEN-1");
     await act(async () => { selected.value = versions[1].id; selected.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -208,7 +218,7 @@ describe("selected immutable report review", () => {
     expect(container.textContent).not.toContain("LIVE-NOT-SAVED"); expect(container.textContent).not.toContain("ARRIVING-LIVE");
     expect(comparison.textContent).toContain("FROZEN-1"); expect(comparison.textContent).toContain("FROZEN-3");
     expect(comparison.textContent).not.toContain("FROZEN-2");
-    await act(async () => markdown.click());
+    await clickExport(markdown);
     expect(saveTextExport.mock.calls[1][0].content).toContain("FROZEN-2");
     expect(saveTextExport.mock.calls[1][0].content).not.toContain("FROZEN-1");
     expect(saveTextExport.mock.calls[1][0].content).not.toContain("FROZEN-3");
@@ -244,7 +254,7 @@ describe("selected immutable report review", () => {
     await act(async () => { target.value = older.id; target.dispatchEvent(new Event("change", { bubbles: true })); });
     await act(async () => { target.value = latest.id; target.dispatchEvent(new Event("change", { bubbles: true })); });
     const json = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Report JSON")!;
-    await act(async () => json.click());
+    await clickExport(json);
     expect(JSON.parse(saveTextExport.mock.calls[0][0].content).report.id).toBe(latest.id);
     expect(JSON.stringify(retained)).toBe(frozen);
   });

@@ -146,6 +146,10 @@ describe("saved report citation navigation", () => {
       expect(container.querySelector('details[data-evidence-record-id]')).toBeNull();
       const menuLink = container.querySelector<HTMLAnchorElement>('a[href="#selected-report-evidence"]')!;
       await act(async () => { menuLink.closest("details")!.open = true; menuLink.click(); });
+      await vi.waitFor(async () => {
+        await act(async () => {});
+        expect(container.querySelector("#selected-report-evidence")).not.toBeNull();
+      });
       const technical = container.querySelector("#selected-report-evidence")!;
       expect(source()).toBeNull();
       expect(technical.textContent).toContain("Version and run metadata");

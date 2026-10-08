@@ -1,26 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IdentityInspector } from "@/features/source-identity/components/IdentityInspector";
-import { ArrowLeft, FileText, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { SavedReportToolsMenu, savedReportTools, type SavedReportView } from "./SavedReportToolsMenu";
+import { DeferredSavedReportTools } from "./DeferredSavedReportTools";
 import { SavedReportHeader } from "./SavedReportHeader";
 import type { AnalysisTask, GlobalSettings, SystemLanguage } from "@/lib/types";
-import { NumericReviewPanel } from "@/features/numeric-review/components/NumericReviewPanel";
 import type { NumericReview } from "@/features/numeric-review/types";
 import type { ReviewAttachment } from "@/features/memory/types";
-import { ReadinessInspector } from "@/features/research-readiness/components/ReadinessInspector";
-import { MemoryInspector } from "@/features/memory/components/MemoryInspector";
-import { useEvaluationReview } from "@/features/memory/hooks/useEvaluationReview";
 import { useReportExport } from "../hooks/useReportExport";
-import { OutputQualityPanel } from "@/features/output-quality/components/OutputQualityPanel";
 import { ReportVersionPreview } from "./ReportVersionPreview";
-import { EvidenceInspector } from "@/features/evidence/components/EvidenceInspector";
-import { ReportVersionComparison } from "./ReportVersionComparison";
 import { savedEvidenceScope, type SavedEvidenceNavigation } from "../lib/saved-report-citations";
 import { EvidenceVerificationScope } from "@/features/evidence/hooks/EvidenceVerificationScope";
 import { SavedReportSource, type SavedSourceRequest } from "./SavedReportSource";
-import { SavedReportMetadata } from "./SavedReportMetadata";
 
 export function ReportVersionsPanel({
   task,
@@ -78,10 +70,6 @@ export function ReportVersionsPanel({
     setSourceRequest(undefined);
     if (activeSource?.trigger.isConnected) activeSource.trigger.focus();
   };
-  const captureReview = beginReview && selectedVersion ? () => beginReview(task, selectedVersion.id) : undefined;
-  const saveReviews = onReviews ? captureReview ? (versionId: string, attachments: ReviewAttachment[], action?: unknown) => onReviews(task.id, versionId, attachments, action)
-    : (versionId: string, attachments: ReviewAttachment[]) => onReviews(task.id, versionId, attachments) : undefined;
-  const review = useEvaluationReview(selectedVersion, language, settings, saveReviews, captureReview);
 
   return (
     <section id="saved-report-versions" aria-label={zh ? "报告历史" : "Report history"} tabIndex={-1} className="scroll-mt-24 rounded-xl border border-zinc-800 bg-zinc-950/50 p-5 sm:p-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
@@ -103,29 +91,7 @@ export function ReportVersionsPanel({
             <h4 ref={toolHeadingRef} tabIndex={-1} className="text-base font-medium text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">{activeTool[language]}</h4>
             <button type="button" onClick={() => changeView("reading")} className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-sky-300 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><ArrowLeft className="size-4" aria-hidden="true" />{zh ? "返回报告" : "Back to report"}</button>
           </div>}
-          {checksOpen && <section id="selected-report-evidence" aria-label={zh ? "所选报告的技术详情" : "Technical details for the selected report"} className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <VersionFact label={zh ? "版本 ID" : "Version ID"} value={selectedVersion.id} />
-              <VersionFact label={zh ? "分析日期" : "Analysis Date"} value={selectedVersion.task.analysisDate} />
-              <VersionFact label={zh ? "运行配置" : "Run Manifest"} value={selectedVersion.run
-                ? `${selectedVersion.run.llmProvider} · ${selectedVersion.run.quickThinkLlm} / ${selectedVersion.run.deepThinkLlm}`
-                : (zh ? "历史版本未记录" : "Not recorded for this historical version")} />
-            </div>
-            <SavedReportMetadata taskId={task.id} version={selectedVersion} language={language} />
-            {selectedVersion.memoryBundle && onReviews && <ExportButton label={zh ? "读取保存的评估" : "Load saved evaluation"} icon={<FileText className="size-4" />} loading={review.loading} disabled={review.loading || Boolean(exporting) || Boolean(selectedVersion.memoryValidation)} onClick={() => void review.refresh()} />}
-            <OutputQualityPanel quality={selectedVersion.outputQuality} language={language} />
-            <EvidenceInspector key={`evidence:${selectedVersion.id}`} recordScope={savedEvidenceScope(task.id, selectedVersion.id)} bundle={selectedVersion.evidenceBundle} invalid={selectedVersion.evidenceValidation} reports={selectedVersion.reportSections} language={language} />
-              <IdentityInspector key={`identity:${selectedVersion.id}`} snapshot={selectedVersion} language={language} />
-              <ReadinessInspector snapshot={selectedVersion} language={language} />
-              <MemoryInspector snapshot={selectedVersion} language={language} />
-          </section>}
-
-          {numericOpen && <section id="selected-report-review" aria-label={zh ? "所选版本的数值审阅" : "Numeric review for the selected version"} className="space-y-3">
-            <NumericReviewPanel key={`numeric:${selectedVersion.id}`} taskId={task.id} version={selectedVersion} language={language} onSave={onNumericReviews} beginReview={captureReview} />
-          </section>}
-          {view === "comparison" && <section id="selected-report-comparison">
-            <ReportVersionComparison taskId={task.id} reportVersions={task.reportVersions} language={language} initiallyOpen />
-          </section>}
+          {view !== "reading" && <DeferredSavedReportTools task={task} version={selectedVersion} view={view} language={language} settings={settings} onReviews={onReviews} onNumericReviews={onNumericReviews} beginReview={beginReview} exporting={Boolean(exporting)} />}
         </div>
         </EvidenceVerificationScope>
       ) : (
@@ -134,42 +100,6 @@ export function ReportVersionsPanel({
         </div>
       )}
       {message && <p role="status" className="mt-3 break-words text-xs text-zinc-400">{message}</p>}
-      {review.message && <p role="status" className="mt-3 break-words text-xs text-zinc-400">{review.message}</p>}
     </section>
-  );
-}
-
-function ExportButton({
-  label,
-  icon,
-  loading,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  loading: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="inline-flex h-10 items-center gap-2 rounded-md border border-zinc-800 px-3 text-sm text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      {loading ? <Loader2 className="size-4 animate-spin" /> : icon}
-      {label}
-    </button>
-  );
-}
-
-function VersionFact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 rounded-lg border border-zinc-900 bg-zinc-950/50 p-3">
-      <div className="text-xs text-zinc-600">{label}</div>
-      <div className="mt-1 truncate text-sm text-zinc-300" title={value}>{value}</div>
-    </div>
   );
 }

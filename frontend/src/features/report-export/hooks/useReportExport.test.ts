@@ -51,6 +51,23 @@ describe("verified report export snapshot", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["html", "md", "json"] as const)("captures the selected report before loading the %s exporter", async (format) => {
+    const task = taskWithEvidence();
+    await act(async () => root.render(createElement(Session, { task })));
+    await act(async () => {
+      const pending = exportSelected(format);
+      task.id = "LATER-TASK";
+      task.origin = "analysis";
+      task.reportVersions[0].task.ticker = "LATER-TICKER";
+      task.reportVersions[0].reportSections.market_report = "LATER-PROSE";
+      await pending;
+    });
+    expect(saveTextExport).toHaveBeenCalledOnce();
+    expect(saveTextExport.mock.calls[0][0].suggestedName).toContain(fixture.instrument);
+    expect(saveTextExport.mock.calls[0][0].content).toContain("Original frozen report.");
+    expect(saveTextExport.mock.calls[0][0].content).not.toContain("LATER-");
+  });
+
   it.each(["html", "md", "json"] as const)("rejects corrupted evidence before saving %s", async (format) => {
     const task = taskWithEvidence();
     const bundle = task.reportVersions[0].evidenceBundle!;
