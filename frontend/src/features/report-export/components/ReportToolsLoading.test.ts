@@ -9,7 +9,7 @@ const loading = vi.hoisted(() => {
   const pending = new Promise<never>((_, fail) => { reject = fail; });
   return { pending, reject, attempts: 0 };
 });
-vi.mock("./SavedReportToolsContent", async () => { loading.attempts += 1; return loading.pending; });
+vi.mock("./SavedReportTechnicalTools", async () => { loading.attempts += 1; return loading.pending; });
 
 it("keeps reading and version selection usable while tools load or fail", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

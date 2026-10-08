@@ -19,6 +19,10 @@ describe("selected immutable report review", () => {
   async function openSection(id: string) {
     const link = container.querySelector<HTMLAnchorElement>(`a[href="${id}"]`)!;
     await act(async () => { link.closest("details")!.open = true; link.click(); });
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.querySelector(id)).not.toBeNull();
+    });
   }
 
   async function clickExport(button: HTMLButtonElement) {
@@ -56,7 +60,7 @@ describe("selected immutable report review", () => {
     };
     await render(); await select(reading(), "reading-2");
     await openSection("#selected-report-comparison");
-    await act(async () => { await import("./SavedReportToolsContent"); });
+    await act(async () => { await import("./SavedReportComparisonTools"); });
     expect(compared("Target").value).toBe("reading-2");
     expect(compared("Baseline").value).toBe("reading-1");
     await select(compared("Baseline"), "reading-3");
@@ -85,7 +89,7 @@ describe("selected immutable report review", () => {
     const saved = JSON.stringify(withHistory);
     await act(async () => root.render(createElement(ReportVersionsPanel, { task: withHistory, language })));
     expect(compare()).toBeDefined();
-    await act(async () => { compare()!.focus(); compare()!.click(); await import("./SavedReportToolsContent"); });
+    await act(async () => { compare()!.focus(); compare()!.click(); await import("./SavedReportComparisonTools"); });
     expect(container.querySelector("#selected-report-comparison select")).not.toBeNull();
     expect(document.activeElement?.tagName).toBe("H4");
     expect(document.activeElement?.textContent).toBe(label);
