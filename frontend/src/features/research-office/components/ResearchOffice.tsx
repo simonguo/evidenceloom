@@ -9,20 +9,20 @@ import type { TaskDisplayStatus } from "@/components/task-center/queue/task-disp
 import { agentLabel, agentRole, agentWorkStateLabel, teamLabel, taskDetailHref } from "@/components/task-center/utils";
 import { StatusPill } from "@/components/task-center/components/StatusPill";
 import { AgentProcessDrawer } from "@/components/task-center/components/AgentProcessDrawer";
+import { useOfficeRoleSelection } from "../hooks/useOfficeRoleSelection";
 import { officeColors, officeFocus, officeSeats } from "../lib/office-model";
 
 const OfficeScene = dynamic(() => import("./OfficeScene").then(module => module.OfficeScene), { ssr: false,
   loading: () => <div role="status" className="flex h-[440px] items-center justify-center text-sm text-slate-400 sm:h-[580px]">Loading 3D…</div> });
 
-export function ResearchOffice({ task, status, language }: { task: AnalysisTask; status: TaskDisplayStatus; language: SystemLanguage }) {
+export function ResearchOffice({ task, status, language, identity }: { task: AnalysisTask; status: TaskDisplayStatus; language: SystemLanguage; identity?: object | string }) {
   const zh = language === "zh";
   const seats = useMemo(() => officeSeats(task, status), [task, status]);
-  const [pinned, setPinned] = useState("");
-  const [following, setFollowing] = useState(true);
+  const roles = useOfficeRoleSelection(task, identity);
+  const { pinned, following, drawerOpen } = roles;
   const selected = !following && seats.some(seat => seat.agent === pinned && seat.state !== "not_selected") ? pinned : officeFocus(seats);
-  const selectRole = (agent: string) => { setPinned(agent); setFollowing(false); };
-  const [threeD, setThreeD] = useState(true), [paused, setPaused] = useState(false), [drawerOpen, setDrawerOpen] = useState(false);
-  const openRole = (agent: string) => { selectRole(agent); setDrawerOpen(true); };
+  const [threeD, setThreeD] = useState(true), [paused, setPaused] = useState(false);
+  const openRole = roles.open;
   const seat = seats.find(item => item.agent === selected && item.state !== "not_selected");
   const working = seats.filter(item => item.state === "in_progress").length;
   const delivered = seats.filter(item => item.state === "completed").length;
@@ -37,7 +37,7 @@ export function ResearchOffice({ task, status, language }: { task: AnalysisTask;
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-3">
       <p className="text-sm text-slate-300">{zh ? `${working} 位工作中 · ${delivered}/${assigned} 位已交付` : `${working} working · ${delivered}/${assigned} delivered`}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" aria-pressed={following} onClick={() => { setPinned(selected); setFollowing(value => !value); }} className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs ${following ? "border-sky-700 bg-sky-950/50 text-sky-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>
+        <button type="button" aria-pressed={following} onClick={() => roles.toggleFollowing(selected)} className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs ${following ? "border-sky-700 bg-sky-950/50 text-sky-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>
           <Crosshair className="size-3.5" aria-hidden="true" />{zh ? "跟随进展" : "Follow progress"}
         </button>
         {threeD && <button type="button" onClick={() => setPaused(value => !value)} aria-pressed={paused} className="inline-flex items-center gap-1.5 rounded-md px-2 py-2 text-xs text-slate-300 hover:bg-slate-800">{paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}{zh ? (paused ? "开启动画" : "暂停动画") : (paused ? "Enable motion" : "Pause motion")}</button>}
@@ -61,6 +61,6 @@ export function ResearchOffice({ task, status, language }: { task: AnalysisTask;
         {seat ? <><p className="text-xs text-sky-300">{stateLabel(seat.state)}</p><h3 className="mt-2 font-semibold text-white">{agentLabel(seat.agent, language)}</h3><p className="mt-3 text-sm leading-6 text-slate-400">{agentRole(seat.agent, language)}</p><button type="button" aria-haspopup="dialog" onClick={() => openRole(seat.agent)} className="mt-5 inline-flex items-center gap-2 text-sm text-sky-300 hover:text-sky-100">{zh ? "查看研究与进展" : "View research and progress"}<ArrowUpRight className="size-4" /></button></> : <p className="text-sm leading-6 text-slate-400">{zh ? "角色进度将在分析开始后显示。" : "Role progress will appear when analysis starts."}</p>}
       </aside>
     </div>
-    {drawerOpen && seat && <AgentProcessDrawer task={task} taskStatus={status} agent={seat.agent} language={language} activeReports={Object.entries(task.reportSections).filter(([, value]) => Boolean(value))} onSelectAgent={selectRole} onClose={() => setDrawerOpen(false)} />}
+    {drawerOpen && seat && <AgentProcessDrawer task={task} taskStatus={status} agent={seat.agent} language={language} activeReports={Object.entries(task.reportSections).filter(([, value]) => Boolean(value))} onSelectAgent={roles.select} onClose={roles.close} />}
   </section>;
 }
