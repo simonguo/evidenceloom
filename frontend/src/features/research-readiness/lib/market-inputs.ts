@@ -3,14 +3,16 @@ import { day, object, parsePayload } from "@/features/memory/lib/guards";
 import type { MarketVerificationQuality } from "./quality";
 import { assert } from "./validation-guards";
 
+import { validateDailyContract } from "./daily-contract";
+
 type Row = Record<string, unknown>;
 type Zone = { offset: number } | { formatter: Intl.DateTimeFormat };
 type Clock = { label: string; zone: Zone; provisional: boolean };
 const prices = ["Open", "High", "Low", "Close", "Volume"];
 const sourceFields = ["SourceTimestamp", "SourceTimezone", "SourceUTCOffset", "TimezoneOrigin"];
 const required = ["Date", ...prices, ...sourceFields];
-const columnsAllowed = new Set([...required, "HistoryRequestStart", "HistoryRequestEnd", "PriceBasis"]);
-const origins = ["timestamp", "provider_metadata", "symbol_market_convention", "unknown"];
+const columnsAllowed = new Set([...required, "HistoryRequestStart", "HistoryRequestEnd", "PriceBasis", "DailySessionContract"]);
+const origins = ["timestamp", "provider_metadata", "symbol_market_convention", "adapter_contract", "unknown"];
 const zones = new Map<string, Zone | null>();
 // Exact observed-name registry v1, shared with research/market_inputs.py.
 // It admits observed clocks only; it never assigns a zone from an instrument.
@@ -90,6 +92,10 @@ function table(value: unknown): Row[] | null {
 }
 function signature(row: Row) { return JSON.stringify([...prices, ...sourceFields].map((key) => [typeof row[key], row[key]])); }
 function proof(quality: MarketVerificationQuality, source: EvidenceSource, rows: Row[]) {
+  if (quality.schema_version === 2) {
+    validateDailyContract(quality.provider, source.url, quality.symbol, rows);
+    assert(quality.price_basis.status === "observed" && quality.price_basis.value === rows[0].PriceBasis);
+  } else assert(rows.every(row => !Object.hasOwn(row, "DailySessionContract") && row.TimezoneOrigin !== "adapter_contract"));
   const counts = quality.rows;
   assert(counts.in_window === rows.length && counts.received >= rows.length);
   const requested = quality.requested_window, window = source.observed_window;
@@ -121,20 +127,20 @@ function proof(quality: MarketVerificationQuality, source: EvidenceSource, rows:
   const names = new Set(validRows.flatMap((row) => typeof row.SourceTimezone === "string" && row.SourceTimezone ? [row.SourceTimezone] : []));
   const originValues = new Set(validRows.map((row) => row.TimezoneOrigin));
   let name: string | null = names.size === 1 ? [...names][0] : null;
-  let origin = originValues.has("provider_metadata") ? "provider_metadata" : originValues.size === 1 && originValues.has("timestamp") ? "timestamp" : originValues.size === 1 && originValues.has("symbol_market_convention") ? "symbol_market_convention" : "unknown";
+  let origin = originValues.has("provider_metadata") ? "provider_metadata" : originValues.size === 1 && originValues.has("timestamp") ? "timestamp" : originValues.size === 1 && originValues.has("symbol_market_convention") ? "symbol_market_convention" : originValues.size === 1 && originValues.has("adapter_contract") ? "adapter_contract" : "unknown";
   if (!name || !validRows.some((row) => clocks.get(row))) { name = null; origin = "unknown"; }
   assert(quality.source_timezone === name && quality.timezone_origin === origin);
   const observedEpoch = Date.parse(quality.observed_at), utcDay = quality.observed_at.slice(0, 10);
   const states = validRows.map((row) => {
     const clock = clocks.get(row);
-    if (!name || !["timestamp", "provider_metadata"].includes(String(row.TimezoneOrigin)) || !clock) return "unknown";
+    if (!name || !["timestamp", "provider_metadata", "adapter_contract"].includes(String(row.TimezoneOrigin)) || !clock) return "unknown";
     return clock.provisional || clock.label >= utcDay || clock.label >= parts(clock.zone, observedEpoch).slice(0, 10) ? "provisional" : "complete_provider_daily_rows";
   });
   const complete = validRows.filter((_, index) => states[index] === "complete_provider_daily_rows");
   assert(counts.usable_complete === complete.length && counts.provisional === states.filter((state) => state === "provisional").length && counts.unknown_completion === states.filter((state) => state === "unknown").length);
   assert(counts.latest_usable_date === (complete.length ? String(complete.at(-1)!.SourceTimestamp).slice(0, 10) : null));
   const status = complete.length ? states.at(-1) : states.includes("provisional") ? "provisional" : states.includes("unknown") ? "unknown" : "empty";
-  assert(quality.completion_status === status);
+  assert(quality.completion_status === (quality.schema_version === 2 && status === "complete_provider_daily_rows" ? "elapsed_adapter_daily_rows" : status));
 }
 
 /** Verify saved rows offline; opaque payload strings remain untouched. */

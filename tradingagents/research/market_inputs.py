@@ -14,6 +14,48 @@ import math
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+# Versioned application interpretation of exact date-only SH/SZ endpoints.
+# This is not provider-returned clock metadata or an exchange calendar.
+DAILY_CONTRACTS = {
+    "tencent-sh-sz-daily-v1": ("tencent", "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"),
+    "eastmoney-sh-sz-daily-v1": (
+        "eastmoney",
+        "https://push2his.eastmoney.com/api/qt/stock/kline/get",
+    ),
+}
+DAILY_CONTRACT_POLICY = "sh-sz-adapter-daily-integrity-v2"
+DAILY_CONTRACT_COMPLETION = "adapter_local_and_utc_dates_elapsed_midnight_daily_label"
+DAILY_CONTRACT_ZONE = "Asia/Shanghai"
+
+
+def contract_context(contract, provider, url, instrument):
+    return (
+        isinstance(contract, str)
+        and DAILY_CONTRACTS.get(contract) == (provider, url)
+        and isinstance(instrument, str)
+        and re.fullmatch(r"(?:[0-9]{6}(?:\.(?:SS|SH|SZ))?|(?:SH|SZ)[0-9]{6})", instrument.upper())
+        is not None
+    )
+
+
+def contract_row(row, contract):
+    stamp = row.get("SourceTimestamp")
+    return (
+        row.get("DailySessionContract") == contract
+        and row.get("PriceBasis")
+        in (
+            {"forward_adjusted_ohlcv", "unadjusted_ohlcv"}
+            if contract == "tencent-sh-sz-daily-v1"
+            else {"forward_adjusted_ohlcv"}
+        )
+        and row.get("TimezoneOrigin") == "adapter_contract"
+        and row.get("SourceTimezone") == DAILY_CONTRACT_ZONE
+        and row.get("SourceUTCOffset") is None
+        and isinstance(stamp, str)
+        and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T00:00:00", stamp) is not None
+    )
+
+
 ERROR = "Saved market observations do not support the quality assessment"
 # Exact observed-name registry v1. An unfamiliar alias remains unknown; this
 # list never assigns a market timezone from an instrument or an offset.
@@ -60,8 +102,19 @@ CANONICAL_SOURCE_TIMEZONES = frozenset(
 _FIELDS = ("Open", "High", "Low", "Close", "Volume")
 _SOURCE = ("SourceTimestamp", "SourceTimezone", "SourceUTCOffset", "TimezoneOrigin")
 _REQUIRED = frozenset(("Date", *_FIELDS, *_SOURCE))
-_COLUMNS = _REQUIRED | {"HistoryRequestStart", "HistoryRequestEnd", "PriceBasis"}
-_ORIGINS = {"timestamp", "provider_metadata", "symbol_market_convention", "unknown"}
+_COLUMNS = _REQUIRED | {
+    "HistoryRequestStart",
+    "HistoryRequestEnd",
+    "PriceBasis",
+    "DailySessionContract",
+}
+_ORIGINS = {
+    "timestamp",
+    "provider_metadata",
+    "symbol_market_convention",
+    "adapter_contract",
+    "unknown",
+}
 _MAX_NUMBER = 2**53 - 1
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 _OFFSET = re.compile(r"([+-])([0-9]{2}):([0-9]{2})\Z")
@@ -193,7 +246,11 @@ def _stamp(row):
 
 def _state(row, observed, source_timezone):
     stamp, match = _stamp(row)
-    if not source_timezone or row["TimezoneOrigin"] not in {"timestamp", "provider_metadata"}:
+    if not source_timezone or row["TimezoneOrigin"] not in {
+        "timestamp",
+        "provider_metadata",
+        "adapter_contract",
+    }:
         return "unknown"
     if stamp is None:
         return "unknown"
@@ -233,6 +290,18 @@ def _table(payload):
 
 
 def _proof(quality, source, rows):
+    if quality["schema_version"] == 2:
+        contract = rows[0].get("DailySessionContract")
+        _require(contract_context(contract, quality["provider"], source["url"], quality["symbol"]))
+        _require(all(contract_row(row, contract) for row in rows))
+        _require(quality["price_basis"] == {"status": "observed", "value": rows[0]["PriceBasis"]})
+    else:
+        _require(
+            all(
+                "DailySessionContract" not in row and row["TimezoneOrigin"] != "adapter_contract"
+                for row in rows
+            )
+        )
     counts = quality["rows"]
     _require(counts["in_window"] == len(rows))
     _require(counts["received"] >= len(rows))
@@ -306,6 +375,8 @@ def _proof(quality, source, rows):
         if origins == {"timestamp"}
         else "symbol_market_convention"
         if origins == {"symbol_market_convention"}
+        else "adapter_contract"
+        if origins == {"adapter_contract"}
         else "unknown"
     )
     stamps = [_stamp(row)[0] for row in valid]
@@ -330,6 +401,8 @@ def _proof(quality, source, rows):
         if not complete
         else states[-1]
     )
+    if quality["schema_version"] == 2 and status == "complete_provider_daily_rows":
+        status = "elapsed_adapter_daily_rows"
     _require(quality["completion_status"] == status)
 
 

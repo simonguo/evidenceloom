@@ -16,6 +16,7 @@ from tradingagents.evidence import validate_evidence_bundle
 from tradingagents.evidence.ledger import _has_observed_data
 from tradingagents.memory.schema import canonical_json, hash_component, make_component, parse_json
 from tradingagents.research.market_inputs import validate_market_observations
+from tradingagents.research.market_inputs import DAILY_CONTRACT_POLICY, DAILY_CONTRACT_COMPLETION
 
 ANALYSTS = ("market", "social", "news", "fundamentals")
 PRICE_PROVIDERS = frozenset({"yfinance", "eastmoney", "tencent", "alpha_vantage", "akshare"})
@@ -263,9 +264,15 @@ def _quality(value, record, evidence, policy):
     if (
         value["kind"] != "market_verification_quality"
         or type(value["schema_version"]) is not int
-        or value["schema_version"] != 1
-        or value["policy_version"] != "provider-daily-integrity-v1"
-        or value["completion_policy"] != "original_local_and_utc_dates_elapsed_midnight_daily_label"
+        or (value["schema_version"], value["policy_version"], value["completion_policy"])
+        not in {
+            (
+                1,
+                "provider-daily-integrity-v1",
+                "original_local_and_utc_dates_elapsed_midnight_daily_label",
+            ),
+            (2, DAILY_CONTRACT_POLICY, DAILY_CONTRACT_COMPLETION),
+        }
         or value["symbol"] != evidence["instrument"]
         or value["analysis_date"] != evidence["analysis_date"]
         or value["revision_status"] != "unknown"
@@ -289,6 +296,7 @@ def _quality(value, record, evidence, policy):
         "timestamp",
         "provider_metadata",
         "symbol_market_convention",
+        "adapter_contract",
         "unknown",
     }:
         _fail()
@@ -300,7 +308,13 @@ def _quality(value, record, evidence, policy):
         _fail()
     if value["integrity_status"] not in {"valid", "invalid", "empty"} or value[
         "completion_status"
-    ] not in {"complete_provider_daily_rows", "provisional", "unknown", "empty"}:
+    ] not in {
+        "elapsed_adapter_daily_rows",
+        "complete_provider_daily_rows",
+        "provisional",
+        "unknown",
+        "empty",
+    }:
         _fail()
     _keys(value["price_basis"], {"status", "value"})
     basis = value["price_basis"]

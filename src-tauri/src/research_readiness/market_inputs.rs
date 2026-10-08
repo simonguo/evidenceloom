@@ -16,7 +16,12 @@ const SOURCE: &[&str] = &[
     "SourceUTCOffset",
     "TimezoneOrigin",
 ];
-const OPTIONAL: &[&str] = &["HistoryRequestStart", "HistoryRequestEnd", "PriceBasis"];
+const OPTIONAL: &[&str] = &[
+    "HistoryRequestStart",
+    "HistoryRequestEnd",
+    "PriceBasis",
+    "DailySessionContract",
+];
 const ZONES: &[&str] = &[
     "UTC",
     "Etc/UTC",
@@ -123,6 +128,7 @@ fn stamp(row: &Row) -> Result<Stamp> {
             "timestamp",
             "provider_metadata",
             "symbol_market_convention",
+            "adapter_contract",
             "unknown",
         ]
         .contains(&origin),
@@ -255,7 +261,8 @@ fn count(value: &Value) -> Result<usize> {
 fn state(row: &Row, observed: &DateTime<Utc>, source_zone: &Value) -> Result<&'static str> {
     let stamp = stamp(row)?;
     if source_zone.as_str().is_none_or(str::is_empty)
-        || !["timestamp", "provider_metadata"].contains(&string(&row["TimezoneOrigin"])?)
+        || !["timestamp", "provider_metadata", "adapter_contract"]
+            .contains(&string(&row["TimezoneOrigin"])?)
     {
         return Ok("unknown");
     }
@@ -282,6 +289,13 @@ fn state(row: &Row, observed: &DateTime<Utc>, source_zone: &Value) -> Result<&'s
     )
 }
 fn proof(quality: &Value, source: &Value, rows: &[Row]) -> Result<()> {
+    if quality["schema_version"] == 2 {
+        super::daily_contract::validate(quality, source, rows)?;
+    } else {
+        ensure(rows.iter().all(|row| {
+            !row.contains_key("DailySessionContract") && row["TimezoneOrigin"] != "adapter_contract"
+        }))?;
+    }
     let counts = &quality["rows"];
     ensure(
         count(&counts["in_window"])? == rows.len() && count(&counts["received"])? >= rows.len(),
@@ -408,6 +422,8 @@ fn proof(quality: &Value, source: &Value, rows: &[Row]) -> Result<()> {
         "timestamp"
     } else if origins == BTreeSet::from(["symbol_market_convention"]) {
         "symbol_market_convention"
+    } else if origins == BTreeSet::from(["adapter_contract"]) {
+        "adapter_contract"
     } else {
         "unknown"
     };
@@ -458,6 +474,11 @@ fn proof(quality: &Value, source: &Value, rows: &[Row]) -> Result<()> {
         }
     } else {
         states.last().copied().ok_or(ERROR)?
+    };
+    let status = if quality["schema_version"] == 2 && status == "complete_provider_daily_rows" {
+        "elapsed_adapter_daily_rows"
+    } else {
+        status
     };
     ensure(quality["completion_status"] == status)
 }
@@ -523,6 +544,71 @@ mod tests {
     }
     fn clock_row(timestamp: &str, name: &str, utc_offset: Value, origin: &str) -> Row {
         json!({"SourceTimestamp":timestamp,"SourceTimezone":name,"SourceUTCOffset":utc_offset,"TimezoneOrigin":origin}).as_object().unwrap().clone()
+    }
+    #[test]
+    fn adapter_contract_cannot_override_saved_endpoint_identity_or_clock() {
+        let cases: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/research_readiness_daily_v2.json"
+        ))
+        .unwrap();
+        let evidence = &cases["tencent"]["evidence"];
+        let record = &evidence["records"][0];
+        let quality = record["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|source| {
+                let hash = source["data_sha256"].as_str()?;
+                let value: Value =
+                    serde_json::from_str(evidence["artifacts"][hash]["payload"].as_str()?).ok()?;
+                (value["kind"] == "market_verification_quality").then_some(value)
+            })
+            .next()
+            .unwrap();
+        let (source, rows) = record["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|source| {
+                if source["provider"] != "tencent" {
+                    return None;
+                }
+                let hash = source["data_sha256"].as_str()?;
+                let payload: Value =
+                    serde_json::from_str(evidence["artifacts"][hash]["payload"].as_str()?).ok()?;
+                table(&payload)
+                    .ok()
+                    .flatten()
+                    .map(|rows| (source.clone(), rows))
+            })
+            .next()
+            .unwrap();
+        proof(&quality, &source, &rows).unwrap();
+        for mode in [
+            "url", "symbol", "provider", "contract", "origin", "zone", "offset", "intraday",
+            "basis", "v1",
+        ] {
+            let (mut q, mut s, mut r) = (quality.clone(), source.clone(), rows.clone());
+            match mode {
+                "url" => s["url"] = "https://example.com/unrelated".into(),
+                "symbol" => q["symbol"] = "SPY".into(),
+                "provider" => q["provider"] = "eastmoney".into(),
+                "v1" => q["schema_version"] = 1.into(),
+                _ => {
+                    let (key, value) = match mode {
+                        "contract" => ("DailySessionContract", "unknown"),
+                        "origin" => ("TimezoneOrigin", "provider_metadata"),
+                        "zone" => ("SourceTimezone", "UTC"),
+                        "offset" => ("SourceUTCOffset", "+08:00"),
+                        "intraday" => ("SourceTimestamp", "2026-01-08T09:00:00"),
+                        "basis" => ("PriceBasis", "unknown"),
+                        _ => unreachable!(),
+                    };
+                    r[0].insert(key.into(), value.into());
+                }
+            }
+            assert!(proof(&q, &s, &r).is_err(), "{mode}");
+        }
     }
     #[test]
     fn saved_rows_reject_summary_count_clock_and_window_contradictions() {

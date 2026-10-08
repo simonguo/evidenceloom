@@ -2,6 +2,8 @@
 use crate::{evidence, research_memory as memory};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
+#[path = "research_readiness/daily_contract.rs"]
+mod daily_contract;
 #[path = "research_readiness/derive.rs"]
 mod derive;
 #[path = "research_readiness/market_inputs.rs"]
@@ -534,6 +536,32 @@ pub(crate) mod test_support {
 #[cfg(test)]
 mod tests {
     use super::{test_support::*, *};
+    #[test]
+    fn python_daily_adapter_receipts_replay_without_reinterpreting_payloads() {
+        let cases: Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/research_readiness_daily_v2.json"
+        ))
+        .unwrap();
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::research_readiness_storage::initialize(&conn).unwrap();
+        for (name, case) in cases.as_object().unwrap() {
+            let before = case.clone();
+            let saved = &case["assessment"];
+            let evidence = &case["evidence"];
+            assert_eq!(assess(evidence, &saved["policy"]), *saved, "{name}");
+            validate_receipt(saved, evidence).unwrap();
+            let hash = crate::research_readiness_storage::store(&conn, saved, evidence).unwrap();
+            assert_eq!(
+                crate::research_readiness_storage::load(&conn, &hash, evidence).unwrap(),
+                *saved
+            );
+            assert_eq!(
+                crate::research_readiness_storage::store(&conn, saved, evidence).unwrap(),
+                hash
+            );
+            assert_eq!(*case, before);
+        }
+    }
     #[test]
     fn python_ready_fixture_is_exactly_derived_and_payloads_remain_opaque() {
         let saved = receipt();

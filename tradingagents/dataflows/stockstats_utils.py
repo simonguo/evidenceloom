@@ -84,7 +84,12 @@ def preserve_source_dates(data: pd.DataFrame) -> pd.DataFrame:
     metadata = []
     declared = result.attrs.get("source_timezone")
     declared_origin = result.attrs.get("timezone_origin", "provider_metadata")
-    if declared_origin not in {"provider_metadata", "symbol_market_convention", "unknown"}:
+    if declared_origin not in {
+        "provider_metadata",
+        "symbol_market_convention",
+        "adapter_contract",
+        "unknown",
+    }:
         declared_origin = "unknown"
     for value in result["Date"]:
         try:

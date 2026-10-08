@@ -77,10 +77,13 @@ pub(super) fn validate(
     )?;
     ensure(
         value["kind"] == "market_verification_quality"
-            && value["schema_version"].as_u64() == Some(1)
-            && value["policy_version"] == "provider-daily-integrity-v1"
-            && value["completion_policy"]
-                == "original_local_and_utc_dates_elapsed_midnight_daily_label"
+            && ((value["schema_version"].as_u64() == Some(1)
+                && value["policy_version"] == "provider-daily-integrity-v1"
+                && value["completion_policy"]
+                    == "original_local_and_utc_dates_elapsed_midnight_daily_label")
+                || (value["schema_version"].as_u64() == Some(2)
+                    && value["policy_version"] == super::daily_contract::POLICY
+                    && value["completion_policy"] == super::daily_contract::COMPLETION))
             && value["symbol"] == evidence["instrument"]
             && value["analysis_date"] == evidence["analysis_date"]
             && value["revision_status"] == "unknown"
@@ -119,6 +122,7 @@ pub(super) fn validate(
             "timestamp",
             "provider_metadata",
             "symbol_market_convention",
+            "adapter_contract",
             "unknown",
         ],
     ))?;
@@ -135,6 +139,7 @@ pub(super) fn validate(
                 &value["completion_status"],
                 &[
                     "complete_provider_daily_rows",
+                    "elapsed_adapter_daily_rows",
                     "provisional",
                     "unknown",
                     "empty",

@@ -4,16 +4,17 @@ import type { ResearchReadinessPolicy } from "../types";
 import { indicatorWarmup } from "./policy";
 import { assert } from "./validation-guards";
 import { observedSources } from "./observed-sources";
+import { dailyContractPolicy, dailyContractCompletion } from "./daily-contract";
 import { validateMarketObservations } from "./market-inputs";
 
 export type IndicatorAssessment = { status: "available" | "insufficient_warmup" | "unavailable_input" | "unsupported" | "calculation_failed"; required_rows: number | null; usable_rows: number; value: number | null };
 export type MarketVerificationQuality = {
-  kind: "market_verification_quality"; schema_version: 1; policy_version: "provider-daily-integrity-v1";
+  kind: "market_verification_quality"; schema_version: 1 | 2; policy_version: "provider-daily-integrity-v1" | typeof dailyContractPolicy;
   symbol: string; analysis_date: string; observed_at: string; provider: string;
-  source_timezone: string | null; timezone_origin: "timestamp" | "provider_metadata" | "symbol_market_convention" | "unknown";
+  source_timezone: string | null; timezone_origin: "timestamp" | "provider_metadata" | "symbol_market_convention" | "adapter_contract" | "unknown";
   requested_window: { start: string | null; end: string };
-  integrity_status: "valid" | "invalid" | "empty"; completion_status: "complete_provider_daily_rows" | "provisional" | "unknown" | "empty";
-  completion_policy: "original_local_and_utc_dates_elapsed_midnight_daily_label";
+  integrity_status: "valid" | "invalid" | "empty"; completion_status: "elapsed_adapter_daily_rows" | "complete_provider_daily_rows" | "provisional" | "unknown" | "empty";
+  completion_policy: "original_local_and_utc_dates_elapsed_midnight_daily_label" | typeof dailyContractCompletion;
   price_basis: { status: "observed" | "unknown"; value: string | null };
   revision_status: "unknown"; calendar_coverage_status: "unknown";
   rows: { received: number; in_window: number; valid: number; invalid: number; conflicting_duplicate_dates: string[]; identical_duplicates_collapsed: number; provisional: number; unknown_completion: number; usable_complete: number; latest_received_date: string | null; latest_usable_date: string | null };
@@ -24,13 +25,16 @@ const providers = ["yfinance", "eastmoney", "tencent", "alpha_vantage", "akshare
 const issueCodes = ["invalid_source_timestamp", "missing_or_nonfinite_open", "missing_or_nonfinite_high", "missing_or_nonfinite_low", "missing_or_nonfinite_close", "missing_or_nonfinite_volume", "negative_volume", "nonpositive_price", "incoherent_ohlc", "conflicting_duplicate_date", "provisional_daily_rows", "source_timezone_unknown", "price_basis_unknown"];
 export function validateQuality(value: unknown, instrument: string, analysisDate: string): asserts value is MarketVerificationQuality {
   exact(value, ["kind", "schema_version", "policy_version", "symbol", "analysis_date", "observed_at", "provider", "source_timezone", "timezone_origin", "requested_window", "integrity_status", "completion_status", "completion_policy", "price_basis", "revision_status", "calendar_coverage_status", "rows", "issues", "indicator_assessments"]);
-  assert(value.kind === "market_verification_quality" && value.schema_version === 1 && value.policy_version === "provider-daily-integrity-v1" && value.completion_policy === "original_local_and_utc_dates_elapsed_midnight_daily_label");
+  assert(value.kind === "market_verification_quality" && (
+    value.schema_version === 1 && value.policy_version === "provider-daily-integrity-v1" && value.completion_policy === "original_local_and_utc_dates_elapsed_midnight_daily_label"
+    || value.schema_version === 2 && value.policy_version === dailyContractPolicy && value.completion_policy === dailyContractCompletion
+  ));
   assert(value.symbol === instrument && value.analysis_date === analysisDate && timestamp(value.observed_at) && /\.[0-9]{6}Z$/.test(value.observed_at) && providers.includes(String(value.provider)), "reference_mismatch");
   assert(value.source_timezone === null || text(value.source_timezone) && value.source_timezone.length > 0 && value.source_timezone.length <= 128);
-  assert(["timestamp", "provider_metadata", "symbol_market_convention", "unknown"].includes(String(value.timezone_origin)));
+  assert(["timestamp", "provider_metadata", "symbol_market_convention", "adapter_contract", "unknown"].includes(String(value.timezone_origin)));
   exact(value.requested_window, ["start", "end"]);
   assert((value.requested_window.start === null || day(value.requested_window.start)) && day(value.requested_window.end) && value.requested_window.end <= analysisDate && (value.requested_window.start === null || value.requested_window.start <= value.requested_window.end));
-  assert(["valid", "invalid", "empty"].includes(String(value.integrity_status)) && ["complete_provider_daily_rows", "provisional", "unknown", "empty"].includes(String(value.completion_status)) && value.revision_status === "unknown" && value.calendar_coverage_status === "unknown");
+  assert(["valid", "invalid", "empty"].includes(String(value.integrity_status)) && ["elapsed_adapter_daily_rows", "complete_provider_daily_rows", "provisional", "unknown", "empty"].includes(String(value.completion_status)) && value.revision_status === "unknown" && value.calendar_coverage_status === "unknown");
   exact(value.price_basis, ["status", "value"]);
   assert(value.price_basis.status === "unknown" && value.price_basis.value === null || value.price_basis.status === "observed" && text(value.price_basis.value) && value.price_basis.value.length > 0 && value.price_basis.value.length <= 1024);
   exact(value.rows, ["received", "in_window", "valid", "invalid", "conflicting_duplicate_dates", "identical_duplicates_collapsed", "provisional", "unknown_completion", "usable_complete", "latest_received_date", "latest_usable_date"]);

@@ -14,6 +14,8 @@ The subsequent [live market-flow attempt](validation/2026-10-08-live-market-flow
 
 The [Yahoo transport follow-up](validation/2026-10-08-yahoo-transport.md) identified premature failure at the preliminary Cookie endpoint and updates the locked yfinance dependency from 1.5.1 to 1.7.0. Corrected offline transport cases distinguish the two old-version failures from continued chart-error protection. Live chart TLS/timeout failures remain unresolved; an independent A-share snapshot received rows but lacked completion/price-basis metadata needed for validated indicators. Neither observation establishes complete live research acceptance.
 
+The [SH/SZ adapter follow-up](validation/2026-10-08-daily-adapter-contract.md) preserves adjustment basis and introduces a narrowly bound, explicitly declared date interpretation rather than inventing provider timezone metadata. The repeated production Tencent snapshot had 640 eligible rows and all eleven indicators available; its old latest date still withheld a recommendation. Python, frontend and native readers replay the versioned contract, including a native SQLite receipt round trip. This does not complete the full research graph, exchange-calendar handling, real desktop or analyst acceptance.
+
 The [office animation cadence fix](validation/2026-10-08-office-cadence.md) prevents callback rounding and delay from reducing the intended 30 Hz working-role animation. Controlled timelines and lifecycle tests pass; actual WebGL frame-rate validation remains open because the browser connection was unavailable for that follow-up.
 
 ## Integrated engineering baseline

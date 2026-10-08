@@ -19,6 +19,12 @@ from tradingagents.dataflows.errors import NoMarketDataError
 from tradingagents.dataflows.evidence_utils import frame_data, observe_ohlcv, scalar
 from tradingagents.evidence import observe_source
 from tradingagents.research.market_inputs import source_timezone_tzinfo
+from tradingagents.research.market_inputs import (
+    DAILY_CONTRACT_POLICY,
+    DAILY_CONTRACT_COMPLETION,
+    contract_context,
+    contract_row,
+)
 
 POLICY_VERSION = "provider-daily-integrity-v1"
 COMPLETION_POLICY = "original_local_and_utc_dates_elapsed_midnight_daily_label"
@@ -51,7 +57,9 @@ INDICATOR_WARMUP = {
     "vwma": 14,
 }
 FIELDS = ("Open", "High", "Low", "Close", "Volume")
-TimezoneOrigin = Literal["timestamp", "provider_metadata", "symbol_market_convention", "unknown"]
+TimezoneOrigin = Literal[
+    "timestamp", "provider_metadata", "symbol_market_convention", "adapter_contract", "unknown"
+]
 
 
 class IndicatorAssessment(TypedDict):
@@ -79,7 +87,7 @@ class RowAssessment(TypedDict):
 
 class MarketVerificationQuality(TypedDict):
     kind: Literal["market_verification_quality"]
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2]
     policy_version: str
     symbol: str
     analysis_date: str
@@ -89,7 +97,13 @@ class MarketVerificationQuality(TypedDict):
     timezone_origin: TimezoneOrigin
     requested_window: dict[str, str | None]
     integrity_status: Literal["valid", "invalid", "empty"]
-    completion_status: Literal["complete_provider_daily_rows", "provisional", "unknown", "empty"]
+    completion_status: Literal[
+        "elapsed_adapter_daily_rows",
+        "complete_provider_daily_rows",
+        "provisional",
+        "unknown",
+        "empty",
+    ]
     completion_policy: str
     price_basis: dict[str, str | None]
     revision_status: Literal["unknown"]
@@ -150,7 +164,7 @@ def _source_stamp(row) -> pd.Timestamp | None:
 
 
 def _completion(row, observed: datetime) -> str:
-    if row.get("TimezoneOrigin") not in {"timestamp", "provider_metadata"}:
+    if row.get("TimezoneOrigin") not in {"timestamp", "provider_metadata", "adapter_contract"}:
         return "unknown"
     stamp = _source_stamp(row)
     if stamp is None:
@@ -219,6 +233,18 @@ def _indicator_text(assessment: IndicatorAssessment) -> str:
 def _assess(data, symbol, curr_date, observed, selected):
     issues = set()
     attrs = data.attrs.copy()
+    contract = attrs.get("daily_session_contract")
+    if contract is not None and (
+        not contract_context(
+            contract, str(attrs.get("source", "")).lower(), attrs.get("source_url"), symbol
+        )
+        or not all(contract_row(row, contract) for _, row in data.iterrows())
+    ):
+        raise ValueError("Daily adapter declaration does not match the observations")
+    if contract is None and (
+        "DailySessionContract" in data or "adapter_contract" in set(data.get("TimezoneOrigin", []))
+    ):
+        raise ValueError("Daily observations require their adapter declaration")
     received = len(data) + int(attrs.get("invalid_timestamp_rows", 0))
     if "Date" not in data:
         data["Date"] = pd.NaT
@@ -304,6 +330,8 @@ def _assess(data, symbol, curr_date, observed, selected):
         if origins == {"timestamp"}
         else "symbol_market_convention"
         if origins == {"symbol_market_convention"}
+        else "adapter_contract"
+        if origins == {"adapter_contract"}
         else "unknown"
     )
     states = [
@@ -339,8 +367,8 @@ def _assess(data, symbol, curr_date, observed, selected):
         issues.add("price_basis_unknown")
     quality: MarketVerificationQuality = {
         "kind": "market_verification_quality",
-        "schema_version": 1,
-        "policy_version": POLICY_VERSION,
+        "schema_version": 2 if contract else 1,
+        "policy_version": DAILY_CONTRACT_POLICY if contract else POLICY_VERSION,
         "symbol": symbol,
         "analysis_date": curr_date,
         "observed_at": observed.isoformat(timespec="microseconds").replace("+00:00", "Z"),
@@ -349,8 +377,10 @@ def _assess(data, symbol, curr_date, observed, selected):
         "timezone_origin": timezone_origin,
         "requested_window": attrs.get("requested_window", {"start": None, "end": curr_date}),
         "integrity_status": "invalid" if invalid else "valid" if len(valid) else "empty",
-        "completion_status": completion,
-        "completion_policy": COMPLETION_POLICY,
+        "completion_status": "elapsed_adapter_daily_rows"
+        if contract and completion == "complete_provider_daily_rows"
+        else completion,
+        "completion_policy": DAILY_CONTRACT_COMPLETION if contract else COMPLETION_POLICY,
         "price_basis": {"status": "observed" if basis else "unknown", "value": basis},
         "revision_status": "unknown",
         "calendar_coverage_status": "unknown",
@@ -476,6 +506,11 @@ def build_verified_market_snapshot(
         "| Field | Value |",
         "|---|---:|",
     ]
+    if quality["schema_version"] == 2:
+        lines.insert(
+            8,
+            "- Daily date interpretation is a versioned application adapter contract, not a provider-returned timezone or session-close timestamp.",
+        )
     lines.extend(
         f"| {field} | {_fmt(comparable.iloc[-1].get(field)) if len(comparable) else 'N/A (no eligible comparison row)'} |"
         for field in FIELDS

@@ -10,10 +10,12 @@ from urllib.parse import urlencode
 
 import pandas as pd
 import requests
+import re
 
 from .symbol_utils import NoMarketDataError
 from .evidence_utils import frame_data, observed_window, observe_ohlcv, source_attempt
 from tradingagents.evidence import observe_source
+from tradingagents.research.market_inputs import DAILY_CONTRACT_ZONE
 
 
 EASTMONEY_KLINE_URL = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
@@ -170,10 +172,9 @@ def _fetch_eastmoney_kline(symbol, code, secid, start_date, end_date):
             "Turnover",
         ],
     )
-    df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
+    df["Date"] = _daily_dates(df["Date"])
     for column in ["Open", "High", "Low", "Close", "Volume"]:
         df[column] = pd.to_numeric(df[column], errors="coerce")
-    df = df.dropna(subset=["Date", "Close"])
     if df.empty:
         raise NoMarketDataError(
             symbol, code, f"no valid OHLCV rows between {start_date} and {end_date}"
@@ -198,13 +199,54 @@ def _fetch_eastmoney_kline(symbol, code, secid, start_date, end_date):
             "Requested date window enforced",
         ),
     )
-    return _with_source(data, "Eastmoney", EASTMONEY_KLINE_URL)
+    result = _with_source(data, "Eastmoney", EASTMONEY_KLINE_URL)
+    result.attrs.update(
+        price_basis="forward_adjusted_ohlcv", adjustments="Forward adjusted (fqt=1)"
+    )
+    result["PriceBasis"] = "forward_adjusted_ohlcv"
+    # Bind the daily-label declaration only when the response echoes the
+    # requested code and market; missing identity metadata stays unqualified.
+    identity = payload.get("data") or {}
+    if identity.get("code") == code and str(identity.get("market")) == secid.split(".")[0]:
+        result = _with_daily_contract(result, "eastmoney-sh-sz-daily-v1")
+    return result
 
 
 def _with_source(data: pd.DataFrame, source: str, source_url: str) -> pd.DataFrame:
     """Attach provider metadata without changing caller-owned frames or return types."""
     result = data.copy()
     result.attrs.update({"source": source, "source_url": source_url})
+    return result
+
+
+def _daily_dates(labels: pd.Series) -> pd.Series:
+    # Fail the response rather than silently remove unparseable observations
+    # or turn an intraday timestamp into an eligible daily label.
+    if not labels.map(
+        lambda value: (
+            isinstance(value, str)
+            and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) is not None
+        )
+    ).all():
+        raise ValueError("Expected original YYYY-MM-DD daily labels")
+    return pd.to_datetime(labels, format="%Y-%m-%d", errors="raise")
+
+
+def _with_daily_contract(data: pd.DataFrame, contract: str) -> pd.DataFrame:
+    result = data.copy()
+    # The endpoint is requested in daily mode. An intraday or offset label
+    # cannot be converted into a daily observation merely by normalizing it.
+    if (
+        result["Date"].dt.tz is not None
+        or not result["Date"].eq(result["Date"].dt.normalize()).all()
+    ):
+        return result
+    result.attrs.update(
+        source_timezone=DAILY_CONTRACT_ZONE,
+        timezone_origin="adapter_contract",
+        daily_session_contract=contract,
+    )
+    result["DailySessionContract"] = contract
     return result
 
 
@@ -223,12 +265,13 @@ def _fetch_tencent_kline(code: str, secid: str, start_date: str, end_date: str) 
             code, symbol, f"no Tencent rows between {start_date} and {end_date}"
         )
 
-    rows = [row[:6] for row in rows if len(row) >= 6]
+    if any(not isinstance(row, list) or len(row) < 6 for row in rows):
+        raise ValueError("Malformed Tencent daily OHLCV row")
+    rows = [row[:6] for row in rows]
     df = pd.DataFrame(rows, columns=["Date", "Open", "Close", "High", "Low", "Volume"])
-    df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
+    df["Date"] = _daily_dates(df["Date"])
     for column in ["Open", "High", "Low", "Close", "Volume"]:
         df[column] = pd.to_numeric(df[column], errors="coerce")
-    df = df.dropna(subset=["Date", "Close"])
     if df.empty:
         raise NoMarketDataError(
             code, symbol, f"no valid Tencent OHLCV rows between {start_date} and {end_date}"
@@ -252,7 +295,13 @@ def _fetch_tencent_kline(code: str, secid: str, start_date: str, end_date: str) 
             "Requested date window enforced",
         ),
     )
-    return data
+    data = _with_source(data, "Tencent", TENCENT_KLINE_URL)
+    data.attrs.update(
+        price_basis="forward_adjusted_ohlcv" if adjusted else "unadjusted_ohlcv",
+        adjustments="Forward adjusted (qfqday)" if adjusted else "Unadjusted (day)",
+    )
+    data["PriceBasis"] = data.attrs["price_basis"]
+    return _with_daily_contract(data, "tencent-sh-sz-daily-v1")
 
 
 def get_stock_data(
@@ -270,7 +319,7 @@ def get_stock_data(
     if data.empty:
         raise NoMarketDataError(symbol, code, f"no prices between {start_date} and {end_date}")
     observe_ohlcv(data, transformations=("Display prices rounded to two decimals",))
-    rounded = data.copy()
+    rounded = data[["Date", "Open", "High", "Low", "Close", "Volume"]].copy()
     for column in ["Open", "High", "Low", "Close"]:
         rounded[column] = rounded[column].round(2)
 
