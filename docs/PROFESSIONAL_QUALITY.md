@@ -12,6 +12,8 @@ The [live synthetic decision-brief observation](validation/2026-10-08-live-decis
 
 The subsequent [live market-flow attempt](validation/2026-10-08-live-market-flow.md) ran the production graph for SPY with only the market analyst at `49a721b`. Three model requests succeeded, but all three price/indicator tools recorded unavailable sources. The deterministic gate returned REVIEW without investment/risk debate. That observation led to a shorter, actionable source-outage brief; replay preserved the same assessment and saved receipts. The attempt does not establish a supported live-market recommendation or desktop acceptance.
 
+The [Yahoo transport follow-up](validation/2026-10-08-yahoo-transport.md) identified premature failure at the preliminary Cookie endpoint and updates the locked yfinance dependency from 1.5.1 to 1.7.0. Corrected offline transport cases distinguish the two old-version failures from continued chart-error protection. Live chart TLS/timeout failures remain unresolved; an independent A-share snapshot received rows but lacked completion/price-basis metadata needed for validated indicators. Neither observation establishes complete live research acceptance.
+
 The [office animation cadence fix](validation/2026-10-08-office-cadence.md) prevents callback rounding and delay from reducing the intended 30 Hz working-role animation. Controlled timelines and lifecycle tests pass; actual WebGL frame-rate validation remains open because the browser connection was unavailable for that follow-up.
 
 ## Integrated engineering baseline
