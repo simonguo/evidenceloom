@@ -17,50 +17,70 @@ export function OfficeScene({ seats, selected, language, paused, onSelect }: {
   const workState = JSON.stringify(seats.map(({ agent, state }) => [agent, state]));
   const refresh = useRef<(() => void) | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retryFocus = useRef(false);
   const [labels, setLabels] = useState<Array<{ agent: string; left: number; top: number }>>([]);
   useEffect(() => {
     const element = host.current!, target = document.createElement("canvas");
     // Each effect owns its context. Strict Mode cleanup must not lose the next setup's context.
     target.className = "h-full w-full";
     canvasHost.current!.appendChild(target);
-    let office: ReturnType<typeof createOfficeScene>;
-    try { office = createOfficeScene(target, latest.current.seats); }
-    catch { target.remove(); setFailed(true); return; }
+    let office: ReturnType<typeof createOfficeScene> | undefined;
+    let loop: ReturnType<typeof createFrameLoop> | undefined;
+    let size: ResizeObserver | undefined, visibility: IntersectionObserver | undefined, motion: MediaQueryList | undefined;
     let inView = true, disposed = false, animated = false;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const loop = createFrameLoop(time => office.render(time, animated));
-    const configure = () => {
+    const release = () => {
       if (disposed) return;
-      const value = latest.current;
-      office.update(value.seats, value.selected);
-      animated = !value.paused && !motion.matches && value.seats.some(seat => seat.state === "in_progress");
-      loop.configure({ visible: inView && !document.hidden, moving: animated });
+      disposed = true;
+      if (refresh.current === configure) refresh.current = null;
+      target.removeEventListener("webglcontextlost", lost);
+      document.removeEventListener("visibilitychange", configure); motion?.removeEventListener("change", configure);
+      loop?.dispose(); size?.disconnect(); visibility?.disconnect(); target.remove();
+      try { office?.dispose(); } catch { /* Graphics cleanup must not break the research view. */ }
     };
-    refresh.current = configure;
-    const resize = () => {
-      if (disposed || element.clientWidth === 0) return;
-      setLabels(office.resize(element.clientWidth, element.clientHeight));
-      office.update(latest.current.seats, latest.current.selected);
-      // Paint a still frame even in an occluded window; only animation needs visibility.
-      office.render(0, false); loop.invalidate();
-    };
-    const size = new ResizeObserver(resize); size.observe(element);
-    const visibility = new IntersectionObserver(entries => { inView = entries[0]?.isIntersecting ?? false; configure(); }); visibility.observe(element);
-    const release = () => { if (disposed) return; disposed = true; loop.dispose(); size.disconnect(); visibility.disconnect(); target.remove(); office.dispose(); };
-    const lost = (event: Event) => { event.preventDefault(); release(); setFailed(true); };
-    target.addEventListener("webglcontextlost", lost);
-    document.addEventListener("visibilitychange", configure); motion.addEventListener("change", configure);
-    resize(); configure();
-    return () => {
-      refresh.current = null; target.removeEventListener("webglcontextlost", lost);
-      document.removeEventListener("visibilitychange", configure); motion.removeEventListener("change", configure); release();
-    };
-  }, []);
+    const fail = () => { if (!disposed) { release(); setFailed(true); } };
+    const protect = (operation: () => void) => { if (!disposed) { try { operation(); } catch { fail(); } } };
+    function configure() {
+      protect(() => {
+        const value = latest.current;
+        office!.update(value.seats, value.selected);
+        animated = !value.paused && !motion!.matches && value.seats.some(seat => seat.state === "in_progress");
+        loop!.configure({ visible: inView && !document.hidden, moving: animated });
+      });
+    }
+    function resize() {
+      if (element.clientWidth === 0) return;
+      protect(() => {
+        setLabels(office!.resize(element.clientWidth, element.clientHeight));
+        office!.update(latest.current.seats, latest.current.selected);
+        office!.render(0, false); loop!.invalidate();
+      });
+    }
+    function lost(event: Event) { event.preventDefault(); fail(); }
+    try {
+      office = createOfficeScene(target, latest.current.seats);
+      motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      loop = createFrameLoop(time => protect(() => office!.render(time, animated)));
+      size = new ResizeObserver(resize); size.observe(element);
+      visibility = new IntersectionObserver(entries => { inView = entries[0]?.isIntersecting ?? false; configure(); }); visibility.observe(element);
+      target.addEventListener("webglcontextlost", lost);
+      document.addEventListener("visibilitychange", configure); motion.addEventListener("change", configure);
+      resize(); configure();
+      if (!disposed) { refresh.current = configure; setFailed(false); }
+    } catch { fail(); }
+    return release;
+  }, [attempt]);
+  useEffect(() => {
+    if (!failed && retryFocus.current) { retryFocus.current = false; host.current?.focus({ preventScroll: true }); }
+  }, [failed]);
   useEffect(() => { refresh.current?.(); }, [workState, selected, paused]);
   const zh = language === "zh";
-  return <div ref={host} className="relative h-[440px] overflow-hidden bg-[radial-gradient(ellipse_at_center,#142b3c_0%,#080e17_75%)] sm:h-[580px]">
+  return <div ref={host} role="group" aria-label={zh ? "3D 投研作战室" : "3D research office"} tabIndex={-1} className={`relative overflow-hidden bg-[radial-gradient(ellipse_at_center,#142b3c_0%,#080e17_75%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 ${failed ? "min-h-48" : "h-[440px] sm:h-[580px]"}`}>
     <div ref={canvasHost} aria-hidden="true" className="absolute inset-0" />
-    {failed ? <div role="status" className="flex h-full items-center justify-center p-8 text-center text-sm text-slate-300">{zh ? "3D 视图暂不可用。下方角色列表可继续查看研究进度。" : "3D view unavailable. Use the role list below to review progress."}</div> : <>
+    {failed ? <div className="flex min-h-48 flex-col items-center justify-center gap-4 p-8 text-center text-sm text-slate-300">
+      <p role="status">{zh ? "3D 视图暂不可用。下方角色列表可继续查看研究进度。" : "3D view unavailable. Use the role list below to review progress."}</p>
+      <button type="button" onClick={() => { retryFocus.current = true; setAttempt(value => value + 1); }} className="rounded-lg border border-slate-600 px-4 py-2 text-sky-200 hover:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">{zh ? "重试 3D 视图" : "Retry 3D view"}</button>
+    </div> : <>
       {labels.map(label => {
         const seat = seats.find(item => item.agent === label.agent)!;
         const state = seat.state === "not_selected" ? (zh ? "未参与" : "Not assigned") : agentWorkStateLabel(seat.state, language);
