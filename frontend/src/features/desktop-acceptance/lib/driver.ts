@@ -1,3 +1,4 @@
+import { inspectOffice } from "./office";
 import { createTranslator } from "@/lib/i18n";
 import { compactNumber, formatDuration, taskDetailHref } from "@/components/task-center/utils";
 import { gateReady, readHeader, readSummary, sameBinding, sameOrigin } from "@/features/analysis-recovery/lib/protocol";
@@ -350,6 +351,8 @@ export async function runPrivateDriver(readView: () => DriverView, signal: Abort
         requireDriver(await digest(currentReport) === await digest(prior), "report_mismatch");
       }
     }
+    await inspectOffice(viewTask("d"), viewTask("b"), readView().settings.systemLanguage, { wait, navigate, button, setValue: setControlValue });
+    await rendered("d", dVersion);
     await bounded(api.disposeListeners(), 3000); requireDriver(api.listenerCount() === 0 && api.pendingCount() === 0, "ipc_rejected"); await report("complete", null, true);
     const finish = await bounded(api.finish("complete"), 3000); sessionStorage.removeItem(HINT_KEY);
     // This reply deliberately grants no native cleanup or exit authorization.

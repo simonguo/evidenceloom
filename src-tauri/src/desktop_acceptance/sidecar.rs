@@ -240,10 +240,10 @@ fn run() -> Result<(), ()> {
     let root = std::env::var_os("EVIDENCELOOM_ACCEPTANCE_CONTROL_ROOT").ok_or(())?;
     let session = std::env::var("EVIDENCELOOM_ACCEPTANCE_SESSION_ID").map_err(|_| ())?;
     let nonce = std::env::var("EVIDENCELOOM_ACCEPTANCE_RELEASE_NONCE").map_err(|_| ())?;
-    writeln!(stdout,"{}",json!({"type":"progress","message":"Owned fictional worker is waiting for an exact release.","timestamp":"2000-01-01T00:00:00.000Z"})).map_err(|_|())?;
+    writeln!(stdout,"{}",json!({"type":"progress","message":"Owned fictional worker is waiting for an exact release.","agentStatuses":{"Market Analyst":"in_progress"},"timestamp":"2000-01-01T00:00:00.000Z"})).map_err(|_|())?;
     stdout.flush().map_err(|_| ())?;
     wait_release(Path::new(&root), &session, &nonce, Duration::from_secs(120))?;
-    writeln!(stdout,"{}",json!({"type":"completed","timestamp":"2000-01-01T00:00:01.000Z","reportSections":{"market_report":"Fictional saved research for isolated WebView acceptance."},"stats":{"llmCalls":0,"toolCalls":0,"tokensIn":0,"tokensOut":0,"elapsedSeconds":1.0}})).map_err(|_|())?;
+    writeln!(stdout,"{}",json!({"type":"completed","agentStatuses":{"Market Analyst":"completed"},"timestamp":"2000-01-01T00:00:01.000Z","reportSections":{"market_report":"Fictional saved research for isolated WebView acceptance."},"stats":{"llmCalls":0,"toolCalls":0,"tokensIn":0,"tokensOut":0,"elapsedSeconds":1.0}})).map_err(|_|())?;
     Ok(())
 }
 fn main() {
