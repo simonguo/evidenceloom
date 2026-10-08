@@ -4,6 +4,7 @@ import { createEmptyTask, defaultTaskDraft } from "@/lib/analysis";
 import type { AnalysisTask } from "@/lib/types";
 import type { StorageReply, TaskHead, TaskMutationRequest } from "../types";
 import { DesktopTaskMutations } from "./mutations";
+import { createFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>((done) => { resolve = done; }); return { promise, resolve: (value?: T) => resolve(value as T) }; }
 const collection = { collectionId: "owned-collection", epoch: "1" };
@@ -28,6 +29,25 @@ function setup(tasks: AnalysisTask[] = [], heads = tasks.map((task) => live(task
 beforeEach(() => vi.stubGlobal("crypto", webcrypto)); afterEach(() => vi.unstubAllGlobals());
 
 describe("operation-local native task causal intents with fictional transport", () => {
+  it("reuses unchanged frozen reports through progress updates without aliasing task revisions", async () => {
+    const task = createFictionalDemoTask("en"), { store } = setup([task]);
+    const parent = store.capture(task), prior = await store.projection(parent);
+    const child = store.prepareUpdate(parent, original => {
+      expect(original).toBe(prior);
+      expect(() => { original.reportVersions[0].reportSections.market_report = "MUTATED"; }).toThrow();
+      return { ...original, updatedAt: "2026-10-08T12:00:00Z", reportVersions: JSON.parse(JSON.stringify(original.reportVersions)) };
+    });
+    const next = await store.projection(child);
+    expect(next).not.toBe(prior);
+    expect(next.reportVersions).toBe(prior.reportVersions);
+    expect(prior.updatedAt).not.toBe(next.updatedAt);
+    expect((await store.commit(child)).kind).toBe("committed");
+    expect(store.markProjected(next, child)).toBe(true);
+    expect(() => store.prepareUpdate(parent, original => original)).toThrow();
+    const noop = store.prepareUpdate(store.capture(next), original => original);
+    expect(await store.projection(noop)).not.toBe(next);
+    expect((await store.projection(noop)).reportVersions).toBe(next.reportVersions);
+  });
   it("fails closed before bootstrap and after disposal", () => { const empty = new DesktopTaskMutations({ execute: vi.fn(), query: vi.fn() }); expect(() => empty.prepareCreate(makeTask("a"))).toThrow(); const { store } = setup(); store.dispose(); expect(() => store.prepareCreate(makeTask("a"))).toThrow(); });
   it("freezes body at intent capture, before any asynchronous transport", async () => {
     const { store, execute } = setup(), task = makeTask("a"), action = store.prepareCreate(task); task.ticker = "CHANGED";

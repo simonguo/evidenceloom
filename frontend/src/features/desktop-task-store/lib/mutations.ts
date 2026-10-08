@@ -1,6 +1,7 @@
 import type { AnalysisTask, ReportVersion } from "@/lib/types";
 import type { CollectionToken, MutationOutcome, MutationTransport, ReviewAction, RunOwner, StorageAuthority, StorageError, TaskAction, TaskHead, TaskMutationRequest, TaskStoreState } from "../types";
 import { detached, definitiveErrors, readReply, readSnapshotStorage, readStorageError, sameCollection, sameHead, validateRequest } from "./protocol";
+import { shareFrozenReportHistory } from "./shared-report-history";
 
 type Owner = { id: string; collection: CollectionToken; birth: object; alive: boolean; deleting: boolean; blocked: boolean; tail: Node; published: number; runs: Set<Run> };
 type Node = { owner?: Owner; collection: CollectionToken; serial: number; parent?: Node; head?: TaskHead;
@@ -93,7 +94,10 @@ export class DesktopTaskMutations {
   prepareUpdate(action: TaskAction, transform: (original: AnalysisTask) => AnalysisTask | Promise<AnalysisTask>): TaskAction {
     const parent = this.resolve(action), owner = parent.owner;
     if (!owner || owner.deleting || owner.blocked || this.clearing || owner.tail !== parent) throw new Error(conflict.message);
-    const projection = parent.projection.then((original) => transform(detached(original))).then(detached);
+    // Every owned task projection is already deeply frozen and detached from
+    // caller input. Preserve that protection without cloning it again here.
+    const projection = parent.projection.then(async (original) =>
+      shareFrozenReportHistory(original, detached(await transform(original))));
     const node = this.node("update", parent.collection, projection); node.parent = parent; node.owner = owner;
     if (owner.tail === parent) owner.tail = node;
     owner.runs.forEach((run) => { if (run.active && run.tail === parent) run.tail = node; });

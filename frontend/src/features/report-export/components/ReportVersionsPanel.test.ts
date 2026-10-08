@@ -8,6 +8,7 @@ import { numericFixture } from "@/features/numeric-review/fixtures/fictional-num
 import { proxyTargetMemoryTask, targetMemoryReviewFor } from "@/features/memory/fixtures/target-memory";
 import { loadTasks } from "@/features/persistence/local-storage";
 import * as evidenceValidation from "@/features/evidence/lib/validation";
+import { DesktopTaskMutations } from "@/features/desktop-task-store/lib/mutations";
 
 const { saveTextExport } = vi.hoisted(() => ({ saveTextExport: vi.fn() }));
 vi.mock("@/lib/runtime", () => ({ getRuntimeAdapter: () => ({ saveTextExport }) }));
@@ -37,6 +38,28 @@ describe("selected immutable report review", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
+  });
+
+  it("keeps expanded saved research visible across desktop progress projections", async () => {
+    const task = createFictionalDemoTask("en");
+    task.reportVersions[0].reportSections.market_report = "SAVED-RESEARCH-DURING-PROGRESS";
+    const store = new DesktopTaskMutations({ execute: vi.fn(), query: vi.fn() });
+    store.initialize({ collection: { collectionId: "reading-test", epoch: "1" },
+      heads: [{ taskId: task.id, generation: "1", revision: "1", state: "live" }], legacyTaskImportAllowed: false }, [task]);
+    store.seal();
+    const parent = store.capture(task), prior = await store.projection(parent);
+    await act(async () => root.render(createElement(ReportVersionsPanel, { task: prior, language: "en" })));
+    const analysis = [...container.querySelectorAll("details")].find(node => node.querySelector("summary")?.textContent === "Read full analysis")!;
+    await act(async () => { analysis.open = true; analysis.dispatchEvent(new Event("toggle")); });
+    const group = container.querySelector<HTMLDetailsElement>('details[aria-label="Analyst Reports"]')!;
+    await act(async () => { group.open = true; group.dispatchEvent(new Event("toggle")); });
+    const child = store.prepareUpdate(parent, original => ({ ...original, updatedAt: "2026-10-08T13:00:00Z", status: "running" }));
+    const next = await store.projection(child);
+    await act(async () => root.render(createElement(ReportVersionsPanel, { task: next, language: "en" })));
+    expect(container.querySelector('details[aria-label="Analyst Reports"]')).toBe(group);
+    expect(group.open).toBe(true);
+    expect(group.textContent).toContain("SAVED-RESEARCH-DURING-PROGRESS");
+    store.dispose();
   });
 
   it.each(["en", "zh"] as const)("restores reading disclosures after tools without retaining hidden report DOM (%s)", async language => {
