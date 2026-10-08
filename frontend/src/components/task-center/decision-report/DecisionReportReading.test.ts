@@ -13,6 +13,20 @@ vi.mock("../components/ReportMarkdown", async (original) => {
   } };
 });
 
+it.each(["en", "zh"] as const)("keeps nested risks, action conditions and conflicting ratings visible by default in %s", async (language) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const element = document.createElement("div"), root = createRoot(element);
+  const content = `**Rating**: Hold\n\n## Executive Summary\n\nWait for confirmation.\n\n## Investment Thesis\n\n${"Fictional detailed reasoning. ".repeat(100)}\n\n### Main Risks\n\nCancellation remains possible.\n\n### Review Conditions\n\nRead the [acceptance announcement](https://example.com/acceptance) before entry.\n\n### Rating\n\nSell`;
+  try {
+    await act(async () => root.render(createElement(DecisionReportReading, { content, identity: {}, language })));
+    expect(element.textContent).toContain("Cancellation remains possible.");
+    expect(element.textContent).toContain("before entry.");
+    expect(element.textContent).toContain("Sell");
+    expect(element.querySelector("a")?.getAttribute("href")).toBe("https://example.com/acceptance");
+    expect(element.querySelector('button[aria-expanded]')).toBeNull();
+  } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
+});
+
 it("shows the next action and its source in the default brief while deferring the long thesis", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const element = document.createElement("div"), root = createRoot(element);

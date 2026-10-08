@@ -21,6 +21,38 @@ describe("existing decision summary selection", () => {
     expect(preview).not.toContain(long);
   });
 
+  it.each(["Main Risks", "Review Conditions", "Next Steps", "Price Target", "Time Horizon", "主要风险", "改变判断的条件", "下一步"])("does not hide nested %s inside a folded supplement", (heading) => {
+    const source = `## Executive Summary\n\nWait.\n\n## Investment Thesis\n\n${long}\n\n### ${heading}\n\nOnly reconsider after delivery is confirmed [E:ev-11111111111111111111111111111111].`;
+    expect(decisionReadingPreview(source)).toBeUndefined();
+  });
+
+  it.each(["**Rating**: Sell", "## Rating\n\nSell", "### 评级\n\n卖出"])("retains a later rating (%s) instead of hiding a possible conflict", (rating) => {
+    const source = `**Rating**: Hold\n\n## Executive Summary\n\nWait.\n\n## Investment Thesis\n\n${long}\n\n${rating}`;
+    expect(decisionReadingPreview(source)).toBeUndefined();
+  });
+
+  it("includes shallower brief sections and keeps unknown shallower sections intact", () => {
+    const content = `### Executive Summary\n\nWait.\n\n### Investment Thesis\n\n${long}\n\n`;
+    expect(decisionReadingPreview(content + "## Main Risks\n\nCancellation remains possible.")).toContain("Cancellation remains possible.");
+    expect(decisionReadingPreview(content + "## Execution prerequisites\n\nConfirm holdings first.")).toBeUndefined();
+  });
+
+  it("keeps nested brief sections once and still folds a separate supplement", () => {
+    for (const summaryDepth of ["##", "###"]) {
+      const source = `${summaryDepth} Executive Summary\n\nWait.\n\n## Main Risks\n\nCancellation remains possible.\n\n### Review Conditions\n\nOnly reconsider after delivery.\n\n## Investment Thesis\n\n${long}`;
+      const preview = decisionReadingPreview(source)!;
+      expect(preview).toBeDefined();
+      expect(preview.split("Only reconsider after delivery.")).toHaveLength(2);
+      expect(preview).toContain("Cancellation remains possible.");
+      expect(preview).not.toContain(long);
+    }
+  });
+
+  it.each(["Main Risks\n----------", "Review Conditions\n=================", "主要风险\r\n--------"])("keeps mixed setext headings (%s) intact", (heading) => {
+    const source = `## Executive Summary\n\nWait.\n\n## Investment Thesis\n\n${long}\n\n${heading}\n\nDo not proceed before confirmation.`;
+    expect(decisionReadingPreview(source)).toBeUndefined();
+  });
+
   it.each(["Next Steps", "Next step", "下一步"])("keeps %s visible, including qualifications and citations", (heading) => {
     const steps = `## ${heading}\n\n- Check the acceptance announcement [E:ev-11111111111111111111111111111111].\n\nOnly reconsider entry after delivery is confirmed.\n\n`;
     const source = `## Executive Summary\n\nWait.\n\n## Main Risks\n\nCancellation remains possible.\n\n${steps}## Investment Thesis\n\n${long}`;

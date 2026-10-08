@@ -15,14 +15,19 @@ export function decisionReadingPreview(content: string): string | undefined {
   if (/^ {0,3}(?:<[/!a-z?]|\[[^\]\n]+\]:)/im.test(content)) return;
   const markers: Marker[] = [];
   let fence: { character: string; length: number } | undefined;
+  let previousLine = "";
   for (const match of content.matchAll(/^[^\n]*(?:\n|$)/gm)) {
     const line = match[0].replace(/\r?\n$/, "");
+    const preceding = previousLine;
+    previousLine = line;
     const delimiter = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (fence) {
       if (delimiter && delimiter[1][0] === fence.character && delimiter[1].length >= fence.length && !delimiter[2].trim()) fence = undefined;
       continue;
     }
     if (delimiter) { fence = { character: delimiter[1][0], length: delimiter[1].length }; continue; }
+    // Mixed setext/ATX headings cannot be safely scoped by this excerpt scanner.
+    if (preceding.trim() && /^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return;
     const heading = line.match(/^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/);
     const field = line.match(/^ {0,3}\*\*([^*\n]+)\*\*[：:]/);
     if (heading) markers.push({ start: match.index!, depth: heading[1].length, label: label(heading[2]), kind: "heading" });
@@ -43,13 +48,24 @@ export function decisionReadingPreview(content: string): string | undefined {
   if (scoped.some(marker => marker.start < first.start && marker.label !== "rating" && marker.label !== "评级")) return;
   const prefix = content.slice(scope?.start ?? 0, first.start);
   if (prefix.length > 400) return;
-  const peers = scoped.filter(marker => marker.kind === "field" || first.kind === "field" || marker.depth === first.depth);
+  const peers = scoped.filter(marker => marker.kind === "field" || first.kind === "field" || marker.depth <= first.depth);
   // An unknown peer section may contain an execution condition or material risk.
   // Fold only a recognized supplement; leave ambiguous report layouts intact.
   if (peers.some(marker => !fields.has(marker.label))) return;
   const selected = peers.filter(marker => briefSections.has(marker.label));
   if (new Set(selected.map(marker => marker.label)).size !== selected.length) return;
-  const preview = prefix + selected.map(marker => content.slice(marker.start, Math.min(endOf(marker), scopeEnd))).join("\n\n");
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (const marker of selected) {
+    const end = Math.min(endOf(marker), scopeEnd), previous = ranges.at(-1);
+    if (previous && marker.start < previous.end) previous.end = Math.max(previous.end, end);
+    else ranges.push({ start: marker.start, end });
+  }
+  // A risk/condition nested inside a supplement, or a later conflicting rating,
+  // must not disappear simply because its enclosing section is folded.
+  if (scoped.some(marker => marker.start >= first.start
+    && (briefSections.has(marker.label) || marker.label === "rating" || marker.label === "评级")
+    && !ranges.some(range => marker.start >= range.start && marker.start < range.end))) return;
+  const preview = prefix + ranges.map(range => content.slice(range.start, range.end)).join("\n\n");
   // Avoid introducing a disclosure for a short note or a negligible saving.
   return content.length - preview.length >= 500 ? preview : undefined;
 }
