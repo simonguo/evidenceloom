@@ -122,6 +122,44 @@ def _daily_frame(count=230, *, zone="America/New_York", last="2026-01-15"):
 
 @pytest.mark.unit
 class TestDailyScientificIntegrity:
+    @pytest.mark.parametrize(
+        "count,zone,observed,invalid,eligible",
+        [
+            (230, "America/New_York", "2026-01-16T12:00:00Z", False, 230),
+            (230, "America/New_York", "2026-01-15T23:00:00Z", False, 229),
+            (230, None, "2026-01-16T12:00:00Z", False, 0),
+            (230, "America/New_York", "2026-01-16T12:00:00Z", True, 0),
+            (2, "America/New_York", "2026-01-16T12:00:00Z", False, 2),
+        ],
+    )
+    def test_history_depth_is_separate_from_two_displayed_indicator_dates(
+        self, monkeypatch, count, zone, observed, invalid, eligible
+    ):
+        frame = _daily_frame(count=count, zone=zone)
+        if invalid:
+            frame.loc[frame.index[-1], "Volume"] = -1
+        output, quality, _ = _quality_snapshot(monkeypatch, frame, observed=observed)
+        assert (
+            f"History coverage: {count} received rows; {count} dated rows in the requested window; "
+            f"{eligible} rows eligible for indicator calculations"
+        ) in output
+        assert "not the total history available" in output
+        assert "not proof of complete exchange-calendar coverage" in output
+        status = quality["indicator_assessments"]["close_200_sma"]["status"]
+        assert (status == "available") == (eligible >= 200)
+
+    def test_history_coverage_excludes_future_rows_and_collapses_identical_duplicates(
+        self, monkeypatch
+    ):
+        frame = _daily_frame(count=232, last="2026-01-17")
+        frame = pd.concat([frame, frame.iloc[[0]]], ignore_index=True)
+        output, quality, _ = _quality_snapshot(monkeypatch, frame)
+        assert quality["rows"]["identical_duplicates_collapsed"] == 1
+        assert (
+            "History coverage: 233 received rows; 231 dated rows in the requested window; "
+            "230 rows eligible for indicator calculations"
+        ) in output
+
     def test_previous_indicators_match_an_independent_truncated_history(self, monkeypatch):
         frame = _daily_frame()
         # Use changing momentum rather than a constant daily slope.

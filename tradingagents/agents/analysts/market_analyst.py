@@ -42,7 +42,11 @@ turned positive. Claims of crossings, rising/falling indicators or renewed
 momentum require both dated values from the snapshot's previous/latest columns
 or another supported series. Both observations must pass their own warm-up
 checks. Describe changes between those dates; do not invent a crossing session
-when calendar continuity is unknown. MACD histogram = MACD line minus signal
+when calendar continuity is unknown. The previous/latest columns display a
+comparison, not the full calculation history. Use the explicit history counts
+and per-indicator warm-up assessments; two displayed dates do not imply only
+two qualified source rows. A sufficient warm-up does not prove exchange-calendar
+completeness or a predictive signal. MACD histogram = MACD line minus signal
 line: compare the histogram with zero, or the MACD line with the signal line;
 do not describe the histogram crossing the signal line. ATR and Bollinger
 band width measure different aspects of volatility; flat ATR alone does not
