@@ -2,6 +2,7 @@ import { ChevronDown, Download, Loader2 } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import type { ReportVersion, SystemLanguage } from "@/lib/types";
 import { localizedDecision } from "@/components/task-center/utils";
+import { savedReportScopeLabel } from "@/components/task-center/decision-report/research-scope";
 import type { ExportFormat } from "../types";
 
 export function SavedReportHeader({ version, versions, language, exporting, onSelect, onExport, actions }: {
@@ -55,6 +56,7 @@ export function SavedReportHeader({ version, versions, language, exporting, onSe
     <p className="mt-6 text-xs font-medium tracking-wide text-sky-300">{zh ? "当时的研究判断" : "Research judgment at the time"}</p>
     <h3 className="mt-2 text-3xl font-semibold tracking-tight text-white">{conclusion}</h3>
     <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
+      <span>{zh ? "研究范围：" : "Research scope: "}{savedReportScopeLabel(version, language)}</span>
       <span>{zh ? "研究日期" : "Research date"} <time dateTime={version.task.analysisDate}>{version.task.analysisDate}</time></span>
       <span>{zh ? "生成于" : "Generated"} <time dateTime={version.createdAt}>{formatTimestamp(version.createdAt, language)}</time></span>
     </p>

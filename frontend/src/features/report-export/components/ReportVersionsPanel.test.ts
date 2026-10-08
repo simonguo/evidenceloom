@@ -163,6 +163,28 @@ describe("selected immutable report review", () => {
     expect(JSON.stringify(task)).toBe(original);
   });
 
+  it.each(["zh", "en"] as const)("keeps the %s saved scope tied to the selected version in reading and export", async (language) => {
+    const task = createFictionalDemoTask(language), saved = task.reportVersions[0];
+    const first = { ...saved, run: { ...saved.run!, runtimeRunSettings: { analysts: ["market"] } } };
+    const second = { ...saved, id: "scope-v2", runId: "scope-run-v2", versionNumber: 2,
+      run: { ...saved.run!, runtimeRunSettings: { analysts: ["news", "social"] } } };
+    const current = { ...task, reportVersions: [first, second] };
+    const before = JSON.stringify(current);
+    const technical = language === "zh" ? "仅技术面" : "Technicals only";
+    const news = language === "zh" ? "新闻 · 市场情绪" : "News · Sentiment";
+    await act(async () => root.render(createElement(ReportVersionsPanel, { task: current, language })));
+    expect(container.querySelector("header")?.textContent).toContain(news);
+    expect(container.querySelector("header")?.textContent).not.toContain(technical);
+    const select = container.querySelector<HTMLSelectElement>("#report-version-select")!;
+    await act(async () => { select.value = first.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(container.querySelector("header")?.textContent).toContain(technical);
+    expect(container.querySelector("header")?.textContent).not.toContain(news);
+    await clickExport([...container.querySelectorAll("button")].find(button => button.textContent === "Markdown")!);
+    expect(saveTextExport.mock.calls[0][0].content).toContain(technical);
+    expect(saveTextExport.mock.calls[0][0].content).not.toContain(news);
+    expect(JSON.stringify(current)).toBe(before);
+  });
+
   it("isolates selected v2 proxy memory and later facts from a legacy version and its export", async () => {
     const task = await proxyTargetMemoryTask();
     const current = { ...task.reportVersions[0], versionNumber: 2, evaluationReviews: [await targetMemoryReviewFor(task)] };

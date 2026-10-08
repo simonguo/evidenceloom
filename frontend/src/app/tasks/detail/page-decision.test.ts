@@ -20,6 +20,7 @@ describe("decision-first task report", () => {
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); status = "completed"; saved = false; control.pendingHistory = null; control.history.mockClear(); control.details.mockClear();
     task.reportSections.final_trade_decision = "## 决策依据\n\n虚构的决策依据与风险。";
+    task.analysts = defaultTaskDraft().analysts;
     control.center.mockImplementation(() => ({ getTask: () => saved ? { ...task, reportVersions: createFictionalDemoTask("zh").reportVersions } : task, getTaskIdentity: () => task.id, getTaskDisplayStatus: () => status,
       settings: { ...defaultGlobalSettings(), systemLanguage: "zh" }, hydrated: true, setActiveTaskId: vi.fn(), getQueuePosition: vi.fn(), queueTask: vi.fn() }));
     element = document.createElement("div"); document.body.appendChild(element); root = createRoot(element);
@@ -52,6 +53,18 @@ describe("decision-first task report", () => {
     expect(document.activeElement).toBe(more);
     expect(control.details).not.toHaveBeenCalled();
     expect(element.querySelector('[aria-label="投资结论"]')).not.toBeNull();
+  });
+  it("makes a technical-only conclusion's scope visible without opening research or technical panels", async () => {
+    task.analysts = ["market"];
+    await act(async () => root.render(createElement(Page)));
+    const conclusion = element.querySelector('[aria-label="投资结论"]')!;
+    expect(conclusion.textContent).toContain("研究范围：仅技术面");
+    expect(conclusion.textContent).not.toContain("基本面");
+    expect(control.history).not.toHaveBeenCalled(); expect(control.details).not.toHaveBeenCalled();
+    task.analysts = ["market", "fundamentals", "news", "social"];
+    await act(async () => root.render(createElement(Page)));
+    expect(conclusion.textContent).toContain("研究范围：技术面 · 基本面 · 新闻 · 市场情绪");
+    expect(conclusion.textContent).not.toContain("仅技术面");
   });
   it("presents REVIEW as no recommendation instead of an actionable hold", async () => {
     const center = control.center();

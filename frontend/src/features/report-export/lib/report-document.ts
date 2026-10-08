@@ -3,6 +3,7 @@ import { buildOutputQualityView } from "@/features/output-quality/lib/quality";
 import type { ReportDocument, ReportDocumentSection } from "../types";
 import { exportEvidence } from "@/features/evidence/lib/export";
 import { copyExportMemory } from "@/features/memory/lib/export";
+import { savedReportScopeLabel } from "@/components/task-center/decision-report/research-scope";
 
 const reportGroups = [
   {
@@ -21,7 +22,7 @@ const labels = {
     fictional: "完全虚构的演示报告：不对应任何真实证券、公司、价格、新闻或数据来源。",
     groups: ["分析师报告", "多空研究讨论", "交易计划", "风险讨论与最终决策"],
     reports: ["市场分析", "情绪分析", "新闻分析", "基本面分析", "研究团队决策", "交易团队计划", "组合决策"],
-    metadata: ["任务 ID", "报告版本", "版本 ID", "证券", "分析日期", "生成时间", "资产类型", "研究深度", "分析师", "输出语言", "决策", "应用版本", "模型 Provider", "Quick Think 模型", "Deep Think 模型", "配置的行情适配器", "配置的技术指标适配器", "配置的基本面适配器", "配置的新闻适配器", "研究辩论轮数", "风险辩论轮数", "基准证券"],
+    metadata: ["任务 ID", "报告版本", "版本 ID", "证券", "分析日期", "生成时间", "资产类型", "研究深度", "研究范围", "输出语言", "决策", "应用版本", "模型 Provider", "Quick Think 模型", "Deep Think 模型", "配置的行情适配器", "配置的技术指标适配器", "配置的基本面适配器", "配置的新闻适配器", "研究辩论轮数", "风险辩论轮数", "基准证券"],
     legacy: "历史版本未记录",
     rounds: "轮",
   },
@@ -31,7 +32,7 @@ const labels = {
     fictional: "Entirely fictional demo report: it does not represent any real security, company, price, news item, or data source.",
     groups: ["Analyst Reports", "Bull/Bear Research Debate", "Trading Plan", "Risk Debate & Portfolio Decision"],
     reports: ["Market Analysis", "Sentiment Analysis", "News Analysis", "Fundamentals Analysis", "Research Team Decision", "Trading Team Plan", "Portfolio Decision"],
-    metadata: ["Task ID", "Report Version", "Version ID", "Instrument", "Analysis Date", "Generated At", "Asset Type", "Research Depth", "Analysts", "Output Language", "Decision", "App Version", "LLM Provider", "Quick Think Model", "Deep Think Model", "Configured market adapters", "Configured indicator adapters", "Configured fundamentals adapters", "Configured news adapters", "Research Debate Rounds", "Risk Debate Rounds", "Benchmark"],
+    metadata: ["Task ID", "Report Version", "Version ID", "Instrument", "Analysis Date", "Generated At", "Asset Type", "Research Depth", "Research Scope", "Output Language", "Decision", "App Version", "LLM Provider", "Quick Think Model", "Deep Think Model", "Configured market adapters", "Configured indicator adapters", "Configured fundamentals adapters", "Configured news adapters", "Research Debate Rounds", "Risk Debate Rounds", "Benchmark"],
     legacy: "Not recorded for this historical version",
     rounds: "rounds",
   },
@@ -77,7 +78,7 @@ export function buildReportMetadata(
     version.createdAt,
     version.task.assetType,
     `${version.task.researchDepth} ${text.rounds}`,
-    version.task.analysts.join(", "),
+    savedReportScopeLabel(version, language),
     version.task.outputLanguage,
     version.decision || "—",
     ...runValues,

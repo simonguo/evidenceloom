@@ -4,6 +4,7 @@ import type { TaskDisplayStatus } from "../queue/task-display-status";
 import { localizedDecision } from "../utils";
 import { ReportMarkdown } from "./ReportMarkdown";
 import { DecisionReportBody } from "../decision-report/DecisionReportBody";
+import { researchScopeLabel } from "../decision-report/research-scope";
 
 export function TaskDecisionReport({ task, status, language, onHistory, onResearch }: {
   task: AnalysisTask; status: TaskDisplayStatus; language: SystemLanguage;
@@ -23,7 +24,7 @@ export function TaskDecisionReport({ task, status, language, onHistory, onResear
       </h3>
       </div>
       <p className="mt-2 text-sm text-zinc-400">{complete
-        ? (zh ? `截至 ${task.analysisDate} 的研究判断` : `Research judgment as of ${task.analysisDate}`)
+        ? (zh ? `研究范围：${researchScopeLabel(task.analysts, language)} · 截至 ${task.analysisDate}` : `Research scope: ${researchScopeLabel(task.analysts, language)} · As of ${task.analysisDate}`)
         : working ? (zh ? "完成后将在这里展示结论与决策理由。" : "The conclusion and reasoning will appear here when the analysis finishes.")
           : (zh ? "可以查看已有研究，或打开上一份已保存的报告。" : "Review the available research or open a previously saved report.")}</p>
       {!complete && <div className="mt-5 flex flex-wrap gap-2">
