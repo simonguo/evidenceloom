@@ -18,6 +18,8 @@ The attachment fixture initially put history on the second stored task. Selectin
 
 ## Open native state defect
 
+Follow-up: the [native queue refresh fix](2026-10-08-native-queue-refresh.md) subsequently reproduces three publication races and verifies their correction. The observations below describe this history commit before that native fix; legacy queue-order initialization remains open.
+
 The ordinary `safe` case failed twice in subsequent full runs. Its final SQL journal is `resultState=projected`, `cleanupState=confirmed`, with `appliedSeq=sealedThroughSeq=latestSeq=5`. Runtime observation remains `runtimeGate=vacant`, `journalGate=blocked`, with `analysis_projection_unknown` for that same journal. Both task bodies are completed but the frontend still has a running task after the test's 20-second deadline. No command-error or projection-rejection reply explains the stale blocker.
 
 `Coordinator::refresh` currently reads the bootstrap SQL cut before separately examining and potentially retiring the owner, then applies the earlier cut to the cached runtime gate. That ordering, and concurrent refresh publication, need a deterministic race test before changing the native implementation. This source observation is a hypothesis for the retained trace, not a proven root-cause fix. No native production code is changed by this history commit.

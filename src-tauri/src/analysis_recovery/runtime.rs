@@ -911,51 +911,57 @@ impl Coordinator {
         }
     }
     pub fn refresh(&self) -> Result<SqlRecoveryCut, RecoveryError> {
-        let cut = self.backend()?.bootstrap()?;
-        let owner = self
-            .state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .owner
-            .clone();
-        if let Some(run) = owner {
-            let cleanup = run
+        let backend = self.backend()?;
+        for _ in 0..3 {
+            let revision = self
                 .state
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .cleanup_state
-                == "confirmed";
-            let current = self.backend()?.current(&run.journal_id)?;
-            let ready = cleanup
-                && current.journal.is_some_and(|j| {
-                    j.origin == run.origin
-                        && j.binding == run.binding
-                        && j.cleanup_state == "confirmed"
-                        && j.sealed_through_seq.as_ref() == Some(&j.applied_seq)
-                });
-            if ready {
-                let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                if s.owner.as_ref().is_some_and(|r| Arc::ptr_eq(r, &run)) {
-                    s.owner = None;
-                    Self::bump(&mut s);
-                }
+                .revision;
+            // SQL is read without holding the coordinator lock. A later native
+            // observation must not be overwritten by this earlier SQL cut.
+            let cut = backend.bootstrap()?;
+            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if s.revision != revision {
+                continue;
             }
-        }
-        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let old = (
-            s.journal_gate.clone(),
-            serde_json::to_value(&s.blockers).ok(),
-        );
-        Self::apply_cut(&mut s, &cut);
-        if old
-            != (
+            // Retirement and the queue gate must use the same SQL observation.
+            // A second current() read could see a completed projection while
+            // the earlier bootstrap cut still says that its cursor is pending.
+            let retire = s.owner.as_ref().is_some_and(|run| {
+                run.state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .cleanup_state
+                    == "confirmed"
+                    && cut.journals.iter().any(|journal| {
+                        journal.journal_id == run.journal_id
+                            && journal.origin == run.origin
+                            && journal.binding == run.binding
+                            && journal.cleanup_state == "confirmed"
+                            && journal.sealed_through_seq.as_ref() == Some(&journal.applied_seq)
+                    })
+            });
+            let old = (
                 s.journal_gate.clone(),
                 serde_json::to_value(&s.blockers).ok(),
-            )
-        {
-            Self::bump(&mut s);
+            );
+            if retire {
+                s.owner = None;
+            }
+            Self::apply_cut(&mut s, &cut);
+            if retire
+                || old
+                    != (
+                        s.journal_gate.clone(),
+                        serde_json::to_value(&s.blockers).ok(),
+                    )
+            {
+                Self::bump(&mut s);
+            }
+            return Ok(cut);
         }
-        Ok(cut)
+        Err(RecoveryError::fixed("analysis_observation_changed"))
     }
     pub fn release_no_header(&self, run: &Arc<Session>) {
         let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());

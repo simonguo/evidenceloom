@@ -1065,6 +1065,7 @@ struct ControlledBackend {
     attachment_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     record_control_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     bootstrap_calls: std::sync::atomic::AtomicUsize,
+    bootstrap_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 impl ControlledBackend {
@@ -1078,6 +1079,7 @@ impl ControlledBackend {
             attachment_hook: Mutex::new(None),
             record_control_hook: Mutex::new(None),
             bootstrap_calls: std::sync::atomic::AtomicUsize::new(0),
+            bootstrap_hook: Mutex::new(None),
             hook: Mutex::new(None),
         }
     }
@@ -1091,6 +1093,10 @@ impl JournalBackend for ControlledBackend {
     }
     fn bootstrap(&self) -> Result<SqlRecoveryCut, RecoveryError> {
         let cut = self.inner.bootstrap()?;
+        let hook = self.bootstrap_hook.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
         let n = self.bootstrap_calls.fetch_add(1, Ordering::SeqCst) + 1;
         if n == 3 {
             if let Some(hook) = self.hook.lock().unwrap().take() {
@@ -1200,6 +1206,9 @@ impl JournalBackend for ControlledBackend {
         self.inner.query_control(packet)
     }
 }
+
+#[path = "runtime_refresh_tests.rs"]
+mod refresh_tests;
 #[test]
 fn analysis_recovery_committed_admission_lost_ack_preserves_original_credentials_and_reconciles() {
     let backend = Arc::new(OwnedBackend::new());
