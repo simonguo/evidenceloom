@@ -1,3 +1,6 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { analystOptions, type AnalysisTask, type SystemLanguage } from "@/lib/types";
@@ -5,9 +8,12 @@ import { formatDateTime, localizedDecision, taskDetailHref } from "../utils";
 import { StatusPill } from "../components/StatusPill";
 import type { TaskDisplayStatus } from "../queue/task-display-status";
 import { workspaceOpenLabel } from "./research-workspace";
+import { useTaskPagination } from "./useTaskPagination";
+import { ResearchTaskPagination } from "./ResearchTaskPagination";
 
 type Props = {
   tasks: AnalysisTask[];
+  filterKey?: string;
   language: SystemLanguage;
   status: (task: AnalysisTask) => TaskDisplayStatus;
   getQueuePosition: (taskId: string) => number | null;
@@ -15,12 +21,27 @@ type Props = {
   onPrefetch: (href: string) => void;
 };
 
-export function ResearchTaskTable({ tasks, language, status, getQueuePosition, onOpen, onPrefetch }: Props) {
+export function ResearchTaskTable({ tasks, filterKey = "", language, status, getQueuePosition, onOpen, onPrefetch }: Props) {
   const t = createTranslator(language);
+  const { page, pageCount, pageSize, visibleTasks, setPage } = useTaskPagination(tasks, filterKey);
+  const region = useRef<HTMLDivElement>(null);
+  const focusPage = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusPage.current) return;
+    focusPage.current = false;
+    region.current?.focus({ preventScroll: true });
+    region.current?.scrollIntoView?.({ block: "start" });
+  }, [page]);
+  const onPageChange = (next: number) => {
+    if (next === page || next < 0 || next >= pageCount) return;
+    focusPage.current = true; setPage(next);
+  };
+  const pagination = { page, pageCount, pageSize, total: tasks.length, language, onPageChange };
   return (
     <>
+      <ResearchTaskPagination {...pagination} position="top" />
       <p className="border-b border-zinc-800 px-5 py-2 text-xs text-zinc-400 md:hidden">{t("workspaceScrollHint")}</p>
-      <div role="region" aria-label={t("workspaceResearchLibrary")} tabIndex={0} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300">
+      <div ref={region} role="region" aria-label={t("workspaceResearchLibrary")} tabIndex={0} className="scroll-mt-44 overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 lg:scroll-mt-28">
         <table className="w-full min-w-[640px] border-collapse">
           <caption className="sr-only">{t("workspaceLibraryHint")}</caption>
           <thead>
@@ -32,7 +53,7 @@ export function ResearchTaskTable({ tasks, language, status, getQueuePosition, o
             </tr>
           </thead>
           <tbody>
-            {tasks.map(task => {
+            {visibleTasks.map(task => {
               const href = taskDetailHref(task.id), current = status(task);
               const position = current === "queued" ? getQueuePosition(task.id) : null;
               const action = t(workspaceOpenLabel(task, current));
@@ -67,6 +88,7 @@ export function ResearchTaskTable({ tasks, language, status, getQueuePosition, o
           </tbody>
         </table>
       </div>
+      <ResearchTaskPagination {...pagination} position="bottom" />
     </>
   );
 }

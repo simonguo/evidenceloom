@@ -8,6 +8,7 @@ export type DecisionFilter = "all" | "buy" | "overweight" | "hold" | "underweigh
 export function useTaskFilters(tasks: AnalysisTask[]) {
   const [query, setQuery] = useState("");
   const [decisionFilter, setDecisionFilter] = useState<DecisionFilter>("all");
+  const filterKey = JSON.stringify([query.trim().toLocaleLowerCase(), decisionFilter]);
 
   const filteredTasks = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -27,6 +28,7 @@ export function useTaskFilters(tasks: AnalysisTask[]) {
     decisionFilter,
     setDecisionFilter,
     filteredTasks,
+    filterKey,
   };
 }
 

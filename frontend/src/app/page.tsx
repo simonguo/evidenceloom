@@ -18,7 +18,7 @@ export default function Page() {
   const t = createTranslator(settings.systemLanguage);
   const displayStatus = (task: (typeof sortedTasks)[number]) => getTaskDisplayStatus?.(task) ?? task.status;
   const summary = workspaceSummary(sortedTasks, displayStatus);
-  const { query, setQuery, decisionFilter, setDecisionFilter, filteredTasks } = useTaskFilters(sortedTasks);
+  const { query, setQuery, decisionFilter, setDecisionFilter, filteredTasks, filterKey } = useTaskFilters(sortedTasks);
 
   return (
     <div className="space-y-6">
@@ -71,7 +71,7 @@ export default function Page() {
             <div className="mt-1 text-sm text-zinc-400">{t("adjustTaskFilters")}</div>
           </div>
         ) : (
-          <ResearchTaskTable tasks={filteredTasks} language={settings.systemLanguage} status={displayStatus}
+          <ResearchTaskTable tasks={filteredTasks} filterKey={filterKey} language={settings.systemLanguage} status={displayStatus}
             getQueuePosition={getQueuePosition} onOpen={href => router.push(href)} onPrefetch={href => router.prefetch(href)} />
         )}
       </section>
