@@ -284,6 +284,10 @@ def _safe_text(value, secrets=()):
     for secret in secrets:
         if isinstance(secret, str) and len(secret) >= 4:
             text = text.replace(secret, "[redacted]")
+    # Plain ASCII letters/digits cannot contain any of the separators required
+    # by the patterns below. Explicit secrets were still removed above.
+    if text.isascii() and text.isalnum():
+        return text
     text = _KEY.sub("[redacted]", text)
     text = _BEARER.sub("Bearer [redacted]", text)
     text = _LABELLED_SECRET.sub(r"\1[redacted]", text)
