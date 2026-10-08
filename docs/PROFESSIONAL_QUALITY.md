@@ -10,6 +10,8 @@ Latest reading improvement: [independent research topics](validation/2026-10-08-
 
 The [live synthetic decision-brief observation](validation/2026-10-08-live-decision-brief.md) used the production Portfolio Manager through an authorized gateway at `635b7f2`. One request returned a structured Chinese brief in 8.8 seconds; 113 related deterministic tests passed. This does not execute the full research/input-gate workflow or establish factual, predictive, expert or desktop acceptance.
 
+The subsequent [live market-flow attempt](validation/2026-10-08-live-market-flow.md) ran the production graph for SPY with only the market analyst at `49a721b`. Three model requests succeeded, but all three price/indicator tools recorded unavailable sources. The deterministic gate returned REVIEW without investment/risk debate. That observation led to a shorter, actionable source-outage brief; replay preserved the same assessment and saved receipts. The attempt does not establish a supported live-market recommendation or desktop acceptance.
+
 The [office animation cadence fix](validation/2026-10-08-office-cadence.md) prevents callback rounding and delay from reducing the intended 30 Hz working-role animation. Controlled timelines and lifecycle tests pass; actual WebGL frame-rate validation remains open because the browser connection was unavailable for that follow-up.
 
 ## Integrated engineering baseline

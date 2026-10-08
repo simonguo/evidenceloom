@@ -74,6 +74,25 @@ CHECK_LABELS = {
 }
 
 
+def _market_source_unavailable(checks):
+    """Collapse only a wholly unavailable market source, not mixed input problems."""
+    expected = {
+        "market_verification": {"provider_unavailable", "verification_quality_unknown"},
+        "indicator_warmup": {"provider_unavailable", "verification_quality_unknown"},
+        "selected_sources.market": {"provider_unavailable", "unknown_source_provenance"},
+    }
+    unresolved = [check for check in checks if check["required"] and check["status"] != "passed"]
+    return (
+        len(unresolved) == len(expected)
+        and {check["key"] for check in unresolved} == expected.keys()
+        and all(
+            check["status"] == "unavailable"
+            and set(check["reason_codes"]) == expected[check["key"]]
+            for check in unresolved
+        )
+    )
+
+
 def render_review_brief(assessment=None, *, output_language="English", unsafe_requests=()):
     """Explain unresolved requirements without changing the gate or saved assessment."""
     zh = output_language.strip().casefold() in {
@@ -88,6 +107,9 @@ def render_review_brief(assessment=None, *, output_language="English", unsafe_re
     language = 0 if zh else 1
     bullets = []
     unresolved_reasons = set()
+    market_unavailable = bool(
+        assessment and not unsafe_requests and _market_source_unavailable(assessment["checks"])
+    )
 
     def citations(ids):
         # A couple of relevant receipts are enough for the reading view; the
@@ -100,6 +122,18 @@ def render_review_brief(assessment=None, *, output_language="English", unsafe_re
             "本次研究缺少可核对的输入记录。"
             if zh
             else "The inputs for this run were not recorded for review."
+        )
+    elif market_unavailable:
+        market = next(
+            check for check in assessment["checks"] if check["key"] == "market_verification"
+        )
+        bullets.append(
+            (
+                "行情数据未能获取，暂时无法形成有依据的判断。"
+                if zh
+                else "Market data could not be retrieved, so an evidence-backed judgment is not available."
+            )
+            + citations(market["evidence_ids"])
         )
     else:
         groups = {}
@@ -153,7 +187,13 @@ def render_review_brief(assessment=None, *, output_language="English", unsafe_re
         if zh
         else "Resolve these gaps and rerun the analysis. Existing research remains available, but does not support a trading recommendation."
     )
-    if assessment is None:
+    if market_unavailable:
+        next_step = (
+            "稍后重新分析。若仍无法获取行情，请检查数据源设置与连接。"
+            if zh
+            else "Try the analysis again later. If market data remains unavailable, check the data-source settings and connection."
+        )
+    elif assessment is None:
         next_step = (
             "重新运行分析，保存资料后再形成结论。"
             if zh

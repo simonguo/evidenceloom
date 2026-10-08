@@ -1,12 +1,19 @@
 """User-facing withheld decisions retain the deterministic REVIEW gate."""
 
 from copy import deepcopy
+from unittest.mock import patch
 
 import pytest
 
-from tests.test_research_readiness import fictional_bundle
+from tests.test_research_readiness import FETCHED, fictional_bundle
 from tradingagents.agents.utils.rating import extract_rating
 from tradingagents.dataflows.config import run_config
+from tradingagents.evidence import (
+    EvidenceLedger,
+    analyst_evidence,
+    capture_evidence,
+    observe_attempt,
+)
 from tradingagents.research.readiness import (
     REASONS,
     assess_readiness,
@@ -14,6 +21,115 @@ from tradingagents.research.readiness import (
     withheld_decision,
 )
 from tradingagents.research.review_brief import REASON_LABELS
+
+
+def unavailable_market_assessment():
+    return {
+        "checks": [
+            {
+                "key": key,
+                "required": True,
+                "status": "unavailable",
+                "reason_codes": reasons,
+                "evidence_ids": ["ev-" + "a" * 32],
+            }
+            for key, reasons in [
+                ("market_verification", ["provider_unavailable", "verification_quality_unknown"]),
+                ("indicator_warmup", ["provider_unavailable", "verification_quality_unknown"]),
+                ("selected_sources.market", ["provider_unavailable", "unknown_source_provenance"]),
+            ]
+        ]
+    }
+
+
+@pytest.mark.parametrize("language", ["zh", "English"])
+def test_market_outage_has_one_explanation_and_actionable_recovery(language):
+    assessment = unavailable_market_assessment()
+    original = deepcopy(assessment)
+    text = withheld_decision(assessment, output_language=language)
+    assert text.count("\n- ") == 1
+    assert (
+        "行情数据未能获取" if language == "zh" else "Market data could not be retrieved"
+    ) in text
+    assert (
+        "数据源设置与连接" if language == "zh" else "data-source settings and connection"
+    ) in text
+    assert "[E:ev-" + "a" * 32 + "]" in text
+    assert extract_rating(text) == "REVIEW"
+    assert assessment == original
+
+
+@pytest.mark.parametrize("language", ["zh", "English"])
+def test_recorded_market_failure_stays_review_with_all_receipts_saved(tmp_path, language):
+    evidence, policy = fictional_bundle(tmp_path, snapshot=False)
+    ledger = EvidenceLedger.restore(evidence, tmp_path)
+
+    def unavailable():
+        observe_attempt("yfinance", "unavailable")
+        return "DATA_UNAVAILABLE: fictional provider failure; no prices supplied."
+
+    with patch("tradingagents.evidence.ledger._utc_now", return_value=FETCHED):
+        with ledger.bind(), analyst_evidence("market"):
+            capture_evidence(
+                "get_verified_market_snapshot",
+                {"symbol": "FICT", "curr_date": "2026-01-09"},
+                unavailable,
+            )
+            capture_evidence(
+                "get_stock_data",
+                {"symbol": "FICT", "start_date": "2025-01-09", "end_date": "2026-01-09"},
+                unavailable,
+            )
+    evidence = ledger.bundle()
+    assessment = assess_readiness(evidence, policy)
+    original = deepcopy((assessment, evidence))
+    text = withheld_decision(assessment, output_language=language)
+    assert not assessment["recommendation_allowed"]
+    assert text.count("\n- ") == 1
+    assert f"[E:{evidence['records'][0]['id']}]" in text
+    validate_readiness(assessment, evidence, rating="REVIEW", final_text=text)
+    assert (assessment, evidence) == original
+    assert len(evidence["records"]) == 2
+
+
+@pytest.mark.parametrize("language", ["zh", "English"])
+@pytest.mark.parametrize("additional_gap", ["historical", "conflict", "news", "identity"])
+def test_market_outage_does_not_hide_other_reasons(language, additional_gap):
+    assessment = unavailable_market_assessment()
+    unsafe_requests = ()
+    if additional_gap == "identity":
+        unsafe_requests = ("ev-" + "b" * 32,)
+        expected = ("核对证券代码和交易所", "Check the symbol and exchange")
+    elif additional_gap == "conflict":
+        assessment["checks"][0]["reason_codes"].append("conflicting_daily_rows")
+        expected = ("同一天的行情存在冲突", "daily market observations conflict")
+    else:
+        key, reason, expected = (
+            (
+                "temporal_availability",
+                "historical_availability_unknown",
+                ("当时披露时间", "publication times"),
+            )
+            if additional_gap == "historical"
+            else ("selected_sources.news", "missing_selected_source", ("新闻", "News sources"))
+        )
+        assessment["checks"].append(
+            {
+                "key": key,
+                "required": True,
+                "status": "unknown",
+                "reason_codes": [reason],
+                "evidence_ids": [],
+            }
+        )
+    original = deepcopy(assessment)
+    text = withheld_decision(assessment, output_language=language, unsafe_requests=unsafe_requests)
+    assert expected[language != "zh"] in text
+    assert (
+        "数据源设置与连接" if language == "zh" else "data-source settings and connection"
+    ) not in text
+    assert extract_rating(text) == "REVIEW"
+    assert assessment == original
 
 
 def test_thin_history_explains_the_gap_in_chinese_without_advisory_noise(tmp_path):
@@ -59,9 +175,17 @@ def test_historical_guidance_is_localized_and_does_not_change_the_saved_assessme
 
 @pytest.mark.parametrize("required,status", [(False, "unknown"), (True, "passed")])
 def test_nonblocking_historical_checks_do_not_redirect_current_research(required, status):
-    assessment = {"checks": [{"key": "temporal_availability", "required": required,
-                              "status": status, "reason_codes": ["historical_availability_unknown"],
-                              "evidence_ids": []}]}
+    assessment = {
+        "checks": [
+            {
+                "key": "temporal_availability",
+                "required": required,
+                "status": status,
+                "reason_codes": ["historical_availability_unknown"],
+                "evidence_ids": [],
+            }
+        ]
+    }
     for language in ("zh", "English"):
         text = withheld_decision(assessment, output_language=language)
         assert "今天" not in text and "dated today" not in text
