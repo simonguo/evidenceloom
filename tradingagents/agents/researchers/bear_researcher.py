@@ -1,8 +1,8 @@
+from tradingagents.agents.utils.research_scope import research_report, research_scope_context
 from tradingagents.agents.utils.research_brief import DEBATE_BRIEF
 from tradingagents.agents.utils.agent_utils import (
     get_instrument_context_from_state,
     get_language_instruction,
-    report_or_unavailable,
 )
 
 
@@ -13,12 +13,10 @@ def create_bear_researcher(llm):
         bear_history = investment_debate_state.get("bear_history", "")
 
         current_response = investment_debate_state.get("current_response", "")
-        market_research_report = report_or_unavailable(state.get("market_report"), "Market report")
-        sentiment_report = report_or_unavailable(state.get("sentiment_report"), "Sentiment report")
-        news_report = report_or_unavailable(state.get("news_report"), "News report")
-        fundamentals_report = report_or_unavailable(
-            state.get("fundamentals_report"), "Fundamentals report"
-        )
+        market_research_report = research_report(state, "market", "Market report")
+        sentiment_report = research_report(state, "social", "Sentiment report")
+        news_report = research_report(state, "news", "News report")
+        fundamentals_report = research_report(state, "fundamentals", "Fundamentals report")
         instrument_context = get_instrument_context_from_state(state)
         asset_type = state.get("asset_type", "stock")
         target_label = "stock" if asset_type == "stock" else "asset"
@@ -41,6 +39,7 @@ Key points to focus on:
 Resources available:
 
 {instrument_context}
+{research_scope_context(state)}
 Market research report: {market_research_report}
 Social media sentiment report: {sentiment_report}
 Latest world affairs news: {news_report}

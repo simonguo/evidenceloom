@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from tradingagents.agents.utils.research_scope import research_report, research_scope_context
+
 from tradingagents.agents.schemas import ResearchPlan, render_research_plan
 from tradingagents.agents.utils.agent_utils import (
     get_instrument_context_from_state,
     get_language_instruction,
-    report_or_unavailable,
 )
 from tradingagents.agents.utils.structured import (
     bind_structured,
@@ -24,18 +25,19 @@ def create_research_manager(llm):
 
         investment_debate_state = state["investment_debate_state"]
         research_briefs = "\n\n".join(
-            f"{label}:\n{report_or_unavailable(state.get(key), label)}"
-            for key, label in (
-                ("market_report", "Market brief"),
-                ("fundamentals_report", "Fundamentals brief"),
-                ("news_report", "News brief"),
-                ("sentiment_report", "Sentiment brief"),
+            f"{label}:\n{research_report(state, role, label)}"
+            for role, label in (
+                ("market", "Market brief"),
+                ("fundamentals", "Fundamentals brief"),
+                ("news", "News brief"),
+                ("social", "Sentiment brief"),
             )
         )
 
         prompt = f"""As the Research Manager and debate facilitator, your role is to critically evaluate this round of debate and deliver a clear, actionable investment plan for the trader.
 
 {instrument_context}
+{research_scope_context(state)}
 
 ---
 

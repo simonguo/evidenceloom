@@ -16,6 +16,7 @@ from tradingagents.agents.schemas import PortfolioDecision, render_pm_decision
 from tradingagents.dataflows.config import get_config
 from tradingagents.agents.utils.rating import parse_generated_rating
 from tradingagents.agents.utils.saved_market_context import saved_market_context
+from tradingagents.agents.utils.research_scope import research_scope_context
 from tradingagents.agents.utils.agent_utils import (
     get_instrument_context_from_state,
     get_language_instruction,
@@ -74,6 +75,8 @@ def create_portfolio_manager(llm):
 {history}
 
 {market_context}
+
+{research_scope_context(state)}
 
 ---
 

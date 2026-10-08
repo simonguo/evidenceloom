@@ -1,8 +1,8 @@
+from tradingagents.agents.utils.research_scope import research_report, research_scope_context
 from tradingagents.agents.utils.research_brief import DEBATE_BRIEF
 from tradingagents.agents.utils.agent_utils import (
     get_instrument_context_from_state,
     get_language_instruction,
-    report_or_unavailable,
 )
 
 from tradingagents.agents.utils.structured import portfolio_context
@@ -17,12 +17,10 @@ def create_conservative_debator(llm):
         current_aggressive_response = risk_debate_state.get("current_aggressive_response", "")
         current_neutral_response = risk_debate_state.get("current_neutral_response", "")
 
-        market_research_report = report_or_unavailable(state.get("market_report"), "Market report")
-        sentiment_report = report_or_unavailable(state.get("sentiment_report"), "Sentiment report")
-        news_report = report_or_unavailable(state.get("news_report"), "News report")
-        fundamentals_report = report_or_unavailable(
-            state.get("fundamentals_report"), "Fundamentals report"
-        )
+        market_research_report = research_report(state, "market", "Market report")
+        sentiment_report = research_report(state, "social", "Sentiment report")
+        news_report = research_report(state, "news", "News report")
+        fundamentals_report = research_report(state, "fundamentals", "Fundamentals report")
         instrument_context = get_instrument_context_from_state(state)
 
         trader_decision = state["trader_investment_plan"]
@@ -34,6 +32,7 @@ def create_conservative_debator(llm):
 Your task is to actively counter the arguments of the Aggressive and Neutral Analysts, highlighting where their views may overlook potential threats or fail to prioritize sustainability. Respond directly to their points, drawing from the following data sources to build a convincing case for a low-risk approach adjustment to the trader's decision:
 
 {instrument_context}
+{research_scope_context(state)}
 {portfolio_context(state)}
 Market Research Report: {market_research_report}
 Social Media Sentiment Report: {sentiment_report}
