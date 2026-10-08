@@ -2,7 +2,7 @@ import { ArrowUpRight, FileText, Loader2 } from "lucide-react";
 import type { AnalysisTask, SystemLanguage } from "@/lib/types";
 import type { TaskDisplayStatus } from "../queue/task-display-status";
 import { localizedDecision } from "../utils";
-import { ReportMarkdown } from "./ReportMarkdown";
+import { TaskTradingPlan } from "../decision-report/TaskTradingPlan";
 import { DecisionReportBody } from "../decision-report/DecisionReportBody";
 import { researchScopeLabel } from "../decision-report/research-scope";
 
@@ -35,9 +35,6 @@ export function TaskDecisionReport({ task, status, language, onHistory, onResear
         <DecisionReportBody task={task} language={language} />
       </article>}
     </div>
-    {complete && task.reportSections.trader_investment_plan?.trim() && <details className="rounded-xl border border-zinc-800 p-5">
-      <summary className="cursor-pointer text-sm font-medium text-zinc-200">{zh ? "交易计划" : "Trading plan"}</summary>
-      <div className="mt-5"><ReportMarkdown content={task.reportSections.trader_investment_plan} /></div>
-    </details>}
+    {complete && task.reportSections.trader_investment_plan?.trim() && <TaskTradingPlan key={task.id} content={task.reportSections.trader_investment_plan} language={language} />}
   </section>;
 }

@@ -40,3 +40,32 @@ is now smooth. Actual browser/WebView latency and visual acceptance remain open.
 
 Local scripts, samples, normal-build logs and proof references are retained in
 `evidenceloom-validation/desktop-acceptance-package/root-report-reading-40a3ac1`.
+
+## Follow-up: defer the current decision's folded trading plan
+
+At `4b446e9`, the current decision page still rendered the entire trading-plan
+Markdown inside a closed native disclosure. The plan now mounts only when opened
+and unmounts when folded. Changing plan text or task ID resets it to folded;
+unrelated updates preserve an open plan. The conclusion continues to render first.
+
+English and Chinese regressions wrap the real Markdown renderer with input
+instrumentation and use a fictional plan containing sixty tables. They require
+no plan input or table DOM while folded, the original complete plan on opening,
+and no remaining plan body after folding. Additional cases cover changed content,
+task changes, unrelated statistics updates, and incomplete runs. The old decision
+component fails both initial folded-input checks. An initial candidate test run
+also exposed duplicate toggle deliveries causing redundant component renders;
+equal-state toggle updates now bail out.
+
+All 75 relevant decision/task-page tests, ESLint and the normal desktop frontend
+build passed, including type checking. The build proof verifies against current
+inputs/output, with all 340 frontend source files matching the authoritative
+checkout. Proof SHA-256:
+`db824ab43ca16dcb5ae517bcae7dff9637422949a19fe6475eda5af9cd0de9e6`.
+
+Browser/app inventory returned empty with a native-pipe startup error. No browser
+latency, native WebView timing or visual acceptance is claimed. This eliminates
+specific unused rendering work; expanding the plan still incurs its rendering
+cost. Logs and proof details are in the owned local directory
+`/private/var/folders/6p/hnp54csx5xb9nwgd2v5hvjdh0000gn/T/evidenceloom-recovery-validation-3hv5q3hn/artifacts-lazy-trading-plan`.
+User data, settings, credentials and running application processes were untouched.
