@@ -13,6 +13,7 @@ import { ReportVersionPreview } from "./ReportVersionPreview";
 import { savedEvidenceScope, type SavedEvidenceNavigation } from "../lib/saved-report-citations";
 import { EvidenceVerificationScope } from "@/features/evidence/hooks/EvidenceVerificationScope";
 import { SavedReportSource, type SavedSourceRequest } from "./SavedReportSource";
+import { ReportReadingSession } from "../hooks/ReportReadingSession";
 
 export function ReportVersionsPanel({
   task,
@@ -74,6 +75,7 @@ export function ReportVersionsPanel({
   };
 
   return (
+    <ReportReadingSession key={task.id} identity={selectedVersion}>
     <section id="saved-report-versions" aria-label={zh ? "报告历史" : "Report history"} tabIndex={-1} className="scroll-mt-24 rounded-xl border border-zinc-800 bg-zinc-950/50 p-5 sm:p-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
       {!selectedVersion && <p className="text-sm text-zinc-400">{zh ? "选择报告日期，查看当时的结论与研究。" : "Choose a report date to review its conclusion and research."}</p>}
       {selectedVersion ? (
@@ -103,5 +105,6 @@ export function ReportVersionsPanel({
       )}
       {message && <p role="status" className="mt-3 break-words text-xs text-zinc-400">{message}</p>}
     </section>
+    </ReportReadingSession>
   );
 }

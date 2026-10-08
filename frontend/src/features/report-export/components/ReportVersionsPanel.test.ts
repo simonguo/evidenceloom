@@ -39,6 +39,51 @@ describe("selected immutable report review", () => {
     root = createRoot(container);
   });
 
+  it.each(["en", "zh"] as const)("restores reading disclosures after tools without retaining hidden report DOM (%s)", async language => {
+    const original = createFictionalDemoTask(language);
+    const version = { ...original.reportVersions[0], reportSections: {
+      final_trade_decision: `**Executive Summary**: Wait for confirmation.\n\n**Investment Thesis**: ${"Detailed reasoning. ".repeat(100)} END-OF-REASONING`,
+      market_report: "SAVED-MARKET-REPORT",
+    } };
+    const older = { ...version, id: "older-reading-version", versionNumber: 0 };
+    const task = { ...original, reportVersions: [older, version] };
+    const frozen = JSON.stringify(task);
+    const fullLabel = language === "zh" ? "查看完整分析" : "Read full analysis";
+    const groupLabel = language === "zh" ? "分析师报告" : "Analyst Reports";
+    const disclosure = (label: string) => [...container.querySelectorAll("details")].find(node => node.querySelector(":scope > summary")?.textContent === label)!;
+    const expand = async (label: string) => act(async () => {
+      const node = disclosure(label); node.open = true; node.dispatchEvent(new Event("toggle"));
+    });
+    const render = (value = task) => act(async () => root.render(createElement(ReportVersionsPanel, { task: value, language })));
+    await render();
+    await expand(fullLabel); await expand(groupLabel);
+    const fullReasoning = [...container.querySelectorAll("button")].find(button => button.textContent === (language === "zh" ? "展开完整论证与风险" : "Read full reasoning and risks"))!;
+    await act(async () => fullReasoning.click());
+    expect(container.textContent).toContain("END-OF-REASONING");
+    await openSection("#selected-report-comparison");
+    expect(container.querySelector("#selected-report-body")).toBeNull();
+    expect(container.textContent).not.toContain("END-OF-REASONING");
+    expect(container.textContent).not.toContain("SAVED-MARKET-REPORT");
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === (language === "zh" ? "返回报告" : "Back to report"))!.click());
+    expect(disclosure(fullLabel).open).toBe(true);
+    expect(disclosure(groupLabel).open).toBe(true);
+    expect(container.textContent).toContain("END-OF-REASONING");
+    expect(container.textContent).toContain("SAVED-MARKET-REPORT");
+    expect(document.activeElement).toBe(container.querySelector("#selected-report-body"));
+    const select = container.querySelector<HTMLSelectElement>("#report-version-select")!;
+    for (const id of [older.id, version.id]) {
+      await act(async () => { select.value = id; select.dispatchEvent(new Event("change", { bubbles: true })); });
+      expect(disclosure(fullLabel).open).toBe(false);
+      expect(container.textContent).not.toContain("END-OF-REASONING");
+    }
+    await expand(fullLabel); await expand(groupLabel);
+    await render({ ...task, id: "another-task" });
+    expect(disclosure(fullLabel).open).toBe(false);
+    expect(container.textContent).not.toContain("SAVED-MARKET-REPORT");
+    expect(JSON.stringify(task)).toBe(frozen);
+    expect(saveTextExport).not.toHaveBeenCalled();
+  });
+
   it("does not promote a stale decision without final prose and keeps export controls keyboard dismissible", async () => {
     const original = createFictionalDemoTask("en");
     const version = { ...original.reportVersions[0], decision: "Buy", reportSections: { market_report: "Available research only." } };
