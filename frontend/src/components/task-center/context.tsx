@@ -36,19 +36,19 @@ import {
 } from "@/features/persistence/local-storage";
 import {
   appendCompletedReportVersion,
-  ensureLegacyReportVersion,
 } from "@/features/report-export/lib/versioning";
 import { FICTIONAL_DEMO_TASK_ID, getOrCreateFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
+import { finalizeAgentStatuses, normalizeTaskRuntimeState } from "@/features/persistence/restore-task-runtime";
 import { verifyResearchInBackground } from "@/features/persistence/verify-research-in-background";
 import { normalizeSettingsForSave } from "@/features/settings/lib/normalize-settings";
-import { mergeEventOutputQuality, normalizeTaskOutputQuality } from "@/features/output-quality/lib/quality";
-import { evidenceFromEvent, evidenceMatchesSnapshot, normalizeTaskEvidence, verifyTaskEvidence } from "@/features/evidence/lib/validation";
+import { mergeEventOutputQuality } from "@/features/output-quality/lib/quality";
+import { evidenceFromEvent, evidenceMatchesSnapshot, verifyTaskEvidence } from "@/features/evidence/lib/validation";
 import { memoryFromEvent, normalizeMemoryTaskFields, verifyTaskMemory, verifyMemoryBundle, verifyReviewAttachment } from "@/features/memory/lib/validation";
 import { normalizeMemoryTasks } from "@/features/memory/lib/tasks";
 import { normalizeReadinessTasks, normalizeReadinessTaskFields, readinessFromEvent, verifyTaskReadiness } from "@/features/research-readiness/lib/validation";
 import { appendEvaluationReviews } from "@/features/memory/lib/reviews";
 import type { ReviewAttachment } from "@/features/memory/types";
-import type { AgentStatus, AnalysisEvent, AnalysisTask, GlobalSettings, NewTaskDraft, RunContext, TaskStatus } from "@/lib/types";
+import type { AnalysisEvent, AnalysisTask, GlobalSettings, NewTaskDraft, RunContext, TaskStatus } from "@/lib/types";
 import { defaultRuntimeInfo, getRuntimeAdapter, isTauriRuntime, type DesktopSnapshot, type RuntimeAdapter, type RuntimeCheck, type RuntimeInfo } from "@/lib/runtime";
 import { createTranslator } from "@/lib/i18n";
 import { prependLog } from "./utils";
@@ -174,8 +174,8 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     if (!isTauriRuntime()) {
       try {
         setSettings(loadGlobalSettings());
-        const loaded = loadTasks().map(normalizeTaskRuntimeState);
-        void verifyResearchInBackground(loaded, hydration.signal)
+        const loaded = loadTasks();
+        void verifyResearchInBackground(loaded, hydration.signal, { restoreRuntime: true })
           .then(result => { if (!hydration.signal.aborted) setTasks(result.tasks); })
           .catch(() => { if (!hydration.signal.aborted) setNotice("Saved research evidence and memory could not be verified."); })
           .finally(() => { if (!hydration.signal.aborted) setHydrated(true); });
@@ -240,7 +240,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         const canonicalOwner = (task: AnalysisTask) => owner?.origin.taskId === task.id;
         // Native canonical parent is never the display/legacy normalization of an active run.
         const ordinary = snapshot.tasks.filter((task) => !canonicalOwner(task));
-        const { tasks: verified } = await verifyResearchInBackground(ordinary.map(normalizeTaskRuntimeState), hydration.signal);
+        const { tasks: verified } = await verifyResearchInBackground(ordinary, hydration.signal, { restoreRuntime: true });
         const normalizedTasks = snapshot.tasks.map((task) => canonicalOwner(task) ? task : verified[ordinary.indexOf(task)]);
         if (mutationsRef.current !== mutations || !mutations.initialized) return;
         normalizedTasks.forEach((task, index) => mutations.bind(task, repairs[index]));
@@ -282,7 +282,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
       })().catch(() => {
         if (mutationsRef.current !== mutations) return;
         setSettings(sessionSafeSettings(legacy.settings ?? defaultGlobalSettings()));
-        setTasks(normalizeIdentityTasks(normalizeNumericTasks(normalizeReadinessTasks(normalizeMemoryTasks((displaySnapshot?.tasks ?? legacy.tasks ?? []).map(normalizeTaskRuntimeState))))));
+        setTasks(normalizeIdentityTasks(normalizeNumericTasks(normalizeReadinessTasks(normalizeMemoryTasks((displaySnapshot?.tasks ?? legacy.tasks ?? []).map(task => normalizeTaskRuntimeState(task)))))));
         setNotice(recoveryStorageNotice);
         setNativeBlocked(nativeCutUnavailable || !recoveryRuntimeRef.current || !gateReady(recoveryRuntimeRef.current)); setRecoveryReady(false);
       }).finally(() => { bootstrapInFlight = undefined; if (mutationsRef.current === mutations) setHydrated(true); });
@@ -382,39 +382,6 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     if (isTauriRuntime()) { if (task) mutateDesktopTask(task, updater); return; }
     setTasks((current) => normalizeIdentityTasks(normalizeNumericTasks(normalizeReadinessTasks(normalizeMemoryTasks(current.map((item) => item.id === taskId ? updater(item) : item))))));
   }, [mutateDesktopTask]);
-
-  function finalizeAgentStatuses(agentStatuses: Record<string, AgentStatus>) {
-    return Object.fromEntries(
-      Object.entries(agentStatuses).map(([agent, status]) => [agent, status === "in_progress" ? "error" : status]),
-    ) as Record<string, AgentStatus>;
-  }
-
-  function normalizeTaskRuntimeState(task: AnalysisTask): AnalysisTask {
-    const decision = resolveTaskDecision(task.decision, task.reportSections?.final_trade_decision);
-    const normalizedTask = normalizeIdentityTaskFields(normalizeNumericTaskFields(normalizeReadinessTaskFields(normalizeMemoryTaskFields(normalizeTaskEvidence(normalizeTaskOutputQuality({
-      ...task,
-      origin: task.origin ?? "analysis",
-      reportVersions: task.reportVersions ?? [],
-      queuedAt: task.queuedAt ?? "",
-      queueOrder: Number.isFinite(task.queueOrder) ? task.queueOrder : null,
-      decision,
-    }))))));
-    if (normalizedTask.status === "running") {
-      return ensureLegacyReportVersion({
-        ...normalizedTask,
-        status: "stopped",
-        updatedAt: new Date().toISOString(),
-        agentStatuses: finalizeAgentStatuses(normalizedTask.agentStatuses),
-      });
-    }
-    if (normalizedTask.status === "error") {
-      return ensureLegacyReportVersion({
-        ...normalizedTask,
-        agentStatuses: finalizeAgentStatuses(normalizedTask.agentStatuses),
-      });
-    }
-    return ensureLegacyReportVersion(normalizedTask);
-  }
 
   const handleTaskEvent = useCallback((taskId: string, input: AnalysisEvent, runContext?: RunContext, runOwner?: RunOwner) => {
     const event = detached(input), context = runContext ? detached(runContext) : undefined;

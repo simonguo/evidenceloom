@@ -13,6 +13,8 @@ import { recoveryMessages } from "@/features/analysis-recovery/lib/protocol";
 import type { AdmissionRequest, RecoveryCurrent, RecoverySnapshot } from "@/features/analysis-recovery/types";
 import type { AnalysisTask } from "@/lib/types";
 import type { TaskHead, TaskMutationRequest } from "@/features/desktop-task-store/types";
+import * as restoration from "@/features/persistence/restore-task-runtime";
+import { verifyResearchRequest, type VerificationRequest } from "@/features/persistence/research-verification-protocol";
 
 const ipc = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke }));
@@ -70,6 +72,37 @@ describe("desktop analysis recovery through the actual Provider and queue", () =
     element = document.createElement("div"); document.body.appendChild(element); root = createRoot(element);
   });
   afterEach(async () => { await act(async () => root.unmount()); element.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(window, "__TAURI_INTERNALS__"); });
+
+  it("keeps ordinary native task restoration behind the worker boundary before admitting the queue", async () => {
+    const stored = { ...task(), id: "owned-A", status: "running" as const, agentStatuses: { "Market Analyst": "in_progress" as const } };
+    rows = new Map([[stored.id, stored]]); heads.delete("owned-B");
+    const workers: ControlledWorker[] = [];
+    class ControlledWorker {
+      request!: VerificationRequest;
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror = null; onmessageerror = null;
+      terminate = vi.fn();
+      constructor() { workers.push(this); }
+      postMessage(request: VerificationRequest) { this.request = structuredClone(request); }
+    }
+    vi.stubGlobal("Worker", ControlledWorker);
+    const normalize = vi.spyOn(restoration, "normalizeTaskRuntimeState");
+    await act(async () => root.render(createElement(TaskCenterProvider, null, createElement(Panel))));
+    await settled(() => expect(workers[0]?.request).toBeDefined());
+    const worker = workers[0];
+    expect(normalize).not.toHaveBeenCalled();
+    expect(center.hydrated).toBe(false);
+    expect(calls("reserve_analysis")).toHaveLength(0);
+    expect(worker!.request.tasks[0].status).toBe("running");
+    expect(worker!.request.restoredAt).toBeDefined();
+    await act(async () => worker!.onmessage?.({ data: await verifyResearchRequest(worker!.request) } as MessageEvent));
+    await settled(() => expect(center.hydrated).toBe(true));
+    expect(center.getTask(stored.id)?.status).toBe("stopped");
+    expect(center.getTask(stored.id)?.agentStatuses["Market Analyst"]).toBe("error");
+    expect(center.storageState).toBe("ready");
+    expect(worker!.terminate).toHaveBeenCalledTimes(1);
+    expect(calls("reserve_analysis")).toHaveLength(0);
+  });
 
   it("saves two successive original-context runs through actual adapter/Provider while SQL normalizes running", async () => {
     await mount(); await settled(() => expect(center.tasks.every((row) => row.status === "completed")).toBe(true));

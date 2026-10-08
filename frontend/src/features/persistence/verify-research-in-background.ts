@@ -6,7 +6,8 @@ export type ResearchVerificationResult = { tasks: AnalysisTask[]; execution: "wo
 const WORKER_TIMEOUT_MS = 30_000;
 
 /** Capture before yielding; each hydration owns and disposes its own worker. */
-export function verifyResearchInBackground(tasks: AnalysisTask[], signal?: AbortSignal): Promise<ResearchVerificationResult> {
+export function verifyResearchInBackground(tasks: AnalysisTask[], signal?: AbortSignal, options?: { restoreRuntime?: boolean }): Promise<ResearchVerificationResult> {
+  const restoredAt = options?.restoreRuntime ? new Date().toISOString() : undefined;
   return new Promise((resolve, reject) => {
     let captured = tasks;
     let worker: Worker | undefined;
@@ -28,7 +29,7 @@ export function verifyResearchInBackground(tasks: AnalysisTask[], signal?: Abort
       if (settled || fallingBack) return;
       fallingBack = true; disposeWorker();
       // The original verifier captures synchronously even without structuredClone.
-      void verifyResearchTasks(captured).then(
+      void verifyResearchTasks(captured, restoredAt).then(
         verified => finish({ tasks: verified, execution: "inline" }),
         error => finish(undefined, error),
       );
@@ -51,7 +52,7 @@ export function verifyResearchInBackground(tasks: AnalysisTask[], signal?: Abort
       worker.onerror = event => { event.preventDefault(); fallback(); };
       worker.onmessageerror = fallback;
       timer = setTimeout(fallback, WORKER_TIMEOUT_MS);
-      worker.postMessage({ protocol: 1, kind: "verify", tasks: captured } satisfies VerificationRequest);
+      worker.postMessage({ protocol: 1, kind: "verify", tasks: captured, restoredAt } satisfies VerificationRequest);
     } catch { fallback(); }
   });
 }

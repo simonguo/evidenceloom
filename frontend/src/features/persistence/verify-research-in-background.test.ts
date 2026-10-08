@@ -8,6 +8,7 @@ import { identityFixture } from "@/features/source-identity/fixtures/fictional-i
 import * as verification from "./verify-research-tasks";
 import { verifyResearchRequest, type VerificationRequest } from "./research-verification-protocol";
 import { verifyResearchInBackground } from "./verify-research-in-background";
+import * as restoration from "./restore-task-runtime";
 
 class OwnedWorker {
   static instances: OwnedWorker[] = [];
@@ -30,6 +31,29 @@ describe("background research verification", () => {
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
   const worker = () => OwnedWorker.instances.at(-1)!;
+
+  it.each([false, true])("defers runtime restoration to the worker and uses the captured time on fallback (%s)", async fallback => {
+    const input = memoryTask(); input.status = "running";
+    input.agentStatuses = { "Market Analyst": "in_progress" };
+    const before = structuredClone(input), restoredAt = "2026-10-08T00:00:00.000Z";
+    vi.useFakeTimers(); vi.setSystemTime(new Date(restoredAt));
+    const normalize = vi.spyOn(restoration, "normalizeTaskRuntimeState");
+    const pending = verifyResearchInBackground([input], undefined, { restoreRuntime: true });
+    expect(normalize).not.toHaveBeenCalled();
+    expect(worker().request.tasks[0].status).toBe("running");
+    expect(worker().request.restoredAt).toBe(restoredAt);
+    input.reportVersions[0].reportSections.market_report = "Later caller edit";
+    vi.setSystemTime(new Date("2026-10-08T01:00:00.000Z"));
+    if (fallback) worker().onmessageerror?.(); else await worker().complete();
+    const result = await pending;
+    expect(result.execution).toBe(fallback ? "inline" : "worker");
+    expect(normalize).toHaveBeenCalledTimes(1);
+    expect(result.tasks).toEqual(await verification.verifyResearchTasks([before], restoredAt));
+    expect(result.tasks[0].status).toBe("stopped");
+    expect(result.tasks[0].updatedAt).toBe(restoredAt);
+    expect(result.tasks[0].agentStatuses["Market Analyst"]).toBe("error");
+    expect(worker().terminate).toHaveBeenCalledTimes(1);
+  });
 
   it("uses the complete verifier for every domain and cross-task/version conflicts", async () => {
     const first = memoryTask(), conflicting = structuredClone(first);

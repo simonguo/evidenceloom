@@ -11,6 +11,7 @@ import { numericFixture } from "@/features/numeric-review/fixtures/fictional-num
 import { readinessFixture } from "@/features/research-readiness/fixtures/test-data";
 import { identityFixture } from "@/features/source-identity/fixtures/fictional-identity";
 import { verifyResearchTasks } from "./verify-research-tasks";
+import { normalizeTaskRuntimeState } from "./restore-task-runtime";
 
 async function originalPipeline(tasks: AnalysisTask[]) {
   return verifyIdentityTasks(await verifyNumericTasks(await verifyReadinessTasks(await verifyMemoryTasks(await Promise.all(tasks.map(verifyTaskEvidence))))));
@@ -19,6 +20,26 @@ async function originalPipeline(tasks: AnalysisTask[]) {
 describe("research task hydration", () => {
   beforeEach(() => vi.stubGlobal("crypto", webcrypto));
   afterEach(() => vi.unstubAllGlobals());
+
+  it("restores runtime state before the full validation pipeline without changing retained report or log content", async () => {
+    const running = memoryTask(), failed = numericFixture(), legacy = identityFixture();
+    running.status = "running"; running.agentStatuses = { "Market Analyst": "in_progress", "News Analyst": "completed" };
+    failed.status = "error"; failed.agentStatuses = { "Market Analyst": "in_progress" };
+    legacy.status = "completed"; legacy.reportVersions = []; legacy.decision = "";
+    legacy.reportSections.final_trade_decision = "Final rating: BUY";
+    const tasks = [running, failed, legacy], original = structuredClone(tasks), restoredAt = "2026-10-08T00:00:00.000Z";
+    const expected = await originalPipeline(tasks.map(task => normalizeTaskRuntimeState(task, restoredAt)));
+    const pending = verifyResearchTasks(tasks, restoredAt);
+    running.logs[0].message = "Later caller edit";
+    const result = await pending;
+    expect(result).toEqual(expected);
+    expect(result[0].status).toBe("stopped"); expect(result[0].updatedAt).toBe(restoredAt);
+    expect(result[0].agentStatuses).toEqual({ "Market Analyst": "error", "News Analyst": "completed" });
+    expect(result[1].status).toBe("error"); expect(result[1].agentStatuses["Market Analyst"]).toBe("error");
+    expect(result[2].decision).toBe("Buy"); expect(result[2].reportVersions).toHaveLength(1);
+    expect(result[0].logs).toEqual(original[0].logs);
+    expect(result[0].reportVersions).toEqual(expected[0].reportVersions);
+  });
 
   it("preserves all validation outcomes, saved research and logs", async () => {
     for (const task of [memoryTask(), numericFixture(), await readinessFixture(), identityFixture()]) {
