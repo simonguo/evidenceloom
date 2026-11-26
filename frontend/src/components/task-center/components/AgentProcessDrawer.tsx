@@ -128,7 +128,9 @@ function AgentLogItem({ log }: { log: LogEntry }) {
         <span>{log.type}</span>
         <span>{log.timestamp}</span>
       </div>
-      <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-zinc-300">{log.message}</p>
+      {log.type === "Data"
+        ? <div className="mt-2 min-w-0"><ReportMarkdown content={log.message} components={{ img: () => null }} /></div>
+        : <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-zinc-300">{log.message}</p>}
     </div>
   );
 }

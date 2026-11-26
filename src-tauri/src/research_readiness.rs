@@ -111,13 +111,19 @@ fn checked_hash(value: &Value, field: &str) -> Result<()> {
             && memory::hash_component(value, field).map_err(|_| ERROR)? == value[field],
     )
 }
-fn required(selected: &Value) -> Result<Vec<String>> {
+fn source_check_keys(selected: &Value, required_only_v2: bool) -> Result<Vec<String>> {
     let mut keys = vec![
         "temporal_availability".into(),
         "market_verification".into(),
         "indicator_warmup".into(),
     ];
     for analyst in list(selected)? {
+        if required_only_v2
+            && (analyst == "social"
+                || (analyst == "news" && list(selected)?.iter().any(|item| item == "fundamentals")))
+        {
+            continue;
+        }
         keys.push(format!("selected_sources.{}", string(analyst)?));
     }
     Ok(keys)
@@ -142,7 +148,10 @@ pub fn validate_policy(value: &Value, analysis_date: &str) -> Result<()> {
             "policy_sha256",
         ],
     )?;
-    ensure(value["schema_version"] == 1 && value["policy_version"] == "research-readiness-v1")?;
+    let v2 = value["policy_version"] == "research-readiness-v2";
+    ensure(
+        value["schema_version"] == 1 && (v2 || value["policy_version"] == "research-readiness-v1"),
+    )?;
     let selected = list(&value["selected_analysts"])?;
     let unique: BTreeSet<_> = selected.iter().filter_map(Value::as_str).collect();
     ensure(
@@ -150,7 +159,7 @@ pub fn validate_policy(value: &Value, analysis_date: &str) -> Result<()> {
             && selected.len() == unique.len()
             && selected.iter().all(|analyst| choice(analyst, ANALYSTS)),
     )?;
-    ensure(value["required_checks"] == json!(required(&value["selected_analysts"])?))?;
+    ensure(value["required_checks"] == json!(source_check_keys(&value["selected_analysts"], v2)?))?;
     let started = memory::timestamp(&value["research_started_at"]).map_err(|_| ERROR)?;
     ensure(string(&value["research_started_at"])?.len() == 27)?;
     ensure(value["research_as_of"] == format!("{analysis_date}T23:59:59.999999Z"))?;
@@ -318,8 +327,14 @@ pub fn validate_receipt(value: &Value, evidence: &Value) -> Result<()> {
         record_id,
     )?;
     let checks = list(&value["checks"])?;
-    let required = required(&value["policy"]["selected_analysts"])?;
-    let expected: Vec<_> = required
+    let policy = &value["policy"];
+    let v2 = policy["policy_version"] == "research-readiness-v2";
+    let required = list(&policy["required_checks"])?;
+    let mut ordered_keys = source_check_keys(&policy["selected_analysts"], false)?;
+    if v2 {
+        ordered_keys.push("supplemental_source_coverage".into());
+    }
+    let expected: Vec<_> = ordered_keys
         .iter()
         .map(String::as_str)
         .chain(ADVISORY.iter().copied())
@@ -344,7 +359,7 @@ pub fn validate_receipt(value: &Value, evidence: &Value) -> Result<()> {
             ],
         )?;
         ensure(
-            check["required"] == required.iter().any(|key| check["key"] == *key)
+            check["required"] == required.contains(&check["key"])
                 && choice(
                     &check["status"],
                     &[

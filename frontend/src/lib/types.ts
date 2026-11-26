@@ -55,6 +55,7 @@ export type AnalysisForm = GlobalSettings & {
   researchDepth: number;
   analysts: AnalystKey[];
   outputLanguage: string;
+  refreshData?: true;
 };
 
 export type OhlcvBar = {
@@ -104,14 +105,21 @@ export type RuntimeRunSettings = {
   analysts?: string[];
   output_language?: string;
   holding_period_days?: number;
-  benchmark_ticker?: string;
+  benchmark_ticker?: string | null;
   max_debate_rounds?: number;
   max_risk_discuss_rounds?: number;
   max_tool_rounds?: number;
+  code_sha256?: string;
+  prompt_templates_sha256?: string;
+  memory_input_sha256?: string;
+  memory_target_binding_sha256?: string;
   research_readiness_policy_sha256?: string;
+  effective_request_identity_policy_sha256?: string;
+  instrument_identity_context_sha256?: string;
+  model_context_sha256?: string;
   analyst_concurrency_limit?: number;
   temperature?: number | string | null;
-  max_tokens?: number;
+  max_tokens?: number | null;
   data_vendors?: Record<string, string>;
   tool_vendors?: Record<string, string>;
 };
@@ -178,6 +186,7 @@ export type AnalysisTask = {
   status: TaskStatus;
   queuedAt: string;
   queueOrder: number | null;
+  refreshData?: true;
   createdAt: string;
   updatedAt: string;
   decision: string;

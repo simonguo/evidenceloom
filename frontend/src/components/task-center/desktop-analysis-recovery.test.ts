@@ -273,6 +273,34 @@ describe("desktop analysis recovery through the actual Provider and queue", () =
     rejectId = "owned-A"; await mount(); await settled(() => expect(center.tasks.find((row) => row.id === "owned-B")?.status).toBe("completed"));
     expect(calls("reserve_analysis").map(([, args]) => JSON.parse(args.requestJson).expectedHead.taskId)).toEqual(["owned-A", "owned-B"]); expect(calls("start_analysis")).toHaveLength(1); expect(center.runningTask).toBeNull(); expect(center.tasks.find((row) => row.id === "owned-A")?.status).toBe("queued");
   });
+  it("settles a delayed credential rejection after observing an uncommitted reservation", async () => {
+    let denied = false;
+    configure = (fixture, id) => {
+      if (id !== "owned-A") return;
+      const original = fixture.api.invoke;
+      fixture.api.invoke = async (command, args) => {
+        if (command === "reserve_analysis") throw new Error("Owned preparation acknowledgement delayed");
+        if (command !== "query_analysis_reservation") return original(command, args);
+        const h = fixture.header, current = fixture.current();
+        const code = "analysis_model_credential_unavailable";
+        return { recoveryProtocolVersion: 1, scope: "analysis_admission", receipt: null,
+          rejection: denied ? { code, message: recoveryMessages[code] } : null,
+          matchedReservation: denied ? null : { requestId: h.admissionRequestId, digest: h.admissionDigest, origin: h.origin, journalId: h.journalId, binding: h.binding, headerDigest: null },
+          current: { ...current, journal: null, runtime: denied ? { ...runtime(), observationRevision: "10" } : current.runtime } };
+      };
+    };
+    await mount(); await settled(() => expect(center.resultPendingTask?.id).toBe("owned-A"));
+    expect(calls("start_analysis")).toHaveLength(0);
+
+    denied = true;
+    await act(async () => center.retryResult());
+    await settled(() => expect(center.getTask("owned-B")?.status).toBe("completed"));
+    expect(center.getTask("owned-A")?.status).toBe("error");
+    expect(center.getTask("owned-A")?.error).toContain("model API key could not be read");
+    expect(center.resultPendingTask).toBeNull();
+    expect(calls("start_analysis")).toHaveLength(1);
+    expect(calls("reserve_analysis").map(([, args]) => JSON.parse(args.requestJson).expectedHead.taskId)).toEqual(["owned-A", "owned-B"]);
+  });
   it("retains result uncertainty with a real retry button and does not issue a second start", async () => {
     let originalPage: string | undefined, firstQuery = true;
     configure = (fixture, id) => { if (id !== "owned-A") return; fixture.setHook((command, request) => { if (command === "commit_analysis_projection" && request.throughSeq === "3") { originalPage = JSON.stringify(request); throw new Error("Owned lost commit ACK"); } if (command === "query_analysis_projection" && firstQuery) { firstQuery = false; throw new Error("Owned query read unavailable"); } }); };

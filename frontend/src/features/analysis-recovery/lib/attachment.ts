@@ -4,7 +4,7 @@ import { detached, sameHead } from "@/features/desktop-task-store/lib/protocol";
 import type { CanonicalParent, ConsumerBridge } from "./consumer";
 import { exactRun, finished, freezePacket, gateReady, readAttachmentReply, readPage, readWake, requireWire, sameBinding, sameOrigin } from "./protocol";
 import { reduceJournalPage, type RunReduction } from "./reducer";
-import { OutcomeRequest, RecoveryPendingError, waitForAcknowledgement } from "./transport";
+import { OutcomeRequest, RecoveryPendingError, TASK_DATA_ACK_MS, waitForAcknowledgement } from "./transport";
 
 /** A new watch intent captures exact observed native identity before any await. */
 export function captureAttachment(request: Omit<AttachRequest, "requestId" | "recoveryProtocolVersion">): FrozenPacket<AttachRequest> {
@@ -98,7 +98,7 @@ export class AttachedRunConsumer {
       const parent = detached(this.parent), prefix = detached(this.prefix), header = detached(attachment.header);
       if (cut !== null && BigInt(parent.appliedSeq) >= BigInt(cut)) return;
       const read: ReadRequest = { recoveryProtocolVersion: 1, origin: header.origin, journalId: header.journalId, binding: header.binding, afterSeq: parent.appliedSeq, throughSeq: cut, limit: 64 };
-      const page = readPage(await waitForAcknowledgement(this.api!.invoke("read_analysis_journal", { requestJson: freezePacket(read).requestJson })), read);
+      const page = readPage(await waitForAcknowledgement(this.api!.invoke("read_analysis_journal", { requestJson: freezePacket(read).requestJson }), TASK_DATA_ACK_MS), read);
       requireWire(page.header.headerDigest === header.headerDigest); cut ??= page.throughSeq;
       if (!page.rows.length) return;
       const progress: RunReduction = { terminalObserved: prefix.safeTerminalThroughApplied, criticalFailure: prefix.criticalFailure };

@@ -9,6 +9,7 @@ import { useTaskChart } from "@/components/charts/useTaskChart";
 const control = vi.hoisted(() => ({ center: vi.fn(), load: vi.fn(), taskId: "chart-a" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams({ id: control.taskId }) }));
 vi.mock("next/dynamic", () => ({ default: (load: () => Promise<ComponentType>) => lazy(async () => ({ default: await load() })) }));
+vi.mock("@/features/research-office/components/OfficeScene", () => ({ OfficeScene: () => null }));
 vi.mock("@/components/task-center/context", () => ({ useTaskCenter: control.center }));
 vi.mock("@/lib/runtime", () => ({ getRuntimeAdapter: () => ({ loadOhlcvChartData: control.load }) }));
 vi.mock("@/components/charts/CandlestickChart", () => ({ CandlestickChart: ({ data }: { data: OhlcvBar[] }) => createElement("output", null, `Prices: ${data.map(bar => bar.close).join(",")}`) }));
@@ -42,15 +43,15 @@ describe("price charts stay responsive across report tabs", () => {
     await click("Candles");
     expect(control.load).toHaveBeenCalledExactlyOnceWith("FICT", task.analysisDate, settings);
     expect(element.textContent).toContain("Prices: 42");
-    await click("Decision"); await click("Candles");
+    await click("Research"); await click("Candles");
     expect(control.load).toHaveBeenCalledOnce(); expect(element.textContent).toContain("Prices: 42");
   });
 
   it("reuses a pending request while switching tabs and retains a result received off-tab", async () => {
     const pending = deferred(); control.load.mockReturnValue(pending.promise);
-    await render(); await click("Candles"); await click("Decision"); await click("Candles");
+    await render(); await click("Candles"); await click("Research"); await click("Candles");
     expect(control.load).toHaveBeenCalledOnce(); expect(element.textContent).toContain("Loading price data");
-    await click("Decision"); await act(async () => pending.resolve(bars(45))); await click("Candles");
+    await click("Research"); await act(async () => pending.resolve(bars(45))); await click("Candles");
     expect(control.load).toHaveBeenCalledOnce(); expect(element.textContent).toContain("Prices: 45");
   });
 
@@ -70,14 +71,14 @@ describe("price charts stay responsive across report tabs", () => {
   it("does not turn empty prices into a permanent loading state", async () => {
     control.load.mockResolvedValue([]); await render(); await click("Candles");
     expect(element.textContent).toContain("No price data is available"); expect(button("Refresh prices").disabled).toBe(false);
-    await click("Decision"); await click("Candles"); expect(control.load).toHaveBeenCalledOnce();
+    await click("Research"); await click("Candles"); expect(control.load).toHaveBeenCalledOnce();
   });
 
   it("keeps an initial failure visible on return and retries only when requested", async () => {
     control.load.mockRejectedValueOnce(new Error("Source unavailable"));
     await render(); await click("Candles");
     expect(element.querySelector('[role="alert"]')?.textContent).toContain("Source unavailable");
-    await click("Decision"); await click("Candles"); expect(control.load).toHaveBeenCalledOnce();
+    await click("Research"); await click("Candles"); expect(control.load).toHaveBeenCalledOnce();
     control.load.mockResolvedValueOnce(bars(43)); await click("Retry");
     expect(element.textContent).toContain("Prices: 43");
   });

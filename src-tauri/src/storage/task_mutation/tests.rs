@@ -1671,7 +1671,7 @@ fn task_mutation_verified_projection_guard_preserves_ordinary_normalization() {
         Some(body),
     ));
     assert_eq!(
-        effects_for_verified_journal_projection(&conn, &create_packet)
+        effects_for_verified_journal_projection(&conn, &create_packet, 0)
             .unwrap_err()
             .code,
         "storage_invalid_request"
@@ -1691,7 +1691,7 @@ fn task_mutation_verified_projection_guard_preserves_ordinary_normalization() {
     ));
     multi_task.tasks.push(task("unrelated-task"));
     assert_eq!(
-        effects_for_verified_journal_projection(&conn, &multi_task)
+        effects_for_verified_journal_projection(&conn, &multi_task, 0)
             .unwrap_err()
             .code,
         "storage_invalid_request"
@@ -1708,7 +1708,7 @@ fn task_mutation_verified_projection_guard_preserves_ordinary_normalization() {
     ));
     multi_head.expected_heads.push(absent("unrelated-task"));
     assert_eq!(
-        effects_for_verified_journal_projection(&conn, &multi_head)
+        effects_for_verified_journal_projection(&conn, &multi_head, 0)
             .unwrap_err()
             .code,
         "storage_invalid_request"
@@ -1745,7 +1745,7 @@ fn task_mutation_verified_projection_guard_preserves_ordinary_normalization() {
         json!({"protocolVersion":1,"requestId":"ordinary-running-import","collection":current(&import_conn).unwrap().collection,"operation":"import","expectedHeads":[absent("ordinary-import")],"tasks":[body]}),
     );
     assert_eq!(
-        effects_for_verified_journal_projection(&import_conn, &ordinary_import)
+        effects_for_verified_journal_projection(&import_conn, &ordinary_import, 0)
             .unwrap_err()
             .code,
         "storage_invalid_request"

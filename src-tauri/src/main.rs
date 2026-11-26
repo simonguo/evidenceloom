@@ -134,7 +134,6 @@ async fn save_desktop_settings(
     .await
 }
 
-#[cfg(feature = "desktop-acceptance")]
 #[tauri::command]
 async fn set_provider_secret(
     app: AppHandle,
@@ -147,13 +146,7 @@ async fn set_provider_secret(
     .await
     .map_err(|_| "Native settings operation admission is closed or unavailable.".to_string())?
 }
-#[cfg(not(feature = "desktop-acceptance"))]
-#[tauri::command]
-fn set_provider_secret(app: AppHandle, provider: String, value: String) -> Result<(), String> {
-    ApplicationEnvironment::selected(&app).set_provider_secret(&provider, &value)
-}
 
-#[cfg(feature = "desktop-acceptance")]
 #[tauri::command]
 async fn delete_provider_secret(app: AppHandle, provider: String) -> Result<(), String> {
     native_spawn_blocking(move || {
@@ -162,13 +155,7 @@ async fn delete_provider_secret(app: AppHandle, provider: String) -> Result<(), 
     .await
     .map_err(|_| "Native settings operation admission is closed or unavailable.".to_string())?
 }
-#[cfg(not(feature = "desktop-acceptance"))]
-#[tauri::command]
-fn delete_provider_secret(app: AppHandle, provider: String) -> Result<(), String> {
-    ApplicationEnvironment::selected(&app).delete_provider_secret(&provider)
-}
 
-#[cfg(feature = "desktop-acceptance")]
 #[tauri::command]
 async fn set_alpha_vantage_secret(
     app: AppHandle,
@@ -182,14 +169,7 @@ async fn set_alpha_vantage_secret(
     .await
     .map_err(|_| "Native settings operation admission is closed or unavailable.".to_string())?
 }
-#[cfg(not(feature = "desktop-acceptance"))]
-#[tauri::command]
-fn set_alpha_vantage_secret(app: AppHandle, provider: String, value: String) -> Result<(), String> {
-    let _ = provider;
-    ApplicationEnvironment::selected(&app).set_alpha_secret(&value)
-}
 
-#[cfg(feature = "desktop-acceptance")]
 #[tauri::command]
 async fn delete_alpha_vantage_secret(app: AppHandle, provider: String) -> Result<(), String> {
     native_spawn_blocking(move || {
@@ -199,11 +179,34 @@ async fn delete_alpha_vantage_secret(app: AppHandle, provider: String) -> Result
     .await
     .map_err(|_| "Native settings operation admission is closed or unavailable.".to_string())?
 }
-#[cfg(not(feature = "desktop-acceptance"))]
+
 #[tauri::command]
-fn delete_alpha_vantage_secret(app: AppHandle, provider: String) -> Result<(), String> {
-    let _ = provider;
-    ApplicationEnvironment::selected(&app).delete_alpha_secret()
+async fn migrate_legacy_secret(
+    app: AppHandle,
+    kind: String,
+    provider: String,
+) -> Result<&'static str, String> {
+    #[cfg(feature = "desktop-acceptance")]
+    {
+        let _ = (app, kind, provider);
+        Err("Legacy credential migration is unavailable here.".into())
+    }
+
+    #[cfg(not(feature = "desktop-acceptance"))]
+    {
+        native_spawn_blocking(move || {
+            let environment = ApplicationEnvironment::selected(&app);
+            environment.permit_native_dialog()?;
+            let id = match kind.as_str() {
+                "provider" => secrets::provider_secret_id(&provider)?,
+                "alpha-vantage" => secrets::ALPHA_VANTAGE_SECRET_ID.to_string(),
+                _ => return Err("Invalid credential kind.".into()),
+            };
+            secrets::migrate_legacy_secret(environment.credential_store(), &id)
+        })
+        .await
+        .map_err(|_| "Legacy credential migration could not be completed.".to_string())?
+    }
 }
 
 #[cfg(feature = "desktop-acceptance")]
@@ -1445,12 +1448,12 @@ fn prepare_analysis_credentials(
         .ok_or_else(recovery_wire::RecoveryError::invalid)?
         .trim()
         .to_lowercase();
-    let provider_secret = dependencies
-        .provider_secret(&provider)
-        .map_err(|_| recovery_wire::RecoveryError::fixed("analysis_identity_unavailable"))?;
+    let provider_secret = dependencies.provider_secret(&provider).map_err(|_| {
+        recovery_wire::RecoveryError::fixed("analysis_model_credential_unavailable")
+    })?;
     let alpha_secret = dependencies
         .alpha_secret()
-        .map_err(|_| recovery_wire::RecoveryError::fixed("analysis_identity_unavailable"))?;
+        .map_err(|_| recovery_wire::RecoveryError::fixed("analysis_data_credential_unavailable"))?;
     let inherited = analysis_recovery::publication::CREDENTIAL_ENV
         .iter()
         .map(|name| {
@@ -1467,7 +1470,7 @@ fn prepare_analysis_credentials(
         })
         .collect::<Result<Vec<_>, recovery_wire::RecoveryError>>()?;
     // Build the inventory from this original acquisition only. The shared
-    // collector never rereads Keychain/environment or changes child credentials.
+    // collector never rereads the local credential store or process environment or changes child credentials.
     let inventory = analysis_recovery::publication::SecretInventory::acquire(
         |kind| match kind {
             "provider" => Ok(provider_secret.clone()),
@@ -2102,17 +2105,17 @@ fn main() {
     #[cfg(feature = "desktop-acceptance")]
     let environment = ApplicationEnvironment::from_prepared_acceptance(&prepared);
     #[cfg(not(feature = "desktop-acceptance"))]
-    let environment = ApplicationEnvironment::system();
-    #[cfg(not(feature = "desktop-acceptance"))]
     let _ = &mut context;
     let builder = tauri::Builder::default();
     #[cfg(feature = "desktop-acceptance")]
     let builder = builder
+        .manage(environment)
         .manage(prepared.controls())
         .plugin(desktop_acceptance::plugin());
     let builder = builder
-        .manage(environment)
         .setup(move |app| {
+            #[cfg(not(feature = "desktop-acceptance"))]
+            app.manage(ApplicationEnvironment::system(app.path().app_data_dir()?));
             #[cfg(feature = "desktop-acceptance")]
             prepared.recheck()?;
             #[cfg(feature = "desktop-acceptance")]
@@ -2190,6 +2193,7 @@ fn main() {
             delete_provider_secret,
             set_alpha_vantage_secret,
             delete_alpha_vantage_secret,
+            migrate_legacy_secret,
             save_desktop_task,
             delete_desktop_task,
             clear_desktop_data,

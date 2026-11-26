@@ -154,6 +154,31 @@ def test_old_cache_without_request_or_timezone_metadata_is_refetched(monkeypatch
     assert output["SourceTimezone"].isna().all()
 
 
+def test_fresh_analysis_refetches_even_when_the_same_date_cache_is_usable(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    frame = _ohlcv("Date").set_index("Date")
+    frame.index = frame.index.tz_localize("America/New_York")
+    refreshed = frame.copy()
+    refreshed.loc[:, "Volume"] = frame["Volume"] + 100
+    history = Mock(side_effect=[frame, refreshed])
+    monkeypatch.setattr(su.yf, "Ticker", lambda symbol: SimpleNamespace(history=history))
+    config = {"data_cache_dir": str(tmp_path)}
+    monkeypatch.setattr(su, "get_config", lambda: config)
+
+    original = su.load_ohlcv("FICTIONAL", "2026-04-14", fill_gaps=False)
+    assert su.load_ohlcv("FICTIONAL", "2026-04-14", fill_gaps=False)["Volume"].equals(
+        original["Volume"]
+    )
+    assert history.call_count == 1
+
+    config["refresh_market_data"] = True
+    latest = su.load_ohlcv("FICTIONAL", "2026-04-14", fill_gaps=False)
+    assert history.call_count == 2
+    assert latest["Volume"].eq(original["Volume"] + 100).all()
+
+
 def test_different_cutoff_reuses_bounded_cache_without_leaking_future_rows(monkeypatch, tmp_path):
     from types import SimpleNamespace
     from unittest.mock import Mock

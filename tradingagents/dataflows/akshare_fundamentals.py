@@ -13,6 +13,11 @@ from .evidence_utils import frame_data, source_attempt
 from tradingagents.evidence import observe_source
 
 
+_SINA_FINANCIAL_REPORT = (
+    "https://quotes.sina.cn/cn/api/openapi.php/CompanyFinanceService.getFinanceReport2022"
+)
+
+
 def _import_akshare():
     try:
         import akshare as ak  # type: ignore
@@ -98,7 +103,14 @@ def _format_frame(
     curr_date: str | None = None,
     freq: str | None = None,
 ) -> str:
-    provider = "eastmoney" if source.endswith("_em") else "unknown"
+    source_url = {
+        "stock_financial_abstract": _SINA_FINANCIAL_REPORT,
+        "stock_financial_report_sina": _SINA_FINANCIAL_REPORT,
+        "stock_financial_analysis_indicator": (
+            f"https://money.finance.sina.com.cn/corp/go.php/vFD_FinancialGuideLine/stockid/{ticker}.phtml"
+        ),
+    }.get(source)
+    provider = "eastmoney" if source.endswith("_em") else "akshare" if source_url else "unknown"
     if _is_empty_frame(data):
         raise NoMarketDataError(ticker, ticker, f"AkShare returned no rows for {title}")
     if is_historical(curr_date):
@@ -109,6 +121,7 @@ def _format_frame(
         if filing_column is None:
             observe_source(
                 provider,
+                url=source_url,
                 historical_availability="withheld",
                 transformations=(f"Retrieved via AkShare {source}",),
             )
@@ -137,6 +150,7 @@ def _format_frame(
         raise NoMarketDataError(ticker, ticker, f"no {title} publicly filed by {curr_date}")
     observe_source(
         provider,
+        url=source_url,
         normalized_data=frame_data(frame),
         transformations=(
             f"Retrieved via AkShare {source}",
@@ -161,7 +175,7 @@ def get_fundamentals(
     sections: list[str] = []
 
     if hasattr(ak, "stock_financial_abstract"):
-        data = _fetch_frame(ak.stock_financial_abstract, symbol=code)
+        data = _fetch_frame(ak.stock_financial_abstract, provider="akshare", symbol=code)
         if not _is_empty_frame(data):
             sections.append(
                 _format_frame(
@@ -172,7 +186,10 @@ def get_fundamentals(
     if hasattr(ak, "stock_financial_analysis_indicator"):
         start_year = (curr_date or str(datetime.now().year))[:4]
         data = _fetch_frame(
-            ak.stock_financial_analysis_indicator, symbol=code, start_year=start_year
+            ak.stock_financial_analysis_indicator,
+            provider="akshare",
+            symbol=code,
+            start_year=start_year,
         )
         if not _is_empty_frame(data):
             sections.append(
@@ -218,11 +235,11 @@ def _get_sina_report(
     ak = _import_akshare()
     func = getattr(ak, "stock_financial_report_sina", None)
     if func is None:
-        source_attempt("unknown", "empty")
+        source_attempt("akshare", "empty")
         raise NoMarketDataError(
             ticker, symbol, "AkShare function stock_financial_report_sina is unavailable"
         )
-    data = _fetch_frame(func, stock=symbol, symbol=report_name)
+    data = _fetch_frame(func, provider="akshare", stock=symbol, symbol=report_name)
     return _format_frame(title, symbol, "stock_financial_report_sina", data, curr_date, freq)
 
 

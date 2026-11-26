@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
-import { Activity, ArrowLeft, Box, Home, Plus, Settings, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeft, Home, Plus, Settings, type LucideIcon } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { isTauriRuntime } from "@/lib/runtime";
 import type { AnalysisTask, SystemLanguage } from "@/lib/types";
@@ -17,7 +17,7 @@ import { NATIVE_ANALYSIS_CONTROLS_ID, NATIVE_ANALYSIS_STATUS_ID } from "@/featur
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { notice, setNotice, runningTask, startingTask, resultPendingTask, cleanupFailedTask, nativeAnalysis, nativeAnalysisPanelOpen, showNativeAnalysis, queuedTasks, getQueuePosition, getTaskDisplayStatus, activeTaskId, settings, hydrated, sortedTasks } = useTaskCenter();
+  const { notice, setNotice, runningTask, startingTask, resultPendingTask, cleanupFailedTask, nativeAnalysis, nativeAnalysisPanelOpen, showNativeAnalysis, queuedTasks, getQueuePosition, getTaskDisplayStatus, activeTaskId, settings, hydrated, sortedTasks, storageState } = useTaskCenter();
   const [titlebarOverlay, setTitlebarOverlay] = useState(false);
   const t = createTranslator(settings.systemLanguage);
   const isNewTaskPage = pathname === "/tasks/new";
@@ -26,6 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const showBackButton = isNewTaskPage || isTaskDetailPage;
   const activeTask = sortedTasks.find((task) => task.id === activeTaskId);
   const needsConfig = hydrated
+    && (!isTauriRuntime() || storageState === "ready" || storageState === "pending")
     && !settings.apiKey
     && !settings.providerConfigured
     && !isSettingsPage
@@ -35,7 +36,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const executionStatus = executionTask ? getTaskDisplayStatus?.(executionTask) ?? executionTask.status : null;
   const workspaceItems = [
     { href: "/", label: t("workspace"), icon: Home },
-    { href: "/office", label: settings.systemLanguage === "zh" ? "投研作战室" : "Research office", icon: Box },
     { href: "/tasks/new", label: t("newTask"), icon: Plus },
   ];
   const systemItems = [
@@ -92,9 +92,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="lg:pl-64">
+      <div className={clsx("lg:pl-64", isTaskDetailPage && "flex flex-col", isTaskDetailPage && (titlebarOverlay ? "min-h-[calc(100dvh-2rem)]" : "min-h-dvh"))}>
         <header className={clsx("sticky z-20 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur-xl", titlebarOverlay ? "top-8" : "top-0")}>
-          <div className="flex min-h-16 items-center justify-between gap-4 px-4 py-3 lg:px-8">
+          <div className={clsx("flex items-center justify-between gap-4 px-4", isTaskDetailPage ? "min-h-12 py-2 lg:px-6" : "min-h-16 py-3 lg:px-8")}>
             <div className="flex items-center gap-3">
               {showBackButton && (
                 <Link href="/" className="inline-flex size-8 items-center justify-center rounded-md border border-zinc-800 text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100" aria-label={t("backToList")}>
@@ -103,7 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
               <div>
                 <div className="text-sm font-medium text-white">{pathname === "/" ? t("workspace") : pageTitle(pathname, settings.systemLanguage)}</div>
-                <div className="text-xs text-zinc-400">{t("localWorkspace")}</div>
+                {!isTaskDetailPage && <div className="text-xs text-zinc-400">{t("localWorkspace")}</div>}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -116,20 +116,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             {mobileNavItems.map((item) => {
               const Icon = item.icon;
               const active = isActiveNavItem(item.href, pathname);
-              return <Link key={item.href} href={item.href} prefetch={item.href === "/office" ? false : undefined} className={clsx("inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm", active ? "bg-zinc-900 text-white" : "text-zinc-400")}><Icon className="size-4" />{item.label}</Link>;
+              return <Link key={item.href} href={item.href} className={clsx("inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm", active ? "bg-zinc-900 text-white" : "text-zinc-400")}><Icon className="size-4" />{item.label}</Link>;
             })}
           </nav>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 lg:px-8">
+        <main className={clsx("w-full min-w-0", isTaskDetailPage ? "flex flex-1 flex-col" : "mx-auto max-w-6xl px-4 py-6 lg:px-8")}>
           {needsConfig && (
-            <div className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-amber-800/60 bg-amber-950/40 px-4 py-3 text-sm text-amber-200">
+            <div className={clsx("flex items-center justify-between gap-3 rounded-lg border border-amber-800/60 bg-amber-950/40 px-4 py-3 text-sm text-amber-200", isTaskDetailPage ? "mx-4 mt-4 lg:mx-6" : "mb-5")}>
               <span>{t("configReminder")}</span>
               <Link href="/settings" className="shrink-0 rounded-md border border-amber-700/60 px-3 py-1 text-xs text-amber-100 hover:border-amber-500 hover:text-white">{t("settings")}</Link>
             </div>
           )}
           {notice && (
-            <div className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm text-zinc-200">
+            <div className={clsx("flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm text-zinc-200", isTaskDetailPage ? "mx-4 mt-4 lg:mx-6" : "mb-5")}>
               <span>{notice}</span>
               <button type="button" onClick={() => setNotice("")} className="text-zinc-500 hover:text-white">{t("dismiss")}</button>
             </div>
@@ -154,7 +154,7 @@ function SidebarNavItem({ item, pathname }: { item: { href: string; label: strin
   const Icon = item.icon;
   const active = isActiveNavItem(item.href, pathname);
   return (
-    <Link key={item.href} href={item.href} prefetch={item.href === "/office" ? false : undefined} className={clsx("group flex items-center gap-3 rounded-md px-3 py-2 text-sm transition", active ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-950 hover:text-zinc-100")}>
+    <Link key={item.href} href={item.href} className={clsx("group flex items-center gap-3 rounded-md px-3 py-2 text-sm transition", active ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-950 hover:text-zinc-100")}>
       <Icon className="size-4" />
       <span className="flex-1">{item.label}</span>
     </Link>

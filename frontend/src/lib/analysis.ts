@@ -39,21 +39,20 @@ export const defaultGlobalSettings = (): GlobalSettings => ({
   alphaVantageConfigured: false,
 });
 
-export const defaultTaskDraft = (): NewTaskDraft => {
+export function localResearchDate(today = new Date()) {
   // The backend validates research dates against the host's local calendar.
-  // UTC remains appropriate for event timestamps, but can shift this date by a day.
-  const today = new Date();
-  const analysisDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  return {
-    ticker: "SPY",
-    instrumentName: "SPDR S&P 500 ETF Trust",
-    analysisDate,
-    assetType: "stock",
-    researchDepth: 1,
-    analysts: ["market", "social", "news", "fundamentals"],
-    outputLanguage: "中文",
-  };
-};
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+}
+
+export const defaultTaskDraft = (): NewTaskDraft => ({
+  ticker: "SPY",
+  instrumentName: "SPDR S&P 500 ETF Trust",
+  analysisDate: localResearchDate(),
+  assetType: "stock",
+  researchDepth: 1,
+  analysts: ["market", "social", "news", "fundamentals"],
+  outputLanguage: "中文",
+});
 
 export const defaultAnalysisForm = (): AnalysisForm => ({
   ...defaultGlobalSettings(),
@@ -135,6 +134,7 @@ export function buildRunForm(task: AnalysisTask, settings: GlobalSettings): Anal
   const assetType = detectAssetType(task.ticker, task.assetType);
   return {
     ...settings,
+    ...(task.refreshData && { refreshData: true, checkpointEnabled: false }),
     assetType,
     researchDepth: task.researchDepth,
     ticker: normalizeTicker(task.ticker),
@@ -183,7 +183,7 @@ export function validateTaskDraft(draft: Pick<NewTaskDraft, "ticker" | "analysis
   const errors: string[] = [];
   if (!draft.ticker.trim()) errors.push(t("tickerRequired"));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.analysisDate)) errors.push(t("invalidDateFormat"));
-  if (new Date(draft.analysisDate) > new Date()) errors.push(t("dateCannotBeFuture"));
+  else if (draft.analysisDate > localResearchDate()) errors.push(t("dateCannotBeFuture"));
   const analysts = normalizeAnalystsForAssetType(draft.analysts, assetType);
   if (analysts.length === 0) errors.push(t("analystRequired"));
   return errors;

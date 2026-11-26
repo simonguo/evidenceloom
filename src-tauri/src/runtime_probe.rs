@@ -58,7 +58,11 @@ pub fn uses_sidecar(mode: &str, sidecar_real: bool) -> bool {
 
 #[cfg(test)]
 pub fn probe_sidecar(path: &Path, work_dir: &Path) -> Result<(), ProbeFailure> {
-    probe_sidecar_in_environment(&ApplicationEnvironment::system(), path, work_dir)
+    probe_sidecar_in_environment(
+        &ApplicationEnvironment::system(work_dir.to_path_buf()),
+        path,
+        work_dir,
+    )
 }
 
 #[cfg(any(test, not(feature = "desktop-acceptance")))]

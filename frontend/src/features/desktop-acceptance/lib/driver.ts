@@ -148,8 +148,10 @@ export async function waitForOriginalWorker(
 /** Opens current report controls and verifies the selected saved version, not live task metrics. */
 export async function inspectSavedReport(version: ReportVersion, language: "zh" | "en",
   wait: <T>(read: () => Promise<T | null> | T | null) => Promise<T>) {
-  const history = await wait(() => [...document.querySelectorAll<HTMLAnchorElement>('main a[href="#report-history"]')].find(visible) ?? null);
-  history.click();
+  const historyLabel = language === "zh" ? "报告历史" : "Report history";
+  const history = await wait(() => [...document.querySelectorAll<HTMLButtonElement>('main button[role="tab"]')]
+    .find(tab => visible(tab) && normalized(tab.textContent ?? "") === historyLabel) ?? null);
+  if (history.getAttribute("aria-selected") !== "true") history.click();
   const select = await wait(() => {
     const control = document.querySelector<HTMLSelectElement>("#report-version-select");
     return control && visible(control) ? control : null;
@@ -351,7 +353,7 @@ export async function runPrivateDriver(readView: () => DriverView, signal: Abort
         requireDriver(await digest(currentReport) === await digest(prior), "report_mismatch");
       }
     }
-    await inspectOffice(viewTask("d"), viewTask("b"), readView().settings.systemLanguage, { wait, navigate, button, setValue: setControlValue });
+    await inspectOffice(viewTask("d"), viewTask("b"), readView().settings.systemLanguage, { wait, navigate, button });
     await rendered("d", dVersion);
     await bounded(api.disposeListeners(), 3000); requireDriver(api.listenerCount() === 0 && api.pendingCount() === 0, "ipc_rejected"); await report("complete", null, true);
     const finish = await bounded(api.finish("complete"), 3000); sessionStorage.removeItem(HINT_KEY);

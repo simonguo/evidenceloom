@@ -695,7 +695,7 @@ fn next_heads(packet: &Packet) -> Result<Vec<TaskHead>, StorageError> {
 #[derive(Clone, Copy)]
 enum TaskStatusPolicy {
     NormalizeSaved,
-    PreserveVerifiedJournal,
+    PreserveVerifiedJournal { unchanged_versions: usize },
 }
 
 pub(super) fn effects(conn: &Connection, packet: &Packet) -> Result<Vec<TaskHead>, StorageError> {
@@ -707,13 +707,18 @@ pub(super) fn effects(conn: &Connection, packet: &Packet) -> Result<Vec<TaskHead
 pub(super) fn effects_for_verified_journal_projection(
     conn: &Connection,
     packet: &Packet,
+    unchanged_versions: usize,
 ) -> Result<Vec<TaskHead>, StorageError> {
     if packet.operation != "update" || packet.tasks.len() != 1 || packet.expected_heads.len() != 1 {
         return Err(StorageError::invalid(
             "A verified journal projection requires one task update.",
         ));
     }
-    effects_with_status_policy(conn, packet, TaskStatusPolicy::PreserveVerifiedJournal)
+    effects_with_status_policy(
+        conn,
+        packet,
+        TaskStatusPolicy::PreserveVerifiedJournal { unchanged_versions },
+    )
 }
 
 fn effects_with_status_policy(
@@ -741,14 +746,16 @@ fn effects_with_status_policy(
     for value in &packet.tasks {
         let task: AnalysisTaskRecord = serde_json::from_value(value.clone())
             .map_err(|_| StorageError::invalid("The task body could not be decoded."))?;
-        let task = match status_policy {
-            TaskStatusPolicy::NormalizeSaved => normalize_task(task),
-            TaskStatusPolicy::PreserveVerifiedJournal => task,
+        let (task, unchanged_versions) = match status_policy {
+            TaskStatusPolicy::NormalizeSaved => (normalize_task(task), 0),
+            TaskStatusPolicy::PreserveVerifiedJournal { unchanged_versions } => {
+                (task, unchanged_versions)
+            }
         };
         validate_task_input(&task)
             .map_err(|_| StorageError::invalid("The task research attachments are invalid."))?;
         // Existing immutable-history errors and SQLite errors remain distinct conservative outcomes.
-        upsert_task(conn, &task).map_err(|_| {
+        write_validated_task(conn, &task, unchanged_versions).map_err(|_| {
             StorageError::unavailable("The saved task or report attachments could not be updated.")
         })?;
     }

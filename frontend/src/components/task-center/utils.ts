@@ -6,7 +6,6 @@ import {
   decisionLabelKeys,
   reportTitleKeys,
   teamLabelKeys,
-  teamMandateKeys,
 } from "./constants";
 import type { RuntimeInfo } from "@/lib/runtime";
 import type { AgentDisplayStatus } from "./queue/task-display-status";
@@ -46,11 +45,6 @@ export function agentLabel(agent: string, language: SystemLanguage) {
 export function teamLabel(team: string, language: SystemLanguage) {
   const key = teamLabelKeys[team];
   return key ? createTranslator(language)(key) : team;
-}
-
-export function teamMandate(team: string, language: SystemLanguage) {
-  const key = teamMandateKeys[team];
-  return key ? createTranslator(language)(key) : "";
 }
 
 export function agentRole(agent: string, language: SystemLanguage) {
@@ -107,7 +101,6 @@ export function taskDetailHref(taskId: string) {
 export function pageTitle(pathname: string, language: SystemLanguage) {
   const t = createTranslator(language);
   if (pathname === "/") return t("tasks");
-  if (pathname === "/office") return language === "zh" ? "投研作战室" : "Research office";
   if (pathname === "/tasks/new") return t("newTask");
   if (pathname === "/tasks/detail") return t("taskDetails");
   if (pathname === "/diagnostics") return t("diagnostics");

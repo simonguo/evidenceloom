@@ -3,6 +3,7 @@
 use super::*;
 use crate::analysis_recovery::publication;
 use crate::analysis_recovery::wire::*;
+use chrono::{DateTime, Utc};
 use rusqlite::{Transaction, TransactionBehavior};
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -32,6 +33,10 @@ pub struct SqlAttachmentCut {
 pub struct SqlRecoveryCut {
     pub storage: task_mutation::SnapshotStorage,
     pub tasks: Vec<AnalysisTaskRecord>,
+    pub journals: Vec<JournalSummary>,
+    pub clear_blockers: Vec<ClearBlocker>,
+}
+pub struct SqlRecoveryGate {
     pub journals: Vec<JournalSummary>,
     pub clear_blockers: Vec<ClearBlocker>,
 }
@@ -339,6 +344,7 @@ fn validate_summary(v: &Value) -> Result<(), RecoveryError> {
     if applied > latest
         || seal.is_some_and(|s| s == 0 || s > latest)
         || (v["resultState"] == "projected" && seal != Some(applied))
+        || (s.result_state == "discarded") != (s.history_state == "discarded")
     {
         return Err(error("analysis_journal_corrupt"));
     }
@@ -420,14 +426,13 @@ fn current_for(
     let head = requested
         .and_then(|id| storage.heads.iter().find(|h| h.task_id == id))
         .cloned();
-    let task = if head.as_ref().is_some_and(|h| h.state == "live") {
-        load_tasks_from_conn(conn)
-            .map_err(unavailable)?
-            .into_iter()
-            .find(|t| Some(t.id.as_str()) == requested)
-    } else {
-        None
-    };
+    let task = head
+        .as_ref()
+        .filter(|head| head.state == "live")
+        .map(|head| load_task_from_conn(conn, &head.task_id))
+        .transpose()
+        .map_err(unavailable)?
+        .flatten();
     Ok(SqlCurrent {
         storage,
         task,
@@ -633,17 +638,14 @@ fn current_cut(
     tx.commit().map_err(unavailable)?;
     Ok(result)
 }
-pub fn bootstrap(conn: &Connection) -> Result<SqlRecoveryCut, RecoveryError> {
-    let tx = deferred(conn)?;
-    let tasks = load_tasks_from_conn(&tx).map_err(unavailable)?;
-    let storage = task_mutation::snapshot_storage(&tx, &tasks).map_err(unavailable)?;
+fn gate_in(conn: &Connection) -> Result<SqlRecoveryGate, RecoveryError> {
     // Include all physical bindings. A supported copy must not hide an
     // incomplete journal merely because its original collection was rotated.
-    let journals = summaries(&tx)?;
+    let journals = summaries(conn)?;
     for s in journals.iter().filter(|s| s.body_state == "available") {
-        header(&tx, &s.journal_id)?;
+        header(conn, &s.journal_id)?;
     }
-    let mut statement = tx.prepare("SELECT request_id,digest,collection_id,epoch,outcome,rejection_json FROM task_mutation_requests WHERE operation='clear' AND (outcome='pending' OR outcome='rejected') ORDER BY request_id").map_err(unavailable)?;
+    let mut statement = conn.prepare("SELECT request_id,digest,collection_id,epoch,outcome,rejection_json FROM task_mutation_requests WHERE operation='clear' AND (outcome='pending' OR outcome='rejected') ORDER BY request_id").map_err(unavailable)?;
     let rows = statement
         .query_map([], |r| {
             Ok((
@@ -674,6 +676,27 @@ pub fn bootstrap(conn: &Connection) -> Result<SqlRecoveryCut, RecoveryError> {
         }
     }
     drop(statement);
+    Ok(SqlRecoveryGate {
+        journals,
+        clear_blockers,
+    })
+}
+
+pub fn recovery_gate(conn: &Connection) -> Result<SqlRecoveryGate, RecoveryError> {
+    let tx = deferred(conn)?;
+    let gate = gate_in(&tx)?;
+    tx.commit().map_err(unavailable)?;
+    Ok(gate)
+}
+
+pub fn bootstrap(conn: &Connection) -> Result<SqlRecoveryCut, RecoveryError> {
+    let tx = deferred(conn)?;
+    let tasks = load_tasks_from_conn(&tx).map_err(unavailable)?;
+    let storage = task_mutation::snapshot_storage(&tx, &tasks).map_err(unavailable)?;
+    let SqlRecoveryGate {
+        journals,
+        clear_blockers,
+    } = gate_in(&tx)?;
     bounded(
         &json!({"storage":&storage,"tasks":&tasks,"journals":&journals,"clearBlockers":&clear_blockers}),
     )?;
@@ -974,7 +997,9 @@ pub fn admit(
         }
         let task = canonical.task.ok_or_else(|| error("analysis_conflict"))?;
         crate::analysis_recovery::publication::validate_context_shape(&p["context"])?;
-        if task_snapshot(&task) != p["context"]["originalTaskSnapshot"] {
+        if task_snapshot(&task) != p["context"]["originalTaskSnapshot"]
+            || task.refresh_data != (p["context"]["input"]["refreshData"] == true)
+        {
             return Err(error("analysis_conflict"));
         }
         assert_removal_allowed(&tx, None)?;
@@ -1056,6 +1081,9 @@ fn check_binding(
         return Err(error("analysis_journal_body_unavailable"));
     }
     if require_live {
+        if s.result_state == "discarded" {
+            return Err(error("analysis_stale_origin"));
+        }
         let authority = task_mutation::current(conn).map_err(unavailable)?;
         if authority.collection != s.binding.collection
             || !authority.heads.iter().any(|h| {
@@ -1463,8 +1491,11 @@ fn projection_truth(
     parent: &AnalysisTaskRecord,
     proposed: &AnalysisTaskRecord,
     rows: &[JournalEnvelope],
-) -> Result<(Option<String>, bool), RecoveryError> {
-    if proposed.id != parent.id || task_snapshot(proposed) != task_snapshot(parent) {
+) -> Result<(Option<String>, bool, usize), RecoveryError> {
+    if proposed.id != parent.id
+        || task_snapshot(proposed) != task_snapshot(parent)
+        || proposed.refresh_data != parent.refresh_data
+    {
         return Err(error("analysis_conflict"));
     }
     let prior = parent
@@ -1478,12 +1509,19 @@ fn projection_truth(
     if versions.len() < prior.len() {
         return Err(error("analysis_conflict"));
     }
-    for (before, after) in prior.iter().zip(versions) {
+    let mut unchanged_versions = 0;
+    for (index, (before, after)) in prior.iter().zip(versions).enumerate() {
         if !same_version_core(&immutable_version(before), &immutable_version(after))
             || !prefix(&before["evaluationReviews"], &after["evaluationReviews"])
             || !prefix(&before["numericReviews"], &after["numericReviews"])
         {
             return Err(error("analysis_conflict"));
+        }
+        if unchanged_versions == index
+            && before.get("evaluationReviews") == after.get("evaluationReviews")
+            && before.get("numericReviews") == after.get("numericReviews")
+        {
+            unchanged_versions += 1;
         }
     }
     let critical: Option<i64> = conn
@@ -1709,7 +1747,7 @@ fn projection_truth(
     if proposed.logs != Value::Array(logs) {
         return Err(error("analysis_invalid_request"));
     }
-    Ok((failure.map(str::to_owned), completed))
+    Ok((failure.map(str::to_owned), completed, unchanged_versions))
 }
 pub fn project(
     conn: &Connection,
@@ -1740,6 +1778,27 @@ pub fn project(
         {
             return Err(error("analysis_conflict"));
         }
+        if s.history_state == "interrupted" {
+            if !s.can_replay_sealed_result() {
+                return Err(error("analysis_stale_origin"));
+            }
+            // Recover only the unchanged task left by the last acknowledged
+            // projection. A later task edit must not be overwritten on startup.
+            let committed_head: Option<String> = tx.query_row(
+                "SELECT json_extract(receipt_json,'$.head') FROM analysis_requests WHERE journal_id=?1 AND kind='projection' AND outcome='committed' AND json_extract(receipt_json,'$.throughSeq')=?2",
+                params![s.journal_id, s.applied_seq],
+                |row| row.get(0),
+            ).optional().map_err(unavailable)?;
+            if committed_head
+                .as_deref()
+                .map(|head| serde_json::from_str::<Value>(head))
+                .transpose()
+                .map_err(unavailable)?
+                != Some(p["expectedHead"].clone())
+            {
+                return Err(error("analysis_conflict"));
+            }
+        }
         let from = counter(&p["expectedAppliedSeq"])?;
         let through = counter(&p["throughSeq"])?;
         if through <= from || through > counter(&json!(s.latest_seq))? || through - from > 64 {
@@ -1753,7 +1812,8 @@ pub fn project(
         }
         let parent = captured.task.ok_or_else(|| error("analysis_conflict"))?;
         let task: AnalysisTaskRecord = decode(p["projection"]["task"].clone())?;
-        let (failure, completed) = projection_truth(&tx, &s, &parent, &task, &rows)?;
+        let (failure, completed, unchanged_versions) =
+            projection_truth(&tx, &s, &parent, &task, &rows)?;
         let prior_terminal: Option<i64> = tx
             .query_row(
                 "SELECT projection_terminal_observed FROM analysis_journals WHERE journal_id=?1",
@@ -1768,15 +1828,19 @@ pub fn project(
         let ordinary = json!({"protocolVersion":1,"requestId":p["requestId"],"collection":s.binding.collection,"operation":"update","expectedHead":p["expectedHead"],"task":p["projection"]["task"]});
         let ordinary = task_mutation::parse(ordinary, &["update"])
             .map_err(|_| error("analysis_invalid_request"))?;
-        let heads = task_mutation::effects_for_verified_journal_projection(&tx, &ordinary)
-            .map_err(|e| {
-                if e.code == "storage_conflict" {
-                    error("analysis_conflict")
-                } else {
-                    error("analysis_invalid_request")
-                }
-            })?;
-        tx.execute("UPDATE analysis_journals SET applied_seq=?2,result_state=CASE WHEN sealed_seq=?2 THEN 'projected' WHEN sealed_seq IS NULL THEN 'unsealed' ELSE 'pending' END,projection_failure_code=?3,projection_completed=?4,projection_terminal_observed=?5 WHERE journal_id=?1",params![s.journal_id,through,failure,i64::from(completed),i64::from(terminal)]).map_err(unavailable)?;
+        let heads = task_mutation::effects_for_verified_journal_projection(
+            &tx,
+            &ordinary,
+            unchanged_versions,
+        )
+        .map_err(|e| {
+            if e.code == "storage_conflict" {
+                error("analysis_conflict")
+            } else {
+                error("analysis_invalid_request")
+            }
+        })?;
+        tx.execute("UPDATE analysis_journals SET applied_seq=?2,result_state=CASE WHEN sealed_seq=?2 THEN 'projected' WHEN sealed_seq IS NULL THEN 'unsealed' ELSE 'pending' END,history_state=CASE WHEN history_state='interrupted' AND sealed_seq=?2 THEN 'historical' ELSE history_state END,projection_failure_code=?3,projection_completed=?4,projection_terminal_observed=?5 WHERE journal_id=?1",params![s.journal_id,through,failure,i64::from(completed),i64::from(terminal)]).map_err(unavailable)?;
         Ok(
             json!({"recoveryProtocolVersion":1,"requestId":p["requestId"],"digest":packet.digest,"journalId":s.journal_id,"origin":s.origin,"binding":s.binding,"fromSeq":from.to_string(),"throughSeq":through.to_string(),"rangeDigest":p["rangeDigest"],"head":heads[0],"sqlCommitted":true}),
         )
@@ -1823,6 +1887,9 @@ pub fn record_control(
     // No synthetic control receipt for an admission whose durable header is
     // unknown. The caller still has its exact in-memory cancellation witness.
     let s = check_binding(&tx, p, false)?;
+    if s.result_state == "discarded" {
+        return Err(error("analysis_stale_origin"));
+    }
     bind(
         &tx,
         p,
@@ -1881,7 +1948,7 @@ pub fn assert_removal_allowed(
     task_id: Option<&str>,
 ) -> Result<(), RecoveryError> {
     for s in summaries(conn)? {
-        if task_id.is_some_and(|id| id != s.binding.task_id) || s.body_state == "purged" {
+        if task_id.is_some_and(|id| id != s.binding.task_id) || s.result_state == "discarded" {
             continue;
         }
         if s.sealed_through_seq.as_ref() != Some(&s.applied_seq)
@@ -1925,18 +1992,30 @@ pub fn purge_projected_collection(conn: &Connection) -> Result<(), RecoveryError
 }
 /// Supervised native initialization marks prior physical runs without adopting
 /// their process identity, cursor, research context or publication authority.
-pub fn interrupt_prior_epochs(conn: &Connection, epoch: &str) -> Result<(), RecoveryError> {
+pub fn interrupt_prior_epochs(
+    conn: &Connection,
+    epoch: &str,
+    booted_at: Option<DateTime<Utc>>,
+) -> Result<(), RecoveryError> {
     if !crate::analysis_recovery::parser::hex(epoch) {
         return Err(error("analysis_identity_unavailable"));
     }
     let tx = immediate(conn)?;
     for s in summaries(&tx)? {
-        if s.origin.runtime_epoch == epoch || s.body_state == "purged" {
+        if s.origin.runtime_epoch == epoch || s.result_state == "discarded" {
             continue;
         }
         let complete = s.sealed_through_seq.as_ref() == Some(&s.applied_seq)
             && s.cleanup_state == "confirmed"
             && s.result_state == "projected";
+        if !complete
+            && booted_at.is_some_and(|boot| interrupted_before_boot(&tx, &s, boot).unwrap_or(false))
+        {
+            // Retain the entire journal, including partial output and the failed cleanup receipt.
+            // Discarding its publication authority does not confirm or replay its result.
+            tx.execute("UPDATE analysis_journals SET history_state='discarded',result_state='discarded' WHERE journal_id=?1", [&s.journal_id]).map_err(unavailable)?;
+            continue;
+        }
         tx.execute(
             "UPDATE analysis_journals SET history_state=?2 WHERE journal_id=?1",
             params![
@@ -1952,13 +2031,76 @@ pub fn interrupt_prior_epochs(conn: &Connection, epoch: &str) -> Result<(), Reco
     }
     tx.commit().map_err(unavailable)
 }
+
+fn interrupted_before_boot(
+    conn: &Connection,
+    summary: &JournalSummary,
+    booted_at: DateTime<Utc>,
+) -> Result<bool, RecoveryError> {
+    if summary.body_state != "available"
+        || summary.cleanup_state != "failed"
+        || summary.sealed_through_seq.is_some()
+    {
+        return Ok(false);
+    }
+    let before_boot = |timestamp: &str| {
+        DateTime::parse_from_rfc3339(timestamp).is_ok_and(|instant| instant.to_utc() < booted_at)
+    };
+    let binding = &summary.binding;
+    let authority = task_mutation::current(conn).map_err(unavailable)?;
+    if authority.collection != binding.collection
+        || !authority.heads.iter().any(|head| {
+            head.task_id == binding.task_id
+                && head.generation == binding.generation
+                && head.state == "live"
+        })
+    {
+        return Ok(false);
+    }
+    let stopped: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks WHERE id=?1 AND status IN ('stopped','error'))",
+            [&binding.task_id],
+            |row| row.get(0),
+        )
+        .map_err(unavailable)?;
+    if !stopped || !before_boot(&header(conn, &summary.journal_id)?.accepted_at) {
+        return Ok(false);
+    }
+    let ControlReconciliation::Known { receipt, .. } = latest_control(conn, summary)? else {
+        return Ok(false);
+    };
+    let observed_at: String = conn
+        .query_row(
+            "SELECT observed_at FROM analysis_controls WHERE journal_id=?1 AND revision=?2",
+            params![
+                summary.journal_id,
+                counter(&json!(summary.control_revision))?
+            ],
+            |row| row.get(0),
+        )
+        .map_err(unavailable)?;
+    if receipt.outcome != "cleanup_incomplete" || !before_boot(&observed_at) {
+        return Ok(false);
+    }
+    let latest = counter(&json!(summary.latest_seq))?;
+    if latest == 0 {
+        return Ok(false);
+    }
+    // Each saved event in the original run has a physical observation time.
+    // Look at the tail as well as the admission and the cleanup attempt.
+    let rows = rows_in(conn, summary, latest - 1, latest, 1)?;
+    Ok(rows
+        .first()
+        .is_some_and(|row| before_boot(&row.observed_at)))
+}
 /// Only the supported WAL-aware copy calls this inside its unpublished
 /// migration transaction. Original headers/bindings/hashes remain unchanged.
 pub fn rotate_for_supported_copy(
     conn: &Connection,
 ) -> Result<task_mutation::CollectionToken, RecoveryError> {
     conn.execute("UPDATE task_store_metadata SET collection_id=lower(hex(randomblob(32))),epoch=0,legacy_import_closed=1 WHERE id=1",[]).map_err(unavailable)?;
-    conn.execute("UPDATE analysis_journals SET history_state=CASE WHEN body_state='purged' THEN 'discarded' WHEN sealed_seq=applied_seq AND cleanup_state='confirmed' AND result_state='projected' THEN 'historical' ELSE 'interrupted' END",[]).map_err(unavailable)?;
+    conn.execute("UPDATE analysis_journals SET history_state=CASE WHEN result_state='discarded' THEN 'discarded' WHEN sealed_seq=applied_seq AND cleanup_state='confirmed' AND result_state='projected' THEN 'historical' ELSE 'interrupted' END",[]).map_err(unavailable)?;
     Ok(task_mutation::current(conn)
         .map_err(unavailable)?
         .collection)

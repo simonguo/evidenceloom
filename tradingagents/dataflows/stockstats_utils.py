@@ -327,7 +327,7 @@ def load_ohlcv(symbol: str, curr_date: str, fill_gaps: bool = True) -> pd.DataFr
     data = None
     cached_input = False
     provider_window = {"start": start_str, "end": end_str}
-    if os.path.exists(data_file):
+    if not config.get("refresh_market_data") and os.path.exists(data_file):
         try:
             cached = pd.read_csv(data_file, on_bad_lines="skip", encoding="utf-8")
         except (pd.errors.EmptyDataError, pd.errors.ParserError, OSError):

@@ -3,6 +3,7 @@
 import { NativeAnalysisControls } from "@/features/analysis-recovery/components/NativeAnalysisControls";
 import type { AnalysisRefreshOutcome, NativeAnalysisView } from "@/features/analysis-recovery/components/NativeAnalysisControls";
 import { AttachedRunConsumer, captureAttachment } from "@/features/analysis-recovery/lib/attachment";
+import { hasSealedResultToSave, loadRecoveryWithSealedResults } from "@/features/analysis-recovery/lib/sealed-replay";
 import { clearRecoveryNotice, recoveryBootstrapNotice, recoveryStorageNotice } from "@/features/analysis-recovery/lib/notices";
 import type { RecoveryPhase, RuntimeObservation } from "@/features/analysis-recovery/types";
 import { normalizeIdentityTasks, normalizeIdentityTaskFields, verifyIdentityTask } from "@/features/source-identity/lib/tasks";
@@ -49,7 +50,7 @@ import { normalizeReadinessTasks, normalizeReadinessTaskFields, readinessFromEve
 import { appendEvaluationReviews } from "@/features/memory/lib/reviews";
 import type { ReviewAttachment } from "@/features/memory/types";
 import type { AnalysisEvent, AnalysisTask, GlobalSettings, NewTaskDraft, RunContext, TaskStatus } from "@/lib/types";
-import { defaultRuntimeInfo, getRuntimeAdapter, isTauriRuntime, type DesktopSnapshot, type RuntimeAdapter, type RuntimeCheck, type RuntimeInfo } from "@/lib/runtime";
+import { defaultRuntimeInfo, getRuntimeAdapter, isTauriRuntime, type DesktopSnapshot, type LegacyCredentialKind, type LegacyCredentialMigration, type RuntimeAdapter, type RuntimeCheck, type RuntimeInfo } from "@/lib/runtime";
 import { createTranslator } from "@/lib/i18n";
 import { prependLog } from "./utils";
 import { resolveTaskDecision } from "./decisions";
@@ -58,7 +59,7 @@ import { useTaskQueueController } from "./queue/useTaskQueueController";
 import { taskDisplayStatus, type TaskDisplayStatus } from "./queue/task-display-status";
 import { DesktopTaskMutations } from "@/features/desktop-task-store/lib/mutations";
 import { detached } from "@/features/desktop-task-store/lib/protocol";
-import { shareFrozenReportHistory } from "@/features/desktop-task-store/lib/shared-report-history";
+import { captureTaskWithHistory } from "@/features/desktop-task-store/lib/shared-report-history";
 import type { RunOwner, TaskAction, TaskStoreState } from "@/features/desktop-task-store/types";
 import { captureAdmission, loadRecovery, loadRuntimeObservation, SameSessionConsumer } from "@/features/analysis-recovery/lib/consumer";
 import { finished, gateReady, sameOrigin } from "@/features/analysis-recovery/lib/protocol";
@@ -84,6 +85,7 @@ type TaskCenterContextValue = {
   notice: string;
   setNotice: (notice: string) => void;
   saveSettings: (settings: GlobalSettings) => Promise<GlobalSettings>;
+  migrateLegacySecret: (kind: LegacyCredentialKind) => Promise<LegacyCredentialMigration>;
   deleteProviderSecret: () => Promise<void>;
   deleteAlphaVantageSecret: () => Promise<void>;
   clearAllLocalData: () => Promise<boolean>;
@@ -91,7 +93,7 @@ type TaskCenterContextValue = {
   createAndQueueTask: (draft: NewTaskDraft) => Promise<{ task?: AnalysisTask; errors: string[] }>;
   createDemoTask: () => Promise<AnalysisTask | undefined>;
   deleteTask: (taskId: string, selectedTask?: AnalysisTask) => Promise<boolean>;
-  queueTask: (taskId: string, selectedTask?: AnalysisTask) => boolean;
+  queueTask: (taskId: string, selectedTask?: AnalysisTask, mode?: "latest") => boolean;
   cancelQueuedTask: (taskId: string, selectedTask?: AnalysisTask) => void;
   moveQueuedTask: (taskId: string, direction: "up" | "down", selectedTask?: AnalysisTask) => void;
   getQueuePosition: (taskId: string) => number | null;
@@ -145,6 +147,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
   const recoverySessionsRef = useRef<Set<SameSessionConsumer>>(new Set());
   const [recoveryReady, setRecoveryReady] = useState(false);
   const recoveryInterruptedRef = useRef(false);
+  const sealedResultPendingRef = useRef(false);
   const nativeRefreshRef = useRef<Promise<void> | null>(null);
   const [nativeRefreshing, setNativeRefreshing] = useState(false);
   const [nativeRefreshOutcome, setNativeRefreshOutcome] = useState<AnalysisRefreshOutcome | null>(null);
@@ -157,6 +160,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     if (!adapter?.getAnalysisRecoveryApi || !mutations) throw new Error("Native analysis authority is unavailable.");
     const snapshot = await loadRecovery(await adapter.getAnalysisRecoveryApi());
     if (mutationsRef.current !== mutations || !mutations.initialized) return;
+    sealedResultPendingRef.current = hasSealedResultToSave(snapshot);
     recoveryInterruptedRef.current = snapshot.runtime.blockers.some((blocker) => blocker.code === "analysis_interrupted")
       || snapshot.journals.some((journal) => journal.historyState === "interrupted" && !finished(journal));
     recoveryRuntimeRef.current = snapshot.runtime; setNativeObservation(snapshot.runtime);
@@ -223,7 +227,10 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         setRecoveryReady(false);
         if (!adapter.getAnalysisRecoveryApi) throw new Error("Native analysis authority is unavailable.");
         let recovery;
-        try { recovery = await loadRecovery(await adapter.getAnalysisRecoveryApi()); nativeCutUnavailable = false; }
+        try {
+          recovery = await loadRecoveryWithSealedResults(await adapter.getAnalysisRecoveryApi(), () => mutationsRef.current === mutations && !hydration.signal.aborted);
+          nativeCutUnavailable = false;
+        }
         catch (cause) { nativeCutUnavailable = true; await observeRuntimeOnly(); throw cause; }
         if (mutationsRef.current !== mutations) return;
         recoveryRuntimeRef.current = recovery.runtime; setNativeObservation(recovery.runtime);
@@ -282,7 +289,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         await hydrateSnapshot(displaySnapshot);
       })().catch(() => {
         if (mutationsRef.current !== mutations) return;
-        setSettings(sessionSafeSettings(legacy.settings ?? defaultGlobalSettings()));
+        setSettings(displaySnapshot?.settings ? normalizeGlobalSettings(displaySnapshot.settings) : sessionSafeSettings(legacy.settings ?? defaultGlobalSettings()));
         setTasks(normalizeIdentityTasks(normalizeNumericTasks(normalizeReadinessTasks(normalizeMemoryTasks((displaySnapshot?.tasks ?? legacy.tasks ?? []).map(task => normalizeTaskRuntimeState(task)))))));
         setNotice(recoveryStorageNotice);
         setNativeBlocked(nativeCutUnavailable || !recoveryRuntimeRef.current || !gateReady(recoveryRuntimeRef.current)); setRecoveryReady(false);
@@ -488,8 +495,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         publish: (current) => {
           if (current.state !== "coherent" || !current.task || !current.head || mutationsRef.current !== mutations) return false;
           const previous = tasksRef.current.find(item => item.id === current.task!.id && mutations.identity(item) === parent.birth);
-          const capturedTask = detached(current.task);
-          const canonical = previous ? shareFrozenReportHistory(previous, capturedTask) : capturedTask;
+          const canonical = previous ? captureTaskWithHistory(previous, current.task) : detached(current.task);
           if (!mutations.adoptRecovery(action, current.storage, canonical, current.head)) return false;
           tasksRef.current = tasksRef.current.map((item) => item.id === canonical.id && mutations.identity(item) === parent.birth ? canonical : item);
           setTasks(tasksRef.current); return true;
@@ -534,8 +540,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
       publish: (current) => {
         if (attachedRef.current !== session || mutationsRef.current !== mutations || !action || current.state !== "coherent" || !current.task || !current.head) return false;
         const previous = tasksRef.current.find(task => task.id === current.task!.id && mutations.identity(task) === birth);
-        const capturedTask = detached(current.task);
-        const canonical = previous ? shareFrozenReportHistory(previous, capturedTask) : capturedTask;
+        const canonical = previous ? captureTaskWithHistory(previous, current.task) : detached(current.task);
         if (!mutations.adoptRecovery(action, current.storage, canonical, current.head)) return false;
         tasksRef.current = tasksRef.current.map((task) => task.id === canonical.id && mutations.identity(task) === birth ? canonical : task);
         setTasks(tasksRef.current); return true;
@@ -561,7 +566,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     if (session && nativeObservation?.owner && (!sameOrigin(session.origin, nativeObservation.owner.origin) || session.captured.request.journalId !== nativeObservation.owner.journalId)) return;
     if (!session || !nativeObservation?.owner) {
       try {
-        if (!mutationsRef.current?.ready) await bootstrapRetryRef.current?.();
+        if (!mutationsRef.current?.ready || sealedResultPendingRef.current) await bootstrapRetryRef.current?.();
         if (mutationsRef.current !== lifetime) return;
         const ready = await refreshAnalysisRecovery();
         if (mutationsRef.current !== lifetime) return;
@@ -661,6 +666,21 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     } else {
       setNotice(translate("settingsSaved"));
     }
+  }
+
+  async function migrateLegacySecretAction(kind: LegacyCredentialKind) {
+    const adapter = runtimeAdapterRef.current ?? getRuntimeAdapter();
+    if (!adapter.migrateLegacySecret) throw new Error("Legacy credential migration is unavailable.");
+    const provider = settings.llmProvider;
+    const result = await adapter.migrateLegacySecret(kind, provider);
+    if (result !== "not_found") {
+      setSettings((current) => {
+        if (kind === "alpha-vantage") return { ...current, alphaVantageConfigured: true };
+        if (current.llmProvider !== provider) return current;
+        return { ...current, providerConfigured: true };
+      });
+    }
+    return result;
   }
 
   async function deleteProviderSecretAction() {
@@ -962,6 +982,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     notice,
     setNotice,
     saveSettings: saveSettingsAction,
+    migrateLegacySecret: migrateLegacySecretAction,
     deleteProviderSecret: deleteProviderSecretAction,
     deleteAlphaVantageSecret: deleteAlphaVantageSecretAction,
     clearAllLocalData,

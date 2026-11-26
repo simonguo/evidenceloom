@@ -3,6 +3,7 @@ import { AlertTriangle, Bot, CircleDot, Terminal, Wrench } from "lucide-react";
 import clsx from "clsx";
 import type { LogEntry, SystemLanguage } from "@/lib/types";
 import { agentLabel } from "../utils";
+import { ResearchInputMarkdown } from "./ReportMarkdown";
 
 function TimelineLogRowComponent({ log, language, isLast }: { log: LogEntry; language: SystemLanguage; isLast: boolean }) {
   const tone = eventTone(log.type);
@@ -23,7 +24,9 @@ function TimelineLogRowComponent({ log, language, isLast }: { log: LogEntry; lan
           </div>
           <time className="shrink-0 font-mono text-[11px] text-zinc-600">{log.timestamp}</time>
         </div>
-        {log.message && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-zinc-300">{log.message}</p>}
+        {log.message && (log.type === "Data"
+          ? <div className="mt-2 min-w-0"><ResearchInputMarkdown content={log.message} /></div>
+          : <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-zinc-300">{log.message}</p>)}
       </div>
     </div>
   );

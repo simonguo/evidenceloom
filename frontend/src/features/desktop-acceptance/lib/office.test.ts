@@ -1,14 +1,16 @@
 import { act, createElement, lazy, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Page from "@/app/office/page";
+import Page from "@/app/tasks/detail/page";
+import { taskDetailHref } from "@/components/task-center/utils";
 import { defaultGlobalSettings } from "@/lib/analysis";
 import { createFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 import { inspectOffice } from "./office";
 import { DriverFault } from "./api";
 
-const control = vi.hoisted(() => ({ center: vi.fn(), lost: false, replace: false }));
+const control = vi.hoisted(() => ({ center: vi.fn(), id: "first", lost: false, retainOldCanvas: false }));
 vi.mock("@/components/task-center/context", () => ({ useTaskCenter: control.center }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams({ id: control.id }) }));
 vi.mock("next/dynamic", () => ({ default: (load: () => Promise<ComponentType>) => lazy(async () => ({ default: await load() })) }));
 vi.mock("@/features/research-office/lib/office-scene", () => ({ createOfficeScene: (_: unknown, seats: { agent: string }[]) => ({
   update() {}, resize: () => seats.map(seat => ({ agent: seat.agent, top: 50, left: 50 })), render() {}, dispose() {},
@@ -17,7 +19,7 @@ vi.mock("@/features/research-office/lib/office-scene", () => ({ createOfficeScen
 describe("native office acceptance uses the actual page controls", () => {
   let root: Root, container: HTMLElement;
   beforeEach(() => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); control.lost = false; control.replace = false;
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); control.id = "first"; control.lost = false; control.retainOldCanvas = false;
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
     vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
     vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
@@ -39,22 +41,32 @@ describe("native office acceptance uses the actual page controls", () => {
     return value!;
   }
   async function exercise(language: "zh" | "en") {
-    const tasks = ["first", "second"].map(id => ({ ...createFictionalDemoTask(language), id,
-      reportSections: { market_report: "Fictional saved research for isolated WebView acceptance." }, agentStatuses: { "Market Analyst": "completed" as const } }));
+    const tasks = ["first", "second"].map(id => ({ ...createFictionalDemoTask(language), id, ticker: `FICT-${id}`,
+      reportSections: { market_report: `Fictional market research for ${id}.` }, agentStatuses: { "Market Analyst": "completed" as const } }));
     const settings = { ...defaultGlobalSettings(), systemLanguage: language };
-    control.center.mockImplementation(() => ({ settings, sortedTasks: tasks, hydrated: true, getTask: (id: string) => tasks.find(task => task.id === id), getTaskDisplayStatus: (task: typeof tasks[number]) => task.status }));
-    await act(async () => root.render(createElement(Page)));
-    await inspectOffice(tasks[0], tasks[1], language, { wait, navigate: async path => { expect(path).toBe("/office"); },
-      button: (scope, text) => { const result = [...scope.querySelectorAll<HTMLButtonElement>("button")].filter(button => button.textContent?.trim() === text); expect(result).toHaveLength(1); return result[0]; },
-      setValue: (select, value) => {
-        act(() => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
-        if (control.replace && value === "second") { const canvas = container.querySelector("canvas")!; canvas.replaceWith(canvas.cloneNode()); }
+    const setActiveTaskId = vi.fn();
+    control.center.mockImplementation(() => ({ settings, hydrated: true, setActiveTaskId,
+      getTask: (id: string) => tasks.find(task => task.id === id), getTaskDisplayStatus: (task: typeof tasks[number]) => task.status }));
+    const render = () => act(async () => root.render(createElement(Page)));
+    await inspectOffice(tasks[0], tasks[1], language, { wait,
+      navigate: async (path, id) => {
+        expect(path).toBe(taskDetailHref(id));
+        const old = control.retainOldCanvas ? container.querySelector("canvas") : null;
+        control.id = id;
+        await render();
+        if (old) container.appendChild(old);
+      },
+      button: (scope, text) => {
+        const result = [...scope.querySelectorAll<HTMLButtonElement>("button")].filter(button => button.textContent?.trim() === text);
+        expect(result).toHaveLength(1);
+        return result[0];
       },
     });
-    expect(container.querySelector("canvas")).toBeNull();
-    expect(container.querySelector<HTMLSelectElement>("#office-task")?.value).toBe("first");
+    expect(container.querySelectorAll("canvas")).toHaveLength(1);
+    expect(container.querySelector("h2")?.textContent).toBe("FICT-second");
+    expect(container.querySelector("#office-task")).toBeNull();
   }
-  it.each(["zh", "en"] as const)("opens the delivered role and preserves scene/preferences in %s", exercise);
+  it.each(["zh", "en"] as const)("opens each task's own role report and conclusion in %s", exercise);
   it("rejects a lost graphics context", async () => { control.lost = true; await expect(exercise("en")).rejects.toThrow(DriverFault); });
-  it("rejects a scene replacement during a task switch", async () => { control.replace = true; await expect(exercise("en")).rejects.toThrow(DriverFault); });
+  it("rejects an old scene left connected after a task change", async () => { control.retainOldCanvas = true; await expect(exercise("en")).rejects.toThrow(DriverFault); });
 });

@@ -7,7 +7,7 @@ import { requestedSettingKeys } from "../types";
 import type { AdmissionReply, AdmissionRequest, FrozenPacket, JournalHeader, MatchedReservation, OutcomeReply, ProjectionRequest, ReadRequest, RecoveryApi, RecoveryCurrent, RecoveryPhase, RecoverySnapshot, RunBinding, RunIdentity, RuntimeObservation, StartRequest, StopRequest } from "../types";
 import { exactRun, finished, freezePacket, gateReady, readCurrent, readPage, readRuntime, readSnapshot, readWake, requireWire, sameBinding, sameOrigin } from "./protocol";
 import { initialReduction, journalProgress, reduceJournalPage, type RunReduction } from "./reducer";
-import { OutcomeRequest, RecoveryAdmissionRejectedError, RecoveryPendingError, waitForAcknowledgement } from "./transport";
+import { OutcomeRequest, RecoveryAdmissionRejectedError, RecoveryPendingError, TASK_DATA_ACK_MS, waitForAcknowledgement } from "./transport";
 
 export type CapturedAdmission = Readonly<{ packet: FrozenPacket<AdmissionRequest>; executionInputJson: string; task: AnalysisTask }>;
 export type CanonicalParent = Readonly<{ task: AnalysisTask; head: TaskHead; collection: CollectionToken; appliedSeq: string }>;
@@ -15,14 +15,15 @@ export type ConsumerBridge = { relevant: () => boolean; publish: (current: Recov
 export function captureAdmission(task: AnalysisTask, form: AnalysisForm, runContext: RunContext, collection: CollectionToken, head: TaskHead, runtimeEpoch: string): CapturedAdmission {
   // Everything including transient execution input is detached before any import/IPC await.
   const capturedTask = detached(task), capturedForm = detached(form), context = detached(runContext);
-  const input = { ticker: capturedForm.ticker, analysisDate: capturedForm.analysisDate, assetType: capturedForm.assetType, researchDepth: capturedForm.researchDepth, analysts: capturedForm.analysts, outputLanguage: capturedForm.outputLanguage };
+  const input = { ticker: capturedForm.ticker, analysisDate: capturedForm.analysisDate, assetType: capturedForm.assetType, researchDepth: capturedForm.researchDepth, analysts: capturedForm.analysts, outputLanguage: capturedForm.outputLanguage,
+    ...(capturedForm.refreshData && { refreshData: capturedForm.refreshData }) };
   const requestedSettings = Object.fromEntries(requestedSettingKeys.map((key) => [key, capturedForm[key]])) as AdmissionRequest["context"]["requestedSettings"];
   const packet = freezePacket<AdmissionRequest>({ recoveryProtocolVersion: 1, requestId: crypto.randomUUID(), runtimeEpoch, collection: detached(collection), expectedHead: detached(head), context: { originalTaskSnapshot: taskSnapshot(capturedTask), input, requestedSettings, originalRunContext: context } });
   const executionInputJson = JSON.stringify(stripSecretFields(capturedForm));
   requireWire(new TextEncoder().encode(executionInputJson).length <= 524288);
   return Object.freeze({ packet, executionInputJson, task: capturedTask });
 }
-export async function loadRecovery(api: RecoveryApi): Promise<RecoverySnapshot> { const packet = freezePacket({ recoveryProtocolVersion: 1 as const }); return readSnapshot(await waitForAcknowledgement(api.invoke("load_analysis_recovery", { requestJson: packet.requestJson }))); }
+export async function loadRecovery(api: RecoveryApi): Promise<RecoverySnapshot> { const packet = freezePacket({ recoveryProtocolVersion: 1 as const }); return readSnapshot(await waitForAcknowledgement(api.invoke("load_analysis_recovery", { requestJson: packet.requestJson }), TASK_DATA_ACK_MS)); }
 export async function loadRuntimeObservation(api: RecoveryApi): Promise<RuntimeObservation> { const packet = freezePacket({ recoveryProtocolVersion: 1 as const }); return readRuntime(await waitForAcknowledgement(api.invoke("query_analysis_runtime", { requestJson: packet.requestJson }))); }
 
 /** One live frontend execution. It does not reconstruct a run on reload. */
@@ -109,13 +110,21 @@ export class SameSessionConsumer {
     const api = this.api!;
     this.admission ??= new OutcomeRequest(this.captured.packet, "analysis_admission", "reserve_analysis", "query_analysis_reservation", api, () => this.eligible());
     const reply = (query ? await this.admission.query() : await this.admission.execute()) as AdmissionReply;
-    this.observe(reply.current); if (reply.matchedReservation) { requireWire(!this.witness || this.witness.digest === reply.matchedReservation.digest && this.witness.journalId === reply.matchedReservation.journalId && sameOrigin(this.witness.origin, reply.matchedReservation.origin)); this.witness = reply.matchedReservation; }
+    this.observe(reply.current);
+    if (reply.matchedReservation) {
+      const matched = reply.matchedReservation, previous = this.witness;
+      requireWire(!previous || previous.digest === matched.digest && previous.journalId === matched.journalId && sameOrigin(previous.origin, matched.origin));
+      requireWire(!previous?.headerDigest || !matched.headerDigest || previous.headerDigest === matched.headerDigest);
+      this.witness = { ...matched, headerDigest: previous?.headerDigest ?? matched.headerDigest };
+    }
     if (reply.receipt) {
       const receipt = reply.receipt;
       this.witness = { requestId: receipt.requestId, digest: receipt.digest, origin: receipt.origin, journalId: receipt.journalId, binding: receipt.binding, headerDigest: receipt.headerDigest };
     }
     if (!reply.receipt) {
-      if (reply.rejection && !reply.matchedReservation && !this.witness && gateReady(reply.current.runtime)) {
+      // A pending preparation witness has no committed header and may later be rejected.
+      if (reply.rejection && !reply.matchedReservation && !this.witness?.headerDigest && gateReady(reply.current.runtime)) {
+        this.witness = undefined;
         this.change("ready", reply.current.runtime);
         throw new RecoveryAdmissionRejectedError(reply.rejection.code);
       }
@@ -126,7 +135,7 @@ export class SameSessionConsumer {
     const witness = this.witness!;
     const request: ReadRequest = { recoveryProtocolVersion: 1, journalId: witness.journalId, origin: witness.origin, binding: witness.binding, afterSeq, throughSeq, limit: 64 };
     const packet = freezePacket(request);
-    const page = readPage(await waitForAcknowledgement(this.api!.invoke("read_analysis_journal", { requestJson: packet.requestJson })), request);
+    const page = readPage(await waitForAcknowledgement(this.api!.invoke("read_analysis_journal", { requestJson: packet.requestJson }), TASK_DATA_ACK_MS), request);
     requireWire(page.header.admissionRequestId === this.captured.packet.request.requestId && page.header.admissionDigest === witness.digest && (witness.headerDigest === null || page.header.headerDigest === witness.headerDigest));
     this.header = page.header;
     return page;

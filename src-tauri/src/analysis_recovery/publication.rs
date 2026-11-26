@@ -31,6 +31,7 @@ pub const INPUT_KEYS: &[&str] = &[
     "researchDepth",
     "analysts",
     "outputLanguage",
+    "refreshData",
 ];
 const SNAPSHOT_KEYS: &[&str] = &[
     "ticker",
@@ -57,7 +58,14 @@ const RUNTIME_KEYS: &[&str] = &[
     "max_debate_rounds",
     "max_risk_discuss_rounds",
     "max_tool_rounds",
+    "code_sha256",
+    "prompt_templates_sha256",
+    "memory_input_sha256",
+    "memory_target_binding_sha256",
     "research_readiness_policy_sha256",
+    "effective_request_identity_policy_sha256",
+    "instrument_identity_context_sha256",
+    "model_context_sha256",
     "analyst_concurrency_limit",
     "temperature",
     "max_tokens",
@@ -303,7 +311,16 @@ fn analysts(v: &Value) -> SafeResult {
     Ok(())
 }
 fn input(v: &Value, inventory: &SecretInventory, snapshot: bool) -> SafeResult {
-    parser::exact(v, if snapshot { SNAPSHOT_KEYS } else { INPUT_KEYS }).map_err(|_| "malformed")?;
+    if snapshot {
+        parser::exact(v, SNAPSHOT_KEYS).map_err(|_| "malformed")?;
+    } else {
+        shape(v, INPUT_KEYS)?;
+        if v.get("refreshData")
+            .is_some_and(|value| value != &Value::Bool(true))
+        {
+            return Err("malformed");
+        }
+    }
     for k in ["ticker", "analysisDate", "outputLanguage"] {
         text(&v[k], SCALAR_BYTES, inventory)?;
     }
@@ -339,12 +356,24 @@ fn runtime_settings(v: &Value, inventory: &SecretInventory) -> SafeResult {
                     return Err("malformed");
                 }
             }
+            "max_tokens" if value.is_null() => {}
+            "benchmark_ticker" if value.is_null() => {}
             "holding_period_days"
             | "max_debate_rounds"
             | "max_risk_discuss_rounds"
             | "max_tool_rounds"
             | "analyst_concurrency_limit"
             | "max_tokens" => integer(value, 0)?,
+            key if key.ends_with("_sha256") => {
+                let digest = value.as_str().ok_or("malformed")?;
+                if digest.len() != 64
+                    || !digest
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                {
+                    return Err("malformed");
+                }
+            }
             _ => text(value, SCALAR_BYTES, inventory)?,
         }
     }
@@ -433,6 +462,9 @@ pub fn validate_context(context: &Value, inventory: &SecretInventory) -> Result<
                 }
                 _ => text(&settings[k], SCALAR_BYTES, inventory)?,
             }
+        }
+        if context["input"]["refreshData"] == true && settings["checkpointEnabled"] != false {
+            return Err("malformed");
         }
         let original = &context["originalRunContext"];
         parser::exact(original, &["runId", "manifest"]).map_err(|_| "malformed")?;

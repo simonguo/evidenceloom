@@ -17,6 +17,7 @@ from tradingagents.dataflows import (
     alpha_vantage_fundamentals,
     alpha_vantage_news,
     china_sentiment,
+    china_stock_news,
     date_window,
     eastmoney,
     interface,
@@ -51,6 +52,127 @@ def _normalized(bundle, source):
 
 def _text(bundle, record):
     return bundle["artifacts"][record["output_sha256"]]["payload"]
+
+
+def test_a_share_news_default_uses_dated_eastmoney_articles(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        china_stock_news,
+        "_fetch_akshare_stock_news",
+        lambda *args, **kwargs: [
+            {
+                "title": "Company filing",
+                "date": "2024-01-02 09:00:00",
+                "url": "https://news.example.com/filing",
+            },
+            {
+                "title": "Later filing",
+                "date": "2024-01-03 00:01:00",
+                "url": "https://news.example.com/later",
+            },
+            {
+                "title": "Undated release",
+                "date": "2024-01-02",
+                "url": "https://news.example.com/undated",
+            },
+        ],
+    )
+    yahoo = Mock(side_effect=AssertionError("Eastmoney already has usable news"))
+    monkeypatch.setitem(interface.VENDOR_METHODS["get_news"], "yfinance", yahoo)
+    ledger = _ledger(tmp_path)
+    with (
+        ledger.bind(),
+        analyst_evidence("news"),
+        run_config({"data_vendors": {"news_data": "yfinance"}}),
+    ):
+        text = interface.route_to_vendor("get_news", "600519.SS", "2024-01-01", "2024-01-02")
+    yahoo.assert_not_called()
+    assert "Company filing" in text and "Later filing" not in text and "Undated release" not in text
+    record = ledger.bundle()["records"][0]
+    assert record["sources"][0]["publication_dates"] == ["2024-01-02T01:00:00Z"]
+
+
+def test_a_share_news_falls_back_to_deepseek_search_with_verifiable_dates(monkeypatch, tmp_path):
+    for vendor in ("eastmoney", "yfinance"):
+        monkeypatch.setitem(
+            interface.VENDOR_METHODS["get_news"],
+            vendor,
+            Mock(side_effect=VendorUnavailableError("Offline")),
+        )
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "fixture-deepseek-credential")
+    base = {
+        "title": "600519 earnings",
+        "url": "https://news.example.com/article?tracking=1",
+        "date": "2024-01-02T03:00:00Z",
+    }
+    post = Mock(
+        return_value=SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "results": [
+                    base,
+                    {
+                        **base,
+                        "title": "600519 outside local date range",
+                        "url": "https://news.example.com/future",
+                        "date": "2024-01-02T16:01:00Z",
+                    },
+                    {
+                        **base,
+                        "title": "000001 other company",
+                        "url": "https://news.example.com/other",
+                    },
+                    {**base, "url": "https://news.example.com/undated", "date": None},
+                    {**base, "url": "https://news.example.com/article?tracking=2"},
+                ]
+            },
+        )
+    )
+    monkeypatch.setattr(china_stock_news.requests, "post", post)
+    ledger = _ledger(tmp_path)
+    with (
+        ledger.bind(),
+        analyst_evidence("news"),
+        run_config(
+            {
+                "llm_provider": "deepseek",
+                "backend_url": "https://api.deepseek.com/v1",
+                "data_vendors": {"news_data": "yfinance"},
+            }
+        ),
+    ):
+        text = interface.route_to_vendor("get_news", "600519.SS", "2024-01-01", "2024-01-02")
+    post.assert_called_once()
+    assert post.call_args.args == ("https://api.deepseek.com/v1/tools/search",)
+    assert post.call_args.kwargs["allow_redirects"] is False
+    assert text.count("600519 earnings") == 1
+    record = ledger.bundle()["records"][0]
+    assert record["status"] == "available"
+    assert [source["url"] for source in record["sources"]] == ["https://news.example.com/article"]
+    assert [attempt["provider"] for attempt in record["attempts"]] == [
+        "eastmoney",
+        "yfinance",
+        "deepseek",
+    ]
+
+
+def test_news_preserves_explicit_vendor_and_never_uses_proxy_key_for_search(monkeypatch):
+    eastmoney = Mock(side_effect=AssertionError("tool override must be honored"))
+    monkeypatch.setitem(interface.VENDOR_METHODS["get_news"], "eastmoney", eastmoney)
+    monkeypatch.setitem(
+        interface.VENDOR_METHODS["get_news"], "yfinance", Mock(return_value="Yahoo only")
+    )
+    with run_config({"tool_vendors": {"get_news": "yfinance"}}):
+        assert (
+            interface.route_to_vendor("get_news", "600519.SS", "2024-01-01", "2024-01-02")
+            == "Yahoo only"
+        )
+    post = Mock()
+    monkeypatch.setattr(china_stock_news.requests, "post", post)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "fixture-key")
+    with run_config({"llm_provider": "deepseek", "backend_url": "https://custom.example.com"}):
+        with pytest.raises(china_stock_news.VendorNotConfiguredError):
+            china_stock_news.get_news_deepseek("600519.SS", "2024-01-01", "2024-01-02")
+    post.assert_not_called()
 
 
 def test_real_tencent_primary_keeps_precision_and_has_no_eastmoney_attribution(
@@ -382,6 +504,40 @@ def test_china_direct_capture_excludes_historical_engagement_and_unknown_timezon
     assert source["publication_dates"] is None and source["historical_availability"] == "unknown"
 
 
+@pytest.mark.parametrize("dated_in_window", [True, False])
+def test_china_sentiment_requires_current_sample_but_keeps_forum_failure(
+    dated_in_window, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(china_sentiment, "_fetch_company_name", lambda _: None)
+    monkeypatch.setattr(china_sentiment, "_fetch_eastmoney_articles", lambda *a, **kw: [])
+    monkeypatch.setattr(china_sentiment, "_fetch_eastmoney_hot_keywords", lambda *a, **kw: [])
+    article = {
+        "title": "Company news",
+        "date": "2024-01-02 12:34:56" if dated_in_window else "2023-12-30 12:34:56",
+        "url": "https://news.example.com/article",
+    }
+    monkeypatch.setattr(
+        china_sentiment,
+        "_fetch_akshare_stock_news",
+        lambda *a, include_recent, **kw: [article] if dated_in_window or include_recent else [],
+    )
+
+    def unavailable_forum(*args, **kwargs):
+        china_sentiment.source_attempt("eastmoney", "unavailable")
+        return []
+
+    monkeypatch.setattr(china_sentiment, "_fetch_eastmoney_guba_posts", unavailable_forum)
+    ledger = _ledger(tmp_path)
+    with ledger.bind(), analyst_evidence("social"):
+        text = china_sentiment.fetch_china_sentiment_sources(
+            "600519.SS", "2024-01-01", "2024-01-02"
+        )
+    record = ledger.bundle()["records"][0]
+    assert record["status"] == ("available" if dated_in_window else "partial")
+    assert record["attempts"][-1]["status"] == "unavailable"
+    assert "股吧接口未返回有效帖子" in text
+
+
 def test_alpha_response_notice_never_exposes_service_body(monkeypatch):
     monkeypatch.setenv("ALPHA_VANTAGE_API_KEY", "secret-key")
     monkeypatch.setattr(
@@ -457,6 +613,45 @@ def test_news_effective_limits_and_search_queries_are_recorded_and_enforced(monk
     )
     assert second["parameters"]["limit"] == 3 and second["parameters"]["look_back_days"] == 4
     assert "article 2" in global_news and "article 3" not in global_news
+
+
+@pytest.mark.parametrize("article_count, expected", [(1, "partial"), (2, "available")])
+def test_global_news_records_empty_search_without_discarding_a_full_sample(
+    monkeypatch, tmp_path, article_count, expected
+):
+    articles = [
+        {
+            "title": f"Market article {index}",
+            "publisher": "Publisher",
+            "providerPublishTime": 1704196800,
+            "link": f"https://news.example.com/market/{index}",
+        }
+        for index in range(article_count)
+    ]
+    monkeypatch.setattr(
+        yfinance_news.yf,
+        "Search",
+        lambda **options: SimpleNamespace(
+            news=[] if options["query"] == "empty query" else articles
+        ),
+    )
+    ledger = _ledger(tmp_path, "AAPL")
+    with (
+        ledger.bind(),
+        analyst_evidence("news"),
+        run_config(
+            {
+                "global_news_queries": ["empty query", "market query"],
+                "tool_vendors": {"get_global_news": "yfinance"},
+            }
+        ),
+    ):
+        interface.route_to_vendor("get_global_news", "2024-01-02", 7, 2)
+
+    record = ledger.bundle()["records"][0]
+    assert record["status"] == expected
+    assert [attempt["status"] for attempt in record["attempts"]] == ["empty", "available"]
+    assert len(record["sources"][0]["publication_dates"]) == article_count
 
 
 @pytest.mark.parametrize("alpha_unavailable", [False, True])
@@ -616,3 +811,27 @@ def test_akshare_annual_request_uses_observed_annual_periods(monkeypatch):
     )
     result = akshare_fundamentals.get_balance_sheet("600519.SS", "annual", "2024-01-02")
     assert "2023-12-31" in result and "2023-09-30" not in result
+
+
+def test_akshare_financial_summary_records_upstream_provenance(monkeypatch, tmp_path):
+    monkeypatch.setattr(date_window, "get_current_date", lambda: "2024-01-02")
+    frame = pd.DataFrame({"指标": ["归母净利润"], "20231231": [123.456789]})
+    monkeypatch.setattr(
+        akshare_fundamentals,
+        "_import_akshare",
+        lambda: SimpleNamespace(stock_financial_abstract=lambda **kwargs: frame),
+    )
+    ledger = _ledger(tmp_path)
+    with (
+        ledger.bind(),
+        analyst_evidence("fundamentals"),
+        run_config({"tool_vendors": {"get_fundamentals": "akshare"}}),
+    ):
+        interface.route_to_vendor("get_fundamentals", "600519.SS", "2024-01-02")
+    record = ledger.bundle()["records"][0]
+    assert record["status"] == "available"
+    assert record["attempts"][0]["provider"] == "akshare"
+    source = record["sources"][0]
+    assert source["provider"] == "akshare"
+    assert source["url"].startswith("https://quotes.sina.cn/")
+    assert source["data_sha256"] and source["historical_availability"] == "unknown"

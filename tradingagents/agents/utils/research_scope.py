@@ -37,16 +37,45 @@ def research_report(state, analyst, label):
 
 
 def research_scope_context(state):
+    assessment = state.get("research_readiness") or {}
+    review_context = (
+        "The evidence check blocked a trading recommendation. Use this stage to review "
+        "the available evidence, competing hypotheses, missing inputs and conditions for "
+        "reassessment. Do not recommend trading, allocation, entry or stop prices. "
+        "If the output schema requires a rating or action, use Hold as a placeholder "
+        "and explain that the evidence is insufficient for a recommendation. "
+        if assessment.get("recommendation_allowed") is False
+        else ""
+    )
+    if assessment.get("recommendation_allowed") is True:
+        coverage = {
+            "selected_sources.news": "dated instrument-specific news",
+            "selected_sources.social": "market sentiment sources",
+            "supplemental_source_coverage": "supplemental sources or periods",
+        }
+        gaps = [
+            coverage[check["key"]]
+            for check in assessment.get("checks", [])
+            if check["key"] in coverage and check["status"] != "passed"
+        ]
+        if gaps:
+            review_context = (
+                "Recorded coverage is limited for " + ", ".join(gaps) + ". "
+                "Ground the rating in verified observations and state material coverage gaps "
+                "as limitations. Missing observations cannot establish that no event occurred. "
+            )
     selected = selected_research(state)
     if selected is None:
         return (
-            "Requested research scope is not recorded reliably. Do not infer comprehensive "
+            review_context
+            + "Requested research scope is not recorded reliably. Do not infer comprehensive "
             "coverage or intentional exclusion from absent reports."
         )
     requested = ", ".join(label for role, (_, label) in REPORTS.items() if role in selected)
     excluded = ", ".join(label for role, (_, label) in REPORTS.items() if role not in selected)
     return (
-        f"Requested research scope: {requested}. "
+        review_context
+        + f"Requested research scope: {requested}. "
         + (f"Outside requested scope: {excluded}. " if excluded else "")
         + "This is run configuration, not source evidence or proof of successful research. "
         "Distinguish unrequested dimensions from requested reports that were not produced. "

@@ -16,8 +16,8 @@ export function TaskViewTabs({ items, value, label, onChange, children }: {
   const [focus, setFocus] = useState({ selection: value, key: value });
   const focusKey = focus.selection === value && items.some(item => item.key === focus.key) ? focus.key : value;
   return <>
-    <div className="overflow-x-auto border-b border-zinc-800 pb-3">
-      <div role="tablist" aria-label={label} className="inline-flex min-w-max rounded-lg border border-zinc-800 bg-zinc-950 p-1"
+    <div className="overflow-x-auto border-b border-zinc-800 px-4 lg:px-6">
+      <div role="tablist" aria-label={label} className="inline-flex min-w-max gap-5"
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocus({ selection: value, key: value });
         }}>
@@ -40,15 +40,15 @@ export function TaskViewTabs({ items, value, label, onChange, children }: {
             if (target === undefined) return;
             event.preventDefault(); controls.current.get(items[target].key)?.focus();
           }}
-          className={clsx("whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400",
-            item.key === value ? "bg-zinc-100 text-zinc-950 shadow-sm" : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200")}>
+          className={clsx("whitespace-nowrap border-b-2 px-0.5 pb-2.5 pt-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400",
+            item.key === value ? "border-sky-300 text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-100")}>
           {item.label}
         </button>)}
       </div>
     </div>
     {items.map(item => <div key={item.key} role="tabpanel" id={`${prefix}-panel-${item.key}`}
       aria-labelledby={`${prefix}-tab-${item.key}`} hidden={item.key !== value} tabIndex={0}
-      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
+      className={clsx("min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400", item.key === value && "flex flex-1 flex-col")}>
       {item.key === value ? children : null}
     </div>)}
   </>;

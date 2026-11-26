@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import re
 from datetime import datetime, timezone
 
 import yfinance as yf
@@ -12,10 +13,12 @@ from tradingagents.dataflows.date_window import coverage_gap, in_window, to_utc
 from tradingagents.dataflows.errors import VendorUnavailableError, UnavailableData
 from tradingagents.dataflows.symbol_utils import normalize_symbol
 from tradingagents.dataflows.yfinance_common import yf_retry
-from tradingagents.evidence import observe_source
+from tradingagents.evidence import observe_result_coverage, observe_source
+from tradingagents.evidence.ledger import public_source_url
 from tradingagents.dataflows.evidence_utils import source_attempt
 
 UTC = timezone.utc
+_HK_TICKER = re.compile(r"\d{4,5}\.HK")
 
 
 def _observe_news(articles, *, search_queries=None, discarded=0):
@@ -166,6 +169,70 @@ def _feed_note(discarded):
     return note + "\n\n"
 
 
+def _hong_kong_search(canonical, article_limit, usable):
+    try:
+        quotes = yf_retry(
+            lambda: yf.Search(query=canonical, max_results=6, news_count=0, timeout=8).quotes,
+            max_retries=1,
+        )
+        matched = [
+            quote
+            for quote in (quotes or [])
+            if isinstance(quote, dict) and quote.get("symbol") == canonical
+        ]
+        if len(matched) != 1:
+            return [], None
+        name = _string(matched[0].get("longname")) or _string(matched[0].get("shortname"))
+        if not name:
+            return [], None
+        results = yf_retry(
+            lambda: yf.Search(query=name, news_count=max(10, article_limit), timeout=8).news,
+            max_retries=1,
+        )
+    except VendorUnavailableError:
+        return [], None
+    if not isinstance(results, list):
+        return [], [name]
+    selected_by_url = {}
+    for item in results:
+        # Search is broader than the ticker feed. Yahoo must explicitly associate the
+        # article with this exchange listing, even if the name also has a US listing.
+        related = item.get("relatedTickers") if isinstance(item, dict) else None
+        if not isinstance(related, list) or canonical not in related:
+            continue
+        article = _extract_article_data(item)
+        if article is not None and usable(article):
+            selected_by_url.setdefault(article["link"], article)
+    ranked = sorted(selected_by_url.values(), key=lambda article: article["pub_date"], reverse=True)
+    return ranked[:article_limit], [name]
+
+
+def _hong_kong_news(canonical, article_limit, start_dt, end_dt):
+    """Search the exact listing's verified company name, with the ticker feed as a fallback."""
+    now = datetime.now(UTC)
+
+    def usable(data):
+        published = data["pub_date"]
+        return (
+            published is not None
+            and published.tzinfo is not None
+            and published <= now
+            and in_window(published, start_dt, end_dt)
+            and public_source_url(data["link"])
+        )
+
+    selected, queries = _hong_kong_search(canonical, article_limit, usable)
+    if selected:
+        return selected, 0, queries
+    try:
+        news, discarded = _articles(
+            yf_retry(lambda: yf.Ticker(canonical).get_news(count=article_limit), max_retries=1)
+        )
+    except VendorUnavailableError:
+        return [], 0, queries
+    return [article for article in news if usable(article)][:article_limit], discarded, queries
+
+
 def get_news_yfinance(
     ticker: str,
     start_date: str,
@@ -188,12 +255,25 @@ def get_news_yfinance(
     # returns no news. Keep the user's ticker in the report header.
     canonical = normalize_symbol(ticker)
     resolved = "" if canonical == ticker else f" (resolved to {canonical})"
+    start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+    end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+    if _HK_TICKER.fullmatch(canonical):
+        selected, discarded, queries = _hong_kong_news(canonical, article_limit, start_dt, end_dt)
+        if not selected:
+            return UnavailableData(
+                f"DATA_UNAVAILABLE: Yahoo Finance supplied no dated, ticker-matched company news "
+                f"with a public link for {ticker}{resolved} between {start_date} and {end_date}."
+            )
+        _observe_news(selected, search_queries=queries, discarded=discarded)
+        observe_result_coverage(True)
+        return (
+            f"## {ticker}{resolved} News, from {start_date} to {end_date}:\n\n"
+            + _feed_note(discarded)
+            + "".join(_format_article(article) for article in selected)
+        )
     news, discarded = _articles(
         yf_retry(lambda: yf.Ticker(canonical).get_news(count=article_limit))
     )
-
-    start_dt = datetime.strptime(start_date, "%Y-%m-%d")
-    end_dt = datetime.strptime(end_date, "%Y-%m-%d")
 
     news_str = ""
     filtered_count = 0
@@ -300,10 +380,22 @@ def get_global_news_yfinance(
         if len(in_window_news) >= limit:
             break
 
-    news_str = ""
-    _observe_news(in_window_news[:limit], search_queries=attempted_queries, discarded=discarded)
-    for data in in_window_news[:limit]:
-        news_str += _format_article(data)
+    selected = in_window_news[:limit]
+    _observe_news(selected, search_queries=attempted_queries, discarded=discarded)
+    if selected and len(selected) == limit:
+        # Searches are alternative ways to collect the requested sample. An
+        # empty search does not invalidate a full set of attributable articles.
+        now = datetime.now(UTC)
+        links = {
+            public_source_url(article["link"])
+            for article in selected
+            if (published := article["pub_date"]) is not None
+            and published.tzinfo is not None
+            and published <= now
+        }
+        if len(links - {None}) == limit:
+            observe_result_coverage(True)
+    news_str = "".join(_format_article(data) for data in selected)
 
     # Nothing fell inside the window -> say so rather than return an
     # empty-bodied report (#993).

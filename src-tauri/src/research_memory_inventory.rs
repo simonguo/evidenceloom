@@ -25,7 +25,11 @@ const TOO_LARGE: &str = "Research memory inventory exceeded its size limit.";
 
 #[cfg(test)]
 pub fn read(command: Command, ids: &[String]) -> Result<Value, String> {
-    read_in_environment(command, ids, &ApplicationEnvironment::system())
+    read_in_environment(
+        command,
+        ids,
+        &ApplicationEnvironment::system(std::env::temp_dir()),
+    )
 }
 
 #[cfg(any(test, not(feature = "desktop-acceptance")))]
@@ -134,7 +138,12 @@ pub(crate) fn configure_in_environment(
 
 #[cfg(all(test, unix))]
 fn read_with_timeout(command: Command, ids: &[String], timeout: Duration) -> Result<Value, String> {
-    read_with_environment_and_timeout(command, ids, &ApplicationEnvironment::system(), timeout)
+    read_with_environment_and_timeout(
+        command,
+        ids,
+        &ApplicationEnvironment::system(std::env::temp_dir()),
+        timeout,
+    )
 }
 
 #[cfg(any(test, not(feature = "desktop-acceptance")))]

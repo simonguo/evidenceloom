@@ -1,11 +1,14 @@
 #[cfg(any(test, not(feature = "desktop-acceptance")))]
-use keyring::{Entry, Error as KeyringError};
-#[cfg(all(target_os = "macos", any(test, not(feature = "desktop-acceptance"))))]
-use security_framework::item::{ItemClass, ItemSearchOptions};
+mod local;
+#[cfg(any(test, not(feature = "desktop-acceptance")))]
+pub(crate) use local::LocalCredentialStore;
 
-#[cfg(any(test, not(feature = "desktop-acceptance")))]
+#[cfg(not(feature = "desktop-acceptance"))]
+use keyring::{Entry, Error as KeyringError};
+
+#[cfg(not(feature = "desktop-acceptance"))]
 const SERVICE_NAME: &str = "io.github.simonguo.evidenceloom";
-#[cfg(any(test, not(feature = "desktop-acceptance")))]
+#[cfg(not(feature = "desktop-acceptance"))]
 const LEGACY_SERVICE_NAMES: &[&str] = &["io.github.simonguo.marketquorum"];
 pub const ALPHA_VANTAGE_SECRET_ID: &str = "alpha-vantage";
 const SUPPORTED_PROVIDERS: &[&str] = &[
@@ -31,43 +34,19 @@ pub trait CredentialStore {
     fn configured(&self, _secret_id: &str) -> bool {
         false
     }
-}
-
-#[cfg(any(test, not(feature = "desktop-acceptance")))]
-pub struct SystemCredentialStore;
-
-#[cfg(any(test, not(feature = "desktop-acceptance")))]
-impl CredentialStore for SystemCredentialStore {
-    fn get(&self, secret_id: &str) -> Result<Option<String>, String> {
-        get_system_secret(secret_id)
-    }
-
-    fn set(&self, secret_id: &str, value: &str) -> Result<(), String> {
-        if value.trim().is_empty() {
-            return Err("Refusing to store an empty API key".to_string());
+    fn clear(&self, current_provider: Option<&str>) -> Result<(), String> {
+        for provider in SUPPORTED_PROVIDERS.iter().copied().chain(current_provider) {
+            self.delete(&provider_secret_id(provider)?)?;
         }
-        entry(secret_id)?.set_password(value).map_err(|error| {
-            format!("Failed to write the operating-system credential store: {error}")
-        })
+        self.delete(ALPHA_VANTAGE_SECRET_ID)
     }
-
-    fn delete(&self, secret_id: &str) -> Result<(), String> {
-        let secret_id = normalize_secret_id(secret_id)?;
-        for service in std::iter::once(SERVICE_NAME).chain(LEGACY_SERVICE_NAMES.iter().copied()) {
-            match entry_for_service(service, &secret_id)?.delete_credential() {
-                Ok(()) | Err(KeyringError::NoEntry) => {}
-                Err(error) => {
-                    return Err(format!(
-                        "Failed to delete the operating-system credential: {error}"
-                    ));
-                }
-            }
+    #[cfg(any(test, not(feature = "desktop-acceptance")))]
+    fn set_if_absent(&self, secret_id: &str, value: &str) -> Result<bool, String> {
+        if self.get(secret_id)?.is_some() {
+            return Ok(false);
         }
-        Ok(())
-    }
-
-    fn configured(&self, secret_id: &str) -> bool {
-        detect_secret_without_prompt(secret_id)
+        self.set(secret_id, value)?;
+        Ok(true)
     }
 }
 
@@ -76,91 +55,49 @@ pub fn provider_secret_id(provider: &str) -> Result<String, String> {
     Ok(format!("llm-provider-{provider}"))
 }
 
-/// Checks only non-secret Keychain attributes and explicitly disables
-/// authentication UI. This lets an upgraded app preserve its "configured"
-/// indicator without reading a password during startup.
-#[cfg(any(test, not(feature = "desktop-acceptance")))]
-fn detect_secret_without_prompt(secret_id: &str) -> bool {
-    let Ok(secret_id) = normalize_secret_id(secret_id) else {
-        return false;
-    };
-    std::iter::once(SERVICE_NAME)
-        .chain(LEGACY_SERVICE_NAMES.iter().copied())
-        .any(|service| keychain_item_exists_without_prompt(service, &secret_id))
-}
-
-#[cfg(all(target_os = "macos", any(test, not(feature = "desktop-acceptance"))))]
-fn keychain_item_exists_without_prompt(service: &str, secret_id: &str) -> bool {
-    ItemSearchOptions::new()
-        .class(ItemClass::generic_password())
-        .service(service)
-        .account(secret_id)
-        .load_attributes(true)
-        .skip_authenticated_items(true)
-        .search()
-        .is_ok_and(|items| !items.is_empty())
-}
-
-#[cfg(all(
-    not(target_os = "macos"),
-    any(test, not(feature = "desktop-acceptance"))
-))]
-fn keychain_item_exists_without_prompt(_service: &str, _secret_id: &str) -> bool {
-    false
-}
-
-#[cfg(any(test, not(feature = "desktop-acceptance")))]
-fn entry(secret_id: &str) -> Result<Entry, String> {
-    let secret_id = normalize_secret_id(secret_id)?;
-    entry_for_service(SERVICE_NAME, &secret_id)
-}
-
-#[cfg(any(test, not(feature = "desktop-acceptance")))]
-fn entry_for_service(service: &str, secret_id: &str) -> Result<Entry, String> {
-    Entry::new(service, secret_id)
-        .map_err(|error| format!("Failed to open the operating-system credential store: {error}"))
-}
-
-#[cfg(any(test, not(feature = "desktop-acceptance")))]
-fn get_system_secret(secret_id: &str) -> Result<Option<String>, String> {
-    let secret_id = normalize_secret_id(secret_id)?;
-    let current = entry_for_service(SERVICE_NAME, &secret_id)?;
-    match current.get_password() {
-        Ok(value) => return Ok(Some(value)),
-        Err(KeyringError::NoEntry) => {}
-        Err(error) => {
-            return Err(format!(
-                "Failed to read the operating-system credential store: {error}"
-            ));
-        }
+/// Invoked only by the explicit migration action. Ordinary credential reads,
+/// saves and deletes use the application's local store.
+#[cfg(not(feature = "desktop-acceptance"))]
+pub(crate) fn migrate_legacy_secret(
+    store: &dyn CredentialStore,
+    secret_id: &str,
+) -> Result<&'static str, String> {
+    if store.get(secret_id)?.is_some() {
+        return Ok("already_configured");
     }
-
-    for service in LEGACY_SERVICE_NAMES {
-        let legacy = entry_for_service(service, &secret_id)?;
-        match legacy.get_password() {
+    for service in std::iter::once(SERVICE_NAME).chain(LEGACY_SERVICE_NAMES.iter().copied()) {
+        let entry = Entry::new(service, secret_id)
+            .map_err(|_| "The previous system credential store is unavailable.")?;
+        match entry.get_password() {
             Ok(value) => {
-                current.set_password(&value).map_err(|error| {
-                    format!("Failed to migrate the operating-system credential: {error}")
-                })?;
-                legacy.delete_credential().map_err(|error| match error {
-                    KeyringError::NoEntry => {
-                        "The legacy operating-system credential was already removed".to_string()
-                    }
-                    other => format!(
-                        "The credential was migrated, but the legacy copy could not be removed: {other}"
-                    ),
-                })?;
-                return Ok(Some(value));
+                return import_legacy_value(store, secret_id, &value, || {
+                    matches!(
+                        entry.delete_credential(),
+                        Ok(()) | Err(KeyringError::NoEntry)
+                    )
+                });
             }
             Err(KeyringError::NoEntry) => {}
-            Err(error) => {
-                return Err(format!(
-                    "Failed to read the legacy operating-system credential store: {error}"
-                ));
-            }
+            Err(_) => return Err("The previous system credential could not be read.".into()),
         }
     }
-    Ok(None)
+    Ok("not_found")
+}
+
+#[cfg(any(test, not(feature = "desktop-acceptance")))]
+fn import_legacy_value(
+    store: &dyn CredentialStore,
+    secret_id: &str,
+    value: &str,
+    remove: impl FnOnce() -> bool,
+) -> Result<&'static str, String> {
+    if !store.set_if_absent(secret_id, value)? {
+        return Ok("already_configured");
+    }
+    if store.get(secret_id)?.as_deref() != Some(value) {
+        return Err("The migrated credential could not be verified.".into());
+    }
+    Ok(if remove() { "migrated" } else { "copied" })
 }
 
 fn normalize_secret_id(value: &str) -> Result<String, String> {
@@ -174,16 +111,6 @@ fn normalize_secret_id(value: &str) -> Result<String, String> {
         return Err("Invalid credential identifier".to_string());
     }
     Ok(normalized)
-}
-
-pub(crate) fn delete_all_secrets_from(
-    store: &dyn CredentialStore,
-    current_provider: Option<&str>,
-) -> Result<(), String> {
-    for provider in SUPPORTED_PROVIDERS.iter().copied().chain(current_provider) {
-        store.delete(&provider_secret_id(provider)?)?;
-    }
-    store.delete(ALPHA_VANTAGE_SECRET_ID)
 }
 
 #[cfg(test)]
@@ -242,6 +169,41 @@ mod tests {
     }
 
     #[test]
+    fn migration_keeps_the_original_until_the_local_copy_is_verified() {
+        let id = "llm-provider-openai";
+        let dir = tempfile::tempdir().unwrap();
+        let local = LocalCredentialStore::new(dir.path().to_path_buf());
+        assert_eq!(
+            import_legacy_value(&local, id, "fictional-legacy-key", || {
+                assert_eq!(
+                    local.get(id).unwrap().as_deref(),
+                    Some("fictional-legacy-key")
+                );
+                false
+            })
+            .unwrap(),
+            "copied",
+        );
+        assert_eq!(
+            import_legacy_value(&local, id, "another-key", || panic!(
+                "Must preserve original"
+            ))
+            .unwrap(),
+            "already_configured",
+        );
+        let failed = FakeCredentialStore {
+            fail_writes: true,
+            ..Default::default()
+        };
+        assert!(
+            import_legacy_value(&failed, id, "fictional-legacy-key", || {
+                panic!("Must preserve original on failed write")
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
     fn credential_identifiers_are_normalized_and_validated() {
         assert_eq!(
             provider_secret_id(" OpenAI ").unwrap(),
@@ -263,7 +225,7 @@ mod tests {
             .unwrap();
         store.set(ALPHA_VANTAGE_SECRET_ID, "alpha-secret").unwrap();
 
-        delete_all_secrets_from(&store, Some("custom-compatible")).unwrap();
+        store.clear(Some("custom-compatible")).unwrap();
 
         assert!(store.values.lock().unwrap().is_empty());
     }

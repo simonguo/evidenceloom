@@ -5,6 +5,7 @@ use std::{collections::BTreeSet, sync::OnceLock};
 const PROVIDERS: &[&str] = &[
     "yfinance",
     "eastmoney",
+    "deepseek",
     "tencent",
     "alpha_vantage",
     "akshare",
@@ -247,23 +248,17 @@ fn safe_json(value: &Value, depth: usize, integer_only: bool) -> Check {
                     .skip(1)
                     .any(|tail| !tail.starts_with("[redacted]")),
             )?;
-            for prefix in [
-                "sk-",
-                "sk_",
-                "hy-",
-                "hy_",
-                "ghp-",
-                "ghp_",
-                "github_pat-",
-                "github_pat_",
-            ] {
-                ensure(!lower.split(prefix).skip(1).any(|tail| {
-                    tail.bytes()
-                        .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
-                        .count()
-                        >= 16
-                }))?;
-            }
+            // Match the desktop reader's ASCII word boundary. Field names such
+            // as market_risk_exposure_by_business_line can contain "sk_".
+            static CREDENTIAL: OnceLock<regex::Regex> = OnceLock::new();
+            ensure(
+                !CREDENTIAL
+                    .get_or_init(|| {
+                        regex::Regex::new(r"(?i-u:\b(?:sk|hy|ghp|github_pat)[-_][a-z0-9_-]{16,})")
+                            .expect("fixed evidence credential pattern")
+                    })
+                    .is_match(s),
+            )?;
             static URL: OnceLock<regex::Regex> = OnceLock::new();
             for found in URL
                 .get_or_init(|| {
@@ -783,6 +778,35 @@ mod tests {
                 ["payload"],
             "{\"close\":123.45678901234567,\"integral\":1.0,\"tiny\":1e-07}"
         );
+    }
+    #[test]
+    fn evidence_distinguishes_financial_field_names_from_credential_tokens() {
+        let mut bundle = fixture();
+        let old_hash = bundle["records"][0]["sources"][0]["data_sha256"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let mut artifact = bundle["artifacts"]
+            .as_object_mut()
+            .unwrap()
+            .remove(&old_hash)
+            .unwrap();
+        artifact["payload"] = r#"{"market_risk_exposure_by_business_line":123.45}"#.into();
+        let hash = canonical_hash(&artifact).unwrap();
+        bundle["artifacts"][&hash] = artifact;
+        bundle["records"][0]["sources"][0]["data_sha256"] = hash.into();
+        let mut body = bundle.as_object().unwrap().clone();
+        body.remove("bundle_sha256");
+        bundle["bundle_sha256"] = canonical_hash(&Value::Object(body)).unwrap().into();
+        validate_bundle(&bundle, None).unwrap();
+
+        for value in [
+            "credential: sk-fakeownedvalue123456",
+            "密钥sk_fakeownedvalue123456",
+            "(GHp_fakeownedvalue123456)",
+        ] {
+            assert!(safe_json(&Value::String(value.into()), 0, true).is_err());
+        }
     }
     #[test]
     fn rejects_corruption_unknown_fields_private_urls_and_metadata_only_artifacts() {

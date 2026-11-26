@@ -179,7 +179,15 @@ schema 12 journal structures. Supported copies rotate collection identity, retai
 original header hashes, and mark unresolved journals interrupted. Initialization
 enumerates all unresolved journals physically in the database, including old
 collection/runtime bindings. Historical data grants no process control or fresh
-projection authority; unresolved output remains visible and blocking.
+worker authority. Startup can finish projecting a prior run that exited successfully,
+sealed its journal, and confirmed cleanup. This requires the original collection,
+task generation, and last committed projection head. The retained journal is replayed
+through the same projection checks without launching a worker. On macOS, startup can retire an unsealed run with recorded
+failed cleanup when the live task is already stopped or failed and the admission,
+latest cleanup attempt and final saved event all predate the current system boot.
+The journal and failed cleanup receipt remain readable. Its unpublished output
+is discarded for projection, and it no longer blocks admission. Other unresolved
+journals continue blocking admission.
 
 ## Evidence and remaining scope
 

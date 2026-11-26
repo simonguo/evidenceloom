@@ -1,6 +1,13 @@
 from frontend.server.run_analysis import build_config, describe_llm_config, safe_public_endpoint
 
 
+def test_refreshing_data_disables_resume_even_when_checkpoints_are_enabled():
+    assert build_config({"checkpointEnabled": True})["checkpoint_enabled"] is True
+    refresh = build_config({"checkpointEnabled": True, "refreshData": True})
+    assert refresh["refresh_market_data"] is True
+    assert refresh["checkpoint_enabled"] is False
+
+
 def test_deepseek_payload_overrides_default_provider_and_endpoint():
     config = build_config(
         {

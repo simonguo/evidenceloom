@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { AnalysisTask, SystemLanguage } from "@/lib/types";
+import { ResearchInputMarkdown } from "@/components/task-center/components/ReportMarkdown";
 import { useEvidenceVerification } from "../hooks/EvidenceVerificationScope";
 
 /** Mounted only after a reader asks for a source. */
@@ -21,6 +22,8 @@ export function DecisionSource({ task, recordId, language }: {
   // Verification requires this internal citation header; omit it from the reader's view.
   const payload = bundle!.artifacts[record.output_sha256].payload.slice(`[E:${record.id}]\n`.length);
   const excerpt = payload.slice(0, 1200);
+  const hasTable = /^\s*\|?\s*:?-{3,}:?\s*\|[| :\t-]+$/m.test(payload);
+  const truncated = !hasTable && !expanded && payload.length > excerpt.length;
   const status = { available: "", partial: zh ? "资料不完整" : "Partial data", empty: zh ? "未获取到资料" : "No data returned",
     unavailable: zh ? "来源不可用" : "Source unavailable", withheld: zh ? "资料未纳入本次研究" : "Data withheld from this research" }[record.status];
   return <div className="space-y-3 text-sm text-zinc-300">
@@ -37,7 +40,9 @@ export function DecisionSource({ task, recordId, language }: {
     </div>) : <p className="text-xs text-zinc-400">{zh ? "未保存原始发布方信息。" : "Original publisher information was not saved."}</p>}
     <div className="rounded-md bg-black/40 p-3">
       <p className="mb-2 text-xs text-zinc-500">{zh ? "研究时获取的内容" : "Content retrieved during research"}</p>
-      <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-6">{expanded ? payload : excerpt}{!expanded && payload.length > excerpt.length ? "…" : ""}</pre>
+      <div className={expanded ? "max-h-[65vh] min-w-0 overflow-y-auto" : "max-h-80 min-w-0 overflow-y-auto"}>
+        <ResearchInputMarkdown content={truncated ? `${excerpt}…` : payload} />
+      </div>
       {payload.length > excerpt.length && <button type="button" onClick={() => setExpanded(!expanded)} className="mt-2 text-xs text-sky-300 hover:underline">{expanded ? (zh ? "收起" : "Show less") : (zh ? "查看完整内容" : "Show full content")}</button>}
     </div>
   </div>;

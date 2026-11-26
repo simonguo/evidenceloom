@@ -1,24 +1,5 @@
 import type { TaskStatus } from "@/lib/types";
 import type { I18nKey } from "@/lib/i18n";
-import type { AgentDisplayStatus } from "./queue/task-display-status";
-
-export const agentStatusDotStyle: Record<AgentDisplayStatus, string> = {
-  pending: "bg-zinc-600",
-  in_progress: "bg-sky-400 shadow-[0_0_18px_rgba(56,189,248,0.6)]",
-  completed: "bg-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.45)]",
-  error: "bg-rose-400 shadow-[0_0_18px_rgba(251,113,133,0.5)]",
-  sync_pending: "bg-amber-300",
-  stopped: "bg-zinc-500",
-};
-
-export const agentStatusTextStyle: Record<AgentDisplayStatus, string> = {
-  pending: "text-zinc-500",
-  in_progress: "text-sky-300",
-  completed: "text-emerald-300",
-  error: "text-rose-300",
-  sync_pending: "text-amber-200",
-  stopped: "text-zinc-400",
-};
 
 export const taskStatusStyle: Record<TaskStatus, string> = {
   idle: "border-slate-600/50 bg-zinc-800/50 text-zinc-300",
@@ -60,14 +41,6 @@ export const teamLabelKeys: Record<string, I18nKey> = {
   "Trading Team": "tradingTeam",
   "Risk Management": "riskManagement",
   Portfolio: "portfolio",
-};
-
-export const teamMandateKeys: Record<string, I18nKey> = {
-  "Analyst Team": "analystTeamMandate",
-  "Research Team": "researchTeamMandate",
-  "Trading Team": "tradingTeamMandate",
-  "Risk Management": "riskManagementMandate",
-  Portfolio: "portfolioMandate",
 };
 
 export const agentRoleKeys: Record<string, I18nKey> = {

@@ -176,6 +176,12 @@ def test_invalid_requests_emit_safe_errors_without_runtime_imports(raw, tmp_path
     assert "internal.invalid" not in result.stdout + result.stderr
 
 
+def test_bootstrap_passes_model_connection_test_to_runner(monkeypatch):
+    payload = {"__command": "test_llm", "settings": {"llmProvider": "openai"}}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert bootstrap() == (None, payload)
+
+
 def test_ordinary_request_is_read_once_and_reaches_existing_analysis_main(monkeypatch):
     from frontend.server import run_analysis as runner
 

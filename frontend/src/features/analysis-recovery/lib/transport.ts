@@ -9,6 +9,12 @@ export class RecoveryAdmissionRejectedError extends Error {
   constructor(readonly code: string) { super("Analysis could not be admitted. Retry starting it explicitly."); this.name = "RecoveryAdmissionRejectedError"; }
 }
 
+// These replies carry saved reports and their research attachments.
+export const TASK_DATA_ACK_MS = 45_000;
+// A final projection validates attachments before committing the task, report
+// version, and journal cursor in one transaction.
+const PROJECTION_ACK_MS = 120_000;
+
 /** This bounds a UI wait, not native IPC execution or owned process cleanup. */
 export async function waitForAcknowledgement<T>(promise: Promise<T>, milliseconds = 5_000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,6 +40,10 @@ export class OutcomeRequest<T extends Request> {
     if (reply.receipt || reply.rejection) this.known = reply;
     return reply;
   }
+  private get acknowledgementMs() {
+    if (this.scope === "analysis_projection_sql") return PROJECTION_ACK_MS;
+    return this.scope === "analysis_control" ? undefined : TASK_DATA_ACK_MS;
+  }
   async execute(executionInputJson?: string): Promise<OutcomeReply> {
     if (!this.execution) {
       this.execution = Promise.resolve().then(async () => {
@@ -42,11 +52,11 @@ export class OutcomeRequest<T extends Request> {
       });
       void this.execution.catch(() => undefined);
     }
-    try { return await waitForAcknowledgement(this.execution); }
+    try { return await waitForAcknowledgement(this.execution, this.acknowledgementMs); }
     catch { return this.query(); }
   }
   async query(): Promise<OutcomeReply> {
-    try { return this.accept(await waitForAcknowledgement(this.api.invoke(this.queryCommand, { requestJson: this.packet.requestJson })), true); }
+    try { return this.accept(await waitForAcknowledgement(this.api.invoke(this.queryCommand, { requestJson: this.packet.requestJson }), this.acknowledgementMs), true); }
     catch (cause) { throw new RecoveryPendingError(this.scope === "analysis_control" ? "cleanup" : this.scope === "analysis_admission" ? "admission" : "result", { cause }); }
   }
   get outcome() { return this.known; }

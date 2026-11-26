@@ -3,8 +3,8 @@ import type { TaskDisplayStatus } from "../queue/task-display-status";
 
 const messages: Record<TaskDisplayStatus, { zh: [string, string]; en: [string, string] }> = {
   idle: {
-    zh: ["尚未开始分析", "加入队列后开始研究，完成后在这里查看结论。"],
-    en: ["Analysis not started", "Add this task to the queue to begin research. The conclusion will appear here when ready."],
+    zh: ["尚未开始分析", "点击“开始分析”，完成后在这里查看结论。"],
+    en: ["Analysis not started", "Select “Start Analysis”. The conclusion will appear here when ready."],
   },
   queued: {
     zh: ["等待分析", "任务已加入队列，尚未开始本次研究。"],

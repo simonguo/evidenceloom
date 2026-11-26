@@ -24,6 +24,12 @@ impl RecoveryError {
         let message = match code {
             "analysis_invalid_request" => "Analysis invalid request.",
             "analysis_identity_unavailable" => "Analysis identity unavailable.",
+            "analysis_model_credential_unavailable" => {
+                "The model credential could not be read from the local encrypted credential store."
+            }
+            "analysis_data_credential_unavailable" => {
+                "The data-source credential could not be read from the local encrypted credential store."
+            }
             "analysis_busy" => "Analysis busy.",
             "analysis_stale_origin" => "Analysis stale origin.",
             "analysis_conflict" => "Analysis conflict.",
@@ -290,6 +296,23 @@ dto!(NativeOwner {
     cleanup_state: String
 });
 dto!(RuntimeBlocker { code: String, origin: Option<RunIdentity>, journal_id: Option<String> });
+impl JournalSummary {
+    pub fn can_replay_sealed_result(&self) -> bool {
+        self.history_state == "interrupted"
+            && self.result_state == "pending"
+            && self.body_state == "available"
+            && self.cleanup_state == "confirmed"
+            && matches!(
+                self.worker_outcome.as_deref(),
+                Some("succeeded" | "not_started")
+            )
+            && self.applied_seq != "0"
+            && self
+                .sealed_through_seq
+                .as_ref()
+                .is_some_and(|seal| seal == &self.latest_seq && seal != &self.applied_seq)
+    }
+}
 dto!(RuntimeObservation {
     recovery_protocol_version: u8, initialization: String, runtime_epoch: Option<String>,
     observation_revision: String, owner: Option<NativeOwner>, runtime_gate: String,

@@ -7,7 +7,7 @@ use crate::{
     analysis_execution::{Registry, RunGuard},
     storage::analysis_journal::{
         AdmissionSeed, ControlRecord, PublicationDraft, SealRecord, SqlAttachmentCut, SqlCurrent,
-        SqlOutcome, SqlRecoveryCut,
+        SqlOutcome, SqlRecoveryCut, SqlRecoveryGate,
     },
 };
 use serde_json::Value;
@@ -26,6 +26,13 @@ pub trait JournalBackend: Send + Sync {
     fn interrupt_prior_epochs(&self, current_epoch: &str) -> Result<(), RecoveryError>;
     fn terminal_observed(&self, journal_id: &str) -> Result<bool, RecoveryError>;
     fn bootstrap(&self) -> Result<SqlRecoveryCut, RecoveryError>;
+    fn recovery_gate(&self) -> Result<SqlRecoveryGate, RecoveryError> {
+        let cut = self.bootstrap()?;
+        Ok(SqlRecoveryGate {
+            journals: cut.journals,
+            clear_blockers: cut.clear_blockers,
+        })
+    }
     fn current(&self, journal_id: &str) -> Result<SqlCurrent, RecoveryError>;
     fn attachment_current(&self, journal_id: &str) -> Result<SqlAttachmentCut, RecoveryError>;
     fn admit(
@@ -106,6 +113,14 @@ struct AttachmentOutcome {
     rejection: Option<RecoveryError>,
 }
 const OUTCOME_CAP: usize = 1024;
+// Reservation covers credential capture, the durable reset, and delivery of
+// their acknowledgements before the frontend can send the start request.
+// Keep enough time for the accepted projection to validate large saved reports
+// and for the client to query its receipt if the first acknowledgement is slow.
+const START_RESERVATION_TIMEOUT: Duration = Duration::from_secs(300);
+// A successful child can exit while its reader is still validating and writing
+// the final report to SQLite. Give that drain its own deadline.
+const SUCCESSFUL_OUTPUT_DRAIN_TIMEOUT: Duration = Duration::from_secs(45);
 pub struct Session {
     pub origin: RunIdentity,
     pub binding: RunBinding,
@@ -244,17 +259,20 @@ impl Coordinator {
             .set(backend.clone())
             .map_err(|_| RecoveryError::invalid())?;
         backend.interrupt_prior_epochs(&epoch)?;
-        let cut = backend.bootstrap()?;
+        let cut = backend.recovery_gate()?;
         let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
         s.epoch = Some(epoch);
         s.initialization = "ready".into();
-        Self::apply_cut(&mut s, &cut);
+        Self::apply_cut(&mut s, &cut.journals, &cut.clear_blockers);
         Self::bump(&mut s);
         Ok(())
     }
-    fn apply_cut(s: &mut CoordinatorState, cut: &SqlRecoveryCut) {
-        s.blockers = cut
-            .journals
+    fn apply_cut(
+        s: &mut CoordinatorState,
+        journals: &[JournalSummary],
+        clear_blockers: &[ClearBlocker],
+    ) {
+        s.blockers = journals
             .iter()
             .filter(|j| {
                 j.result_state != "discarded"
@@ -273,7 +291,7 @@ impl Coordinator {
             })
             .collect();
         s.blockers
-            .extend(cut.clear_blockers.iter().map(|_| RuntimeBlocker {
+            .extend(clear_blockers.iter().map(|_| RuntimeBlocker {
                 code: "analysis_partial_clear".into(),
                 origin: None,
                 journal_id: None,
@@ -286,7 +304,9 @@ impl Coordinator {
         .into();
     }
     pub fn observe(&self) -> RuntimeObservation {
-        let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        Self::observation(&self.state.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+    fn observation(s: &CoordinatorState) -> RuntimeObservation {
         let owner = s.owner.as_ref().map(|owner| {
             let r = owner.state.lock().unwrap_or_else(|e| e.into_inner());
             NativeOwner {
@@ -436,7 +456,7 @@ impl Coordinator {
             attempts: Mutex::new(HashMap::new()),
             cleanup_flight: Mutex::new(None),
             control_record: Mutex::new(()),
-            expires: Instant::now() + Duration::from_secs(30),
+            expires: Instant::now() + START_RESERVATION_TIMEOUT,
         });
         s.owner = Some(owner.clone());
         s.journal_gate = "blocked".into();
@@ -910,8 +930,19 @@ impl Coordinator {
             current: self.current_reply(result.current, journal),
         }
     }
-    pub fn refresh(&self) -> Result<SqlRecoveryCut, RecoveryError> {
+    pub fn refresh(&self) -> Result<SqlRecoveryGate, RecoveryError> {
         let backend = self.backend()?;
+        self.refresh_cut(
+            || backend.recovery_gate(),
+            |cut| (&cut.journals, &cut.clear_blockers),
+        )
+        .map(|(cut, _)| cut)
+    }
+    fn refresh_cut<T>(
+        &self,
+        read: impl Fn() -> Result<T, RecoveryError>,
+        gate: impl Fn(&T) -> (&[JournalSummary], &[ClearBlocker]),
+    ) -> Result<(T, RuntimeObservation), RecoveryError> {
         for _ in 0..3 {
             let revision = self
                 .state
@@ -920,7 +951,8 @@ impl Coordinator {
                 .revision;
             // SQL is read without holding the coordinator lock. A later native
             // observation must not be overwritten by this earlier SQL cut.
-            let cut = backend.bootstrap()?;
+            let cut = read()?;
+            let (journals, clear_blockers) = gate(&cut);
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if s.revision != revision {
                 continue;
@@ -934,7 +966,7 @@ impl Coordinator {
                     .unwrap_or_else(|e| e.into_inner())
                     .cleanup_state
                     == "confirmed"
-                    && cut.journals.iter().any(|journal| {
+                    && journals.iter().any(|journal| {
                         journal.journal_id == run.journal_id
                             && journal.origin == run.origin
                             && journal.binding == run.binding
@@ -949,7 +981,7 @@ impl Coordinator {
             if retire {
                 s.owner = None;
             }
-            Self::apply_cut(&mut s, &cut);
+            Self::apply_cut(&mut s, journals, clear_blockers);
             if retire
                 || old
                     != (
@@ -959,7 +991,7 @@ impl Coordinator {
             {
                 Self::bump(&mut s);
             }
-            return Ok(cut);
+            return Ok((cut, Self::observation(&s)));
         }
         Err(RecoveryError::fixed("analysis_observation_changed"))
     }
@@ -1234,33 +1266,29 @@ impl Publisher {
 }
 impl Coordinator {
     pub fn snapshot(&self) -> Result<RecoverySnapshot, RecoveryError> {
-        self.refresh()?;
-        for _ in 0..3 {
-            let before = self.observe();
-            let cut = self.backend()?.bootstrap()?;
-            let after = self.observe();
-            if before.observation_revision == after.observation_revision {
-                return Ok(RecoverySnapshot {
-                    recovery_protocol_version: PROTOCOL_VERSION,
-                    storage: RecoverySnapshotStorage {
-                        collection: cut.storage.authority.collection,
-                        heads: cut.storage.authority.heads,
-                        legacy_task_import_allowed: cut.storage.legacy_task_import_allowed,
-                    },
-                    tasks: cut
-                        .tasks
-                        .into_iter()
-                        .map(serde_json::to_value)
-                        .collect::<Result<_, _>>()
-                        .map_err(|_| RecoveryError::unavailable())?,
-                    journals: cut.journals,
-                    clear_blockers: cut.clear_blockers,
-                    runtime: after,
-                    coherent: true,
-                });
-            }
-        }
-        Err(RecoveryError::fixed("analysis_observation_changed"))
+        let backend = self.backend()?;
+        let (cut, runtime) = self.refresh_cut(
+            || backend.bootstrap(),
+            |cut| (&cut.journals, &cut.clear_blockers),
+        )?;
+        Ok(RecoverySnapshot {
+            recovery_protocol_version: PROTOCOL_VERSION,
+            storage: RecoverySnapshotStorage {
+                collection: cut.storage.authority.collection,
+                heads: cut.storage.authority.heads,
+                legacy_task_import_allowed: cut.storage.legacy_task_import_allowed,
+            },
+            tasks: cut
+                .tasks
+                .into_iter()
+                .map(serde_json::to_value)
+                .collect::<Result<_, _>>()
+                .map_err(|_| RecoveryError::unavailable())?,
+            journals: cut.journals,
+            clear_blockers: cut.clear_blockers,
+            runtime,
+            coherent: true,
+        })
     }
     pub fn admission_reply(
         &self,
@@ -1989,7 +2017,12 @@ pub fn run_owned_worker(
             }
         },
     ));
-    let finish = execution.finish(Instant::now() + crate::analysis_execution::CLEANUP_TIMEOUT);
+    let drain_timeout = if matches!(result, Ok(Ok(true))) && !execution.cancelled() {
+        SUCCESSFUL_OUTPUT_DRAIN_TIMEOUT
+    } else {
+        crate::analysis_execution::CLEANUP_TIMEOUT
+    };
+    let finish = execution.finish(Instant::now() + drain_timeout);
     let confirmed = !observation.retained();
     let reader_failed=publisher.run.reader_failed.load(Ordering::SeqCst)||finish.as_ref().is_err_and(|e|e!="Analysis cleanup incomplete. Retry stopping the task before starting another analysis.");
     let outcome = match result {
@@ -2152,9 +2185,28 @@ impl Coordinator {
         if prior.receipt.is_some() || prior.rejection.is_some() {
             return Ok(self.outcome(prior, "analysis_projection_sql", &packet.request.journal_id));
         }
-        let run = self.exact_session(&packet.request.origin, &packet.request.journal_id)?;
-        if run.binding != packet.request.binding {
-            return Err(RecoveryError::fixed("analysis_stale_origin"));
+        match self.exact_session(&packet.request.origin, &packet.request.journal_id) {
+            Ok(run) if run.binding == packet.request.binding => {}
+            _ => {
+                // Startup may finish saving an immutable result. It grants no
+                // process adoption, launch, stop, or unsealed replay authority.
+                let runtime = self.observe();
+                if runtime.initialization != "ready"
+                    || runtime.runtime_gate != "vacant"
+                    || runtime.runtime_epoch.as_deref()
+                        == Some(&packet.request.origin.runtime_epoch)
+                    || !backend
+                        .current(&packet.request.journal_id)?
+                        .journal
+                        .is_some_and(|s| {
+                            s.origin == packet.request.origin
+                                && s.binding == packet.request.binding
+                                && s.can_replay_sealed_result()
+                        })
+                {
+                    return Err(RecoveryError::fixed("analysis_stale_origin"));
+                }
+            }
         }
         let result = backend.project(&packet)?;
         let _ = self.refresh();

@@ -391,6 +391,7 @@ pub fn execution_input(raw: &str) -> Result<Value, RecoveryError> {
         "researchDepth",
         "analysts",
         "outputLanguage",
+        "refreshData",
         "llmProvider",
         "backendUrl",
         "quickThinkLlm",

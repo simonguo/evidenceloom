@@ -72,12 +72,16 @@ export type LegacyDesktopData = {
   tasks?: AnalysisTask[];
 };
 
+export type LegacyCredentialKind = "provider" | "alpha-vantage";
+export type LegacyCredentialMigration = "migrated" | "already_configured" | "copied" | "not_found";
+
 export type RuntimeAdapter = {
   getAnalysisRecoveryApi?: () => Promise<RecoveryApi>;
   runPreparedAnalysis?: (session: SameSessionConsumer, taskId: string, signal?: AbortSignal, retry?: boolean) => Promise<void>;
   getResearchMemoryInventory: (request: { decisionIds: string[]; pythonPath?: string; projectRoot?: string }) => Promise<MemoryInventory>;
   loadDesktopData: (legacy?: LegacyDesktopData) => Promise<DesktopSnapshot>;
   saveDesktopSettings: (settings: GlobalSettings) => Promise<void>;
+  migrateLegacySecret?: (kind: LegacyCredentialKind, provider: string) => Promise<LegacyCredentialMigration>;
   setProviderSecret: (provider: string, value: string) => Promise<void>;
   deleteProviderSecret: (provider: string) => Promise<void>;
   setAlphaVantageSecret: (provider: string, value: string) => Promise<void>;
@@ -213,6 +217,10 @@ export const tauriRuntimeAdapter: RuntimeAdapter = {
   async saveDesktopSettings(settings) {
     const { invoke } = await getTauriApi(settings.systemLanguage);
     await invoke("save_desktop_settings", { settings: stripSecretFields(settings) });
+  },
+  async migrateLegacySecret(kind, provider) {
+    const { invoke } = await getTauriApi();
+    return await invoke<LegacyCredentialMigration>("migrate_legacy_secret", { kind, provider });
   },
   async setProviderSecret(provider, value) {
     const { invoke } = await getTauriApi();

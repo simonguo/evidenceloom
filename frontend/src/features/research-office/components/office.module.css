@@ -1,0 +1,101 @@
+.officeHeader {
+  background:
+    linear-gradient(90deg, #101922 10%, #101922b3 56%, #101922bf 100%),
+    url('/office/shanghai-research-office.webp') center 49% / cover,
+    #16232d;
+}
+
+.loading,
+.scene {
+  min-height: 360px;
+  flex: 1 1 auto;
+}
+
+.viewport {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.scene {
+  min-width: 704px;
+}
+
+.seat {
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.seat[data-working="true"] {
+  z-index: 2;
+  background: linear-gradient(165deg, #21495f, #142c40 64%);
+  box-shadow: 0 0 0 2px #54cbff48, 0 5px 16px #042232dd;
+}
+
+.seat[data-working="true"]::after {
+  position: absolute;
+  inset: -4px;
+  border: 1px solid #73d5ff;
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+  animation: work-glow 1.8s ease-in-out infinite;
+}
+
+.workingStatus {
+  border-radius: 999px;
+  background: #081c2a;
+  padding: 0.13rem 0.375rem;
+  font-weight: 700;
+}
+
+.floorRoom,
+.floorDesk {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.floorRoom {
+  border: 1px solid;
+  border-radius: 5px;
+  box-shadow: inset 0 0 22px #0e18276b;
+}
+
+.floorDesk {
+  display: grid;
+  width: 6%;
+  max-width: 82px;
+  height: 1.5rem;
+  justify-items: center;
+  border-radius: 3px;
+  background: #8c735d;
+  box-shadow: 0 0.5rem 0 -0.3rem #18212b;
+}
+
+.floorDesk span {
+  width: 42%;
+  height: 0.65rem;
+  margin-top: -0.2rem;
+  border: 2px solid #18212b;
+  border-radius: 2px;
+}
+
+.floorDesk[data-working="true"] {
+  outline: 2px solid #54cbff;
+  outline-offset: 4px;
+  animation: work-glow 1.8s ease-in-out infinite;
+}
+
+@keyframes work-glow {
+  0%, 100% { filter: brightness(1); opacity: 0.65; }
+  50% { filter: brightness(1.15); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seat[data-working="true"]::after,
+  .floorDesk[data-working="true"] {
+    animation: none;
+  }
+}

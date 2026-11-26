@@ -15,6 +15,7 @@ export function checkLabel(key: string, language: SystemLanguage) {
   const labels: Record<string, [string, string]> = {
     temporal_availability: ["时间可用性", "Temporal availability"], market_verification: ["市场数据检查", "Market data checks"], indicator_warmup: ["指标历史长度", "Indicator input history"],
     price_vintage: ["价格版本", "Price vintage"], exchange_calendar_coverage: ["交易所日历覆盖", "Exchange-calendar coverage"],
+    supplemental_source_coverage: ["补充资料覆盖", "Supplemental source coverage"],
     "selected_sources.market": ["行情来源观测", "Market source observations"], "selected_sources.social": ["情绪来源观测", "Sentiment source observations"],
     "selected_sources.news": ["新闻来源观测", "News source observations"], "selected_sources.fundamentals": ["基本面来源观测", "Fundamentals source observations"],
   };

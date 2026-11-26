@@ -12,16 +12,19 @@ import json
 import re
 import time
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import requests
 
 from .date_window import is_historical
 from .evidence_utils import scalar, source_attempt
-from tradingagents.evidence import capture_evidence, observe_source
+from tradingagents.evidence import capture_evidence, observe_result_coverage, observe_source
+from tradingagents.evidence.ledger import public_source_url
 
 
 EASTMONEY_SEARCH_URL = "https://search-api-web.eastmoney.com/search/jsonp"
 EASTMONEY_GUBA_URL = "https://gbapi.eastmoney.com/webarticlelist/api/Article/Articlelist"
+_SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
 def is_a_share_symbol(symbol: str) -> bool:
@@ -93,12 +96,13 @@ def _fetch_china_sentiment_sources(symbol, start_date, end_date, limit) -> str:
     posts = _fetch_eastmoney_guba_posts(code, limit=8)
     start_dt = datetime.strptime(start_date, "%Y-%m-%d")
     end_dt = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
-    posts = [
-        post
-        for post in posts
-        if (published := _parse_datetime(post.get("date") or "")) is not None
-        and start_dt <= published < end_dt
-    ]
+    now = datetime.now(_SHANGHAI).replace(tzinfo=None)
+
+    def in_window(item):
+        published = _parse_datetime(item.get("date") or "")
+        return published is not None and start_dt <= published < end_dt and published <= now
+
+    posts = [post for post in posts if post.get("title") and in_window(post)]
     # The underlying AkShare *_em helpers and the public search/bar endpoints
     # both serve Eastmoney. Only retain selected article and post fields.
     for label, rows, url in (
@@ -138,6 +142,12 @@ def _fetch_china_sentiment_sources(symbol, start_date, end_date, limit) -> str:
                 "Items after requested end date excluded",
             ),
         )
+
+    has_media_sample = any(
+        item.get("title") and public_source_url(item.get("url")) and in_window(item)
+        for item in articles
+    )
+    observe_result_coverage(bool(posts or has_media_sample))
 
     lines = [
         f"## A股中文舆情数据：{company_name or code}（{code}）",

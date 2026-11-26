@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { buildRunForm, initialStats, validateTaskDraft } from "@/lib/analysis";
+import { buildRunForm, initialStats, localResearchDate, validateTaskDraft } from "@/lib/analysis";
 import { createRunContext } from "@/features/report-export/lib/versioning";
 import { saveGlobalSettings } from "@/features/persistence/local-storage";
 import { errorMessage } from "@/lib/errors";
@@ -118,10 +118,34 @@ export function useTaskQueueController({
     }));
   }, [patchTask]);
 
+  const reportAdmissionRejection = useCallback((taskId: string, rejection: RecoveryAdmissionRejectedError) => {
+    const task = tasksRef.current.find((item) => item.id === taskId);
+    if (task) rejectedAdmissionsRef.current.set(taskId, task);
+    const t = createTranslator(settings.systemLanguage);
+    const credentialError = rejection.code === "analysis_model_credential_unavailable" ? "analysisModelCredentialUnavailable"
+      : rejection.code === "analysis_data_credential_unavailable" ? "analysisDataCredentialUnavailable" : undefined;
+    if (credentialError) {
+      const message = t(credentialError);
+      failTask(taskId, message);
+      setNotice(message);
+    } else {
+      setNotice(t("analysisAdmissionRejected"));
+    }
+  }, [failTask, setNotice, settings.systemLanguage]);
+
   const startQueuedTask = useCallback(async (taskId: string) => {
     if (!storageReady || !admissionReady || !queueInitializedRef.current || hasPendingQueueOrder(tasksRef.current, queueOrderPlanRef.current) || activeTaskIdRef.current || dispatchingRef.current || cleanupBlockedRef.current) return false;
     const task = tasksRef.current.find((item) => item.id === taskId);
     if (!task || task.status !== "queued") return false;
+
+    const today = localResearchDate();
+    if (task.refreshData && task.analysisDate !== today) {
+      // Block admission until the updated date is confirmed by the task store.
+      if (queueOrderReady) patchTask(task.id, (current) => current.status === "queued" && current.refreshData
+        ? { ...current, analysisDate: today }
+        : current);
+      return false;
+    }
 
     dispatchingRef.current = true;
     activeTaskIdRef.current = taskId;
@@ -181,7 +205,7 @@ export function useTaskQueueController({
       if (activeExecutionRef.current !== execution) return false;
       if (execution.recovery) {
         setStopping(false);
-        if (error instanceof RecoveryAdmissionRejectedError && execution.recovery.phase === "ready") { rejectedAdmissionsRef.current.set(taskId, task); setNotice(t("analysisAdmissionRejected")); }
+        if (error instanceof RecoveryAdmissionRejectedError && execution.recovery.phase === "ready") reportAdmissionRejection(taskId, error);
         else if (execution.recovery.phase === "cleanup_failed" || isAnalysisCleanupError(error)) { cleanupBlockedRef.current = execution; setCleanupTaskId(taskId); setNotice(t("analysisCleanupUnconfirmed")); }
         else { setResultTaskId(taskId); setNotice(t("analysisResultPending")); }
         return false;
@@ -222,7 +246,7 @@ export function useTaskQueueController({
         setSchedulerVersion((version) => version + 1);
       }
     }
-  }, [admissionReady, failTask, onEvent, patchTask, prepareDesktopRun, retireDesktopRun, runtimeAdapterRef, setNotice, settings, storageReady]);
+  }, [admissionReady, failTask, onEvent, patchTask, prepareDesktopRun, queueOrderReady, reportAdmissionRejection, retireDesktopRun, runtimeAdapterRef, setNotice, settings, storageReady]);
 
   const applyQueueOrder = useCallback((ordered: AnalysisTask[]) => {
     queueOrderPlanRef.current = planQueueOrder(ordered);
@@ -260,7 +284,7 @@ export function useTaskQueueController({
     if (nextTask) void startQueuedTask(nextTask.id);
   }, [admissionReady, hydrated, queueOrderReady, schedulerVersion, startQueuedTask, storageReady, tasks]);
 
-  const queueTask = useCallback((taskId: string, taskOverride?: AnalysisTask) => {
+  const queueTask = useCallback((taskId: string, taskOverride?: AnalysisTask, mode?: "latest") => {
     if (!storageReady || !admissionReady && nativeOwnedTaskId === null && !activeExecutionRef.current) {
       setNotice(blockedQueueNotice ?? createTranslator(settings.systemLanguage)("taskStorageUnconfirmed"));
       return false;
@@ -277,7 +301,10 @@ export function useTaskQueueController({
     }
     if (task.status === "queued") { rejectedAdmissionsRef.current.delete(taskId); setSchedulerVersion((version) => version + 1); return true; }
 
-    const runForm = buildRunForm(task, settings);
+    const now = new Date();
+    const refreshData = mode === "latest" || task.refreshData;
+    const analysisDate = refreshData ? localResearchDate(now) : task.analysisDate;
+    const runForm = buildRunForm({ ...task, analysisDate }, settings);
     const validationErrors = validateTaskDraft(
       { ticker: runForm.ticker, analysisDate: runForm.analysisDate, analysts: runForm.analysts },
       runForm.assetType,
@@ -290,9 +317,13 @@ export function useTaskQueueController({
 
     queueSequenceRef.current += 1;
     const queueOrder = queueSequenceRef.current;
-    const queuedAt = new Date().toISOString();
-    if (isTauriRuntime() && mutateDesktopTask) return !!mutateDesktopTask(task, (current) => resetTaskForQueue(current, queuedAt, queueOrder));
-    patchTask(taskId, (current) => resetTaskForQueue(current, queuedAt, queueOrder));
+    const queuedAt = now.toISOString();
+    const prepare = (current: AnalysisTask) => resetTaskForQueue({
+      ...current,
+      ...(refreshData && { analysisDate, refreshData: true }),
+    }, queuedAt, queueOrder);
+    if (isTauriRuntime() && mutateDesktopTask) return !!mutateDesktopTask(task, prepare);
+    patchTask(taskId, prepare);
     return true;
   }, [admissionReady, blockedQueueNotice, mutateDesktopTask, nativeOwnedTaskId, patchTask, setNotice, settings, storageReady]);
 
@@ -400,18 +431,24 @@ export function useTaskQueueController({
     const execution = activeExecutionRef.current;
     if (!execution?.recovery || resultRetryingRef.current) return;
     resultRetryingRef.current = true; setResultRetrying(true);
+    let rejection: RecoveryAdmissionRejectedError | undefined;
     try {
       await execution.adapter.runPreparedAnalysis?.(execution.recovery, execution.taskId, undefined, true);
-      if (activeExecutionRef.current !== execution || execution.recovery.phase !== "ready") return;
-      setResultTaskId(null); setCleanupTaskId(null); cleanupBlockedRef.current = null;
-      setNotice("");
-      activeExecutionRef.current = null; activeTaskIdRef.current = null; stoppingTaskIdRef.current = null; dispatchingRef.current = false;
-      setStopping(false); setExecutionActive(false); setSchedulerVersion((version) => version + 1);
     } catch (error) {
-      if (execution.recovery.phase === "cleanup_failed" || isAnalysisCleanupError(error)) { cleanupBlockedRef.current = execution; setCleanupTaskId(execution.taskId); setResultTaskId(null); }
-      setNotice(createTranslator(settings.systemLanguage)("analysisResultPending"));
+      if (error instanceof RecoveryAdmissionRejectedError && execution.recovery.phase === "ready") {
+        rejection = error;
+      } else {
+        if (execution.recovery.phase === "cleanup_failed" || isAnalysisCleanupError(error)) { cleanupBlockedRef.current = execution; setCleanupTaskId(execution.taskId); setResultTaskId(null); }
+        setNotice(createTranslator(settings.systemLanguage)("analysisResultPending"));
+        return;
+      }
     } finally { resultRetryingRef.current = false; setResultRetrying(false); }
-  }, [setNotice, settings.systemLanguage]);
+    if (activeExecutionRef.current !== execution || execution.recovery.phase !== "ready") return;
+    setResultTaskId(null); setCleanupTaskId(null); cleanupBlockedRef.current = null;
+    if (rejection) reportAdmissionRejection(execution.taskId, rejection); else setNotice("");
+    activeExecutionRef.current = null; activeTaskIdRef.current = null; stoppingTaskIdRef.current = null; dispatchingRef.current = false;
+    setStopping(false); setExecutionActive(false); setSchedulerVersion((version) => version + 1);
+  }, [reportAdmissionRejection, setNotice, settings.systemLanguage]);
 
   const getQueuePosition = useCallback((taskId: string) => positions.get(taskId) ?? null, [positions]);
 

@@ -28,6 +28,7 @@ PROVIDERS = frozenset(
     {
         "yfinance",
         "eastmoney",
+        "deepseek",
         "tencent",
         "alpha_vantage",
         "akshare",
@@ -235,7 +236,7 @@ def _timestamp(value):
     return parsed
 
 
-def _public_url(value):
+def public_source_url(value):
     if not isinstance(value, str):
         return None
     try:
@@ -280,7 +281,7 @@ def _safe_text(value, secrets=()):
     text = str(value).encode("utf-8", errors="replace").decode("utf-8")
     # Remove URL credentials/query parameters before redacting labelled keys,
     # otherwise a replacement marker can leave stray characters in a URL.
-    text = _URL.sub(lambda m: _public_url(m.group()) or "[private URL withheld]", text)
+    text = _URL.sub(lambda m: public_source_url(m.group()) or "[private URL withheld]", text)
     for secret in secrets:
         if isinstance(secret, str) and len(secret) >= 4:
             text = text.replace(secret, "[redacted]")
@@ -546,7 +547,7 @@ def _validate(bundle):
                 "withheld",
             }:
                 raise ValueError("Invalid evidence provider")
-            if source["url"] is not None and _public_url(source["url"]) != source["url"]:
+            if source["url"] is not None and public_source_url(source["url"]) != source["url"]:
                 raise ValueError("Unsafe evidence URL")
             for key in ("units", "adjustments"):
                 if source[key] is not None and not isinstance(source[key], str):
@@ -824,7 +825,13 @@ class EvidenceLedger:
                 evidence_id = replay.pop(0)
                 record = next(r for r in self._bundle["records"] if r["id"] == evidence_id)
                 return self._bundle["artifacts"][record["output_sha256"]]["payload"]
-        capture = {"sources": [], "attempts": [], "artifacts": {}, "future": False}
+        capture = {
+            "sources": [],
+            "attempts": [],
+            "artifacts": {},
+            "future": False,
+            "coverage": None,
+        }
         token = _capture_context.set(capture)
         error = None
         try:
@@ -883,6 +890,8 @@ class EvidenceLedger:
             status = "unavailable"
         elif empty_notice and not usable:
             status = "empty"
+        elif capture["coverage"] is not None and usable:
+            status = "available" if capture["coverage"] else "partial"
         elif (
             unavailable_notice
             or empty_notice
@@ -943,6 +952,13 @@ def observe_attempt(provider, status, elapsed_ms=0):
     )
 
 
+def observe_result_coverage(has_required_sample: bool):
+    """Record usable coverage independently of optional or retried source attempts."""
+    capture = _capture_context.get()
+    if capture is not None:
+        capture["coverage"] = has_required_sample
+
+
 def observe_source(
     provider,
     *,
@@ -990,7 +1006,7 @@ def observe_source(
     capture["sources"].append(
         {
             "provider": provider,
-            "url": _public_url(_safe_text(url, ledger._secrets)) if url else None,
+            "url": public_source_url(_safe_text(url, ledger._secrets)) if url else None,
             "observed_window": window,
             "publication_dates": dates,
             "historical_availability": historical_availability,

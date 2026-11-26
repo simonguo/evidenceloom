@@ -15,6 +15,37 @@ fn receipt_findings(record: &Value) -> Result<Findings> {
         _ => return Err(ERROR.into()),
     })
 }
+fn source_findings(records: &[&Value], evidence: &Value) -> Result<Findings> {
+    if records.is_empty() {
+        return Ok(vec![("missing", "missing_selected_source")]);
+    }
+    let mut findings = vec![];
+    for record in records {
+        findings.extend(receipt_findings(record)?);
+    }
+    let observed = |record: &&Value| !observed_sources(record, evidence).is_empty();
+    if !records
+        .iter()
+        .any(|record| record["status"] == "available" && observed(record))
+        || records
+            .iter()
+            .any(|record| record["status"] == "available" && !observed(record))
+    {
+        findings.push(("unknown", "unknown_source_provenance"));
+    }
+    Ok(findings)
+}
+
+fn usable_company_source(record: &Value, evidence: &Value, analyst: &str) -> bool {
+    (record["status"] == "available" || record["status"] == "partial")
+        && observed_sources(record, evidence).iter().any(|source| {
+            analyst != "news"
+                || source["publication_dates"]
+                    .as_array()
+                    .is_some_and(|dates| !dates.is_empty())
+        })
+}
+
 fn check(key: &str, required: bool, records: &[&Value], findings: &Findings) -> Value {
     let status = [
         "invalid",
@@ -183,32 +214,74 @@ pub(super) fn derive_checks(policy: &Value, evidence: &Value) -> Result<Value> {
         &market,
         &indicator_findings,
     ));
+    let v2 = policy["policy_version"] == "research-readiness-v2";
+    let required = list(&policy["required_checks"])?;
+    let mut supplemental = vec![];
     for analyst in list(&policy["selected_analysts"])? {
+        let analyst = string(analyst)?;
         let selected: Vec<_> = records
             .iter()
             .copied()
-            .filter(|record| record["analyst"] == *analyst)
+            .filter(|record| record["analyst"] == analyst)
             .collect();
-        let mut findings = vec![];
-        for record in &selected {
-            findings.extend(receipt_findings(record)?);
-        }
-        if selected.is_empty() {
-            findings.push(("missing", "missing_selected_source"));
-        } else if !selected.iter().any(|record| {
-            record["status"] == "available" && !observed_sources(record, evidence).is_empty()
-        }) {
-            findings.push(("unknown", "unknown_source_provenance"));
-        }
-        for record in &selected {
-            if record["status"] == "available" && observed_sources(record, evidence).is_empty() {
+        let mut candidates = match (v2, analyst) {
+            (true, "market") => market.clone(),
+            (true, "news" | "fundamentals") => selected
+                .iter()
+                .copied()
+                .filter(|record| {
+                    record["parameters"]["ticker"] == evidence["instrument"]
+                        && match (analyst, record["tool"].as_str()) {
+                            ("news", Some("get_news")) => true,
+                            (
+                                "fundamentals",
+                                Some(
+                                    "get_fundamentals"
+                                    | "get_income_statement"
+                                    | "get_balance_sheet"
+                                    | "get_cashflow",
+                                ),
+                            ) => true,
+                            _ => false,
+                        }
+                })
+                .collect(),
+            _ => selected.clone(),
+        };
+        let mut findings = source_findings(&candidates, evidence)?;
+        if v2 && matches!(analyst, "news" | "fundamentals") {
+            let usable: Vec<_> = candidates
+                .iter()
+                .copied()
+                .filter(|record| usable_company_source(record, evidence, analyst))
+                .collect();
+            if !usable.is_empty() {
+                supplemental.extend(selected.into_iter().filter(|record| {
+                    record["status"] != "available" || observed_sources(record, evidence).is_empty()
+                }));
+                candidates = usable;
+                findings.clear();
+            } else if !candidates.is_empty() {
                 findings.push(("unknown", "unknown_source_provenance"));
             }
         }
+        let key = format!("selected_sources.{analyst}");
         checks.push(check(
-            &format!("selected_sources.{}", string(analyst)?),
-            true,
-            &selected,
+            &key,
+            required.iter().any(|item| item == &key),
+            &candidates,
+            &findings,
+        ));
+    }
+    if v2 {
+        let mut findings = vec![];
+        for record in &supplemental {
+            findings.extend(source_findings(&[*record], evidence)?);
+        }
+        checks.push(check(
+            "supplemental_source_coverage",
+            false,
+            &supplemental,
             &findings,
         ));
     }
@@ -224,6 +297,6 @@ pub(super) fn derive_checks(policy: &Value, evidence: &Value) -> Result<Value> {
         &market,
         &vec![("unknown", "unknown_exchange_calendar")],
     ));
-    ensure(checks.len() == 5 + list(&policy["selected_analysts"])?.len())?;
+    ensure(checks.len() == 5 + usize::from(v2) + list(&policy["selected_analysts"])?.len())?;
     Ok(json!(checks))
 }

@@ -41,10 +41,11 @@ tauri-plugin-dialog = "2"
 aes-gcm = "0.10"
 base64 = "0.22"
 keyring = "4.1.5"
+tempfile = "3.27"
 # Match Python/JS NFKC before reading the first authoritative saved rating.
 unicode-normalization = "=0.1.25"
 chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 chrono-tz = "=0.10.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-security-framework = "3.7"
+libc = "0.2"

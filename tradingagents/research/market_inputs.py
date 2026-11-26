@@ -406,12 +406,13 @@ def _proof(quality, source, rows):
     _require(quality["completion_status"] == status)
 
 
-def validate_market_observations(quality, record, evidence) -> None:
+def validate_market_observations(quality, record, evidence) -> float | None:
     """Reject contradictory quality using saved facts, without fetching data.
 
     At least one enriched table is required. Every enriched non-withheld table
     for the claimed provider must agree; intermediate adapter tables lacking
-    source-clock columns do not establish completion. Errors are fixed text.
+    source-clock columns do not establish completion. Return the latest usable
+    close only when all of the enriched tables agree.
     """
     try:
         tables = []
@@ -432,5 +433,10 @@ def validate_market_observations(quality, record, evidence) -> None:
         _require(tables)
         for source, rows in tables:
             _proof(quality, source, rows)
+        latest = quality["rows"]["latest_usable_date"]
+        if latest is None or quality["integrity_status"] != "valid":
+            return None
+        closes = {row["Close"] for _, rows in tables for row in rows if row["Date"][:10] == latest}
+        return next(iter(closes)) if len(closes) == 1 else None
     except (ValueError, TypeError, KeyError, OverflowError, AttributeError, RecursionError):
         raise ValueError(ERROR) from None

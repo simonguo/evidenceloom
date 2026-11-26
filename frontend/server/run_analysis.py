@@ -118,7 +118,10 @@ def build_config(payload: Dict[str, Any]) -> Dict[str, Any]:
     config["global_news_lookback_days"] = _positive_int(
         payload.get("globalNewsLookbackDays"), config.get("global_news_lookback_days", 7)
     )
-    config["checkpoint_enabled"] = bool(payload.get("checkpointEnabled", False))
+    config["refresh_market_data"] = payload.get("refreshData") is True
+    config["checkpoint_enabled"] = (
+        bool(payload.get("checkpointEnabled", False)) and not config["refresh_market_data"]
+    )
     for payload_key, config_key in (
         ("maxTokens", "max_tokens"),
         ("llmMaxRetries", "llm_max_retries"),
@@ -489,6 +492,7 @@ def run(payload: Dict[str, Any]) -> None:
         args = graph.propagator.get_graph_args(callbacks=[stats_handler])
         if tid is not None:
             args.setdefault("config", {}).setdefault("configurable", {})["thread_id"] = tid
+        if config["refresh_market_data"] or tid is not None:
             emit_progress(
                 buffer,
                 stats_handler,

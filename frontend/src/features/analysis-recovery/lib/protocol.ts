@@ -13,10 +13,16 @@ export const recoveryMessages: Record<string, string> = Object.fromEntries([
 ].map((name) => [`analysis_${name}`, `Analysis ${name.replaceAll("_", " ")}.`]));
 recoveryMessages.analysis_empty_result = "Analysis completed without report content.";
 recoveryMessages.analysis_journal_body_unavailable = "Analysis journal body unavailable.";
+recoveryMessages.analysis_model_credential_unavailable = "The model credential could not be read from the local encrypted credential store.";
+recoveryMessages.analysis_data_credential_unavailable = "The data-source credential could not be read from the local encrypted credential store.";
 const eventTypes = ["started", "progress", "message", "report", "stats", "completed", "error"];
 const eventKeys = ["type", "timestamp", "message", "messageType", "agentStatuses", "reportSections", "stats", "decision", "finalState", "runSettings", "outputQuality", "evidenceBundle", "memoryBundle", "error", "researchReadiness", "reportTextSnapshot", "effectiveRequestIdentity", "agent"];
 const finalKeys = ["final_rating", "output_quality", "evidence_bundle", "memory_bundle", "research_readiness", "report_text_snapshot", "effective_request_identity"];
-const runtimeKeys = ["version", "core_version", "upstream_revision", "trade_date", "asset_type", "llm_provider", "quick_think_llm", "deep_think_llm", "analysts", "output_language", "holding_period_days", "benchmark_ticker", "max_debate_rounds", "max_risk_discuss_rounds", "max_tool_rounds", "research_readiness_policy_sha256", "analyst_concurrency_limit", "temperature", "max_tokens", "data_vendors", "tool_vendors"];
+const runtimeHashes = ["code_sha256", "prompt_templates_sha256", "memory_input_sha256", "memory_target_binding_sha256",
+  "research_readiness_policy_sha256", "effective_request_identity_policy_sha256", "instrument_identity_context_sha256", "model_context_sha256"];
+const runtimeKeys = ["version", "core_version", "upstream_revision", "trade_date", "asset_type", "llm_provider", "quick_think_llm", "deep_think_llm",
+  "analysts", "output_language", "holding_period_days", "benchmark_ticker", "max_debate_rounds", "max_risk_discuss_rounds",
+  "max_tool_rounds", "analyst_concurrency_limit", "temperature", "max_tokens", "data_vendors", "tool_vendors", ...runtimeHashes];
 const channels = [...eventKeys.filter((key) => key !== "type" && key !== "finalState"), "event", ...finalKeys.map((key) => `finalState.${key}`)];
 export class RecoveryProtocolError extends Error { constructor() { super("Analysis acknowledgement could not be verified."); this.name = "RecoveryProtocolError"; } }
 export function requireWire(condition: unknown): asserts condition { if (!condition) throw new RecoveryProtocolError(); }
@@ -66,6 +72,8 @@ function runtimeSettings(value: unknown) {
   for (const [key, entry] of Object.entries(settings)) {
     if (key === "data_vendors" || key === "tool_vendors") stringMap(entry);
     else if (key === "analysts") array(entry).forEach((analyst) => text(analyst, 4096, true));
+    else if (runtimeHashes.includes(key)) hash(entry);
+    else if (entry === null && (key === "benchmark_ticker" || key === "max_tokens")) continue;
     else if (["holding_period_days", "max_debate_rounds", "max_risk_discuss_rounds", "max_tool_rounds", "analyst_concurrency_limit", "max_tokens"].includes(key)) integer(entry);
     else if (key === "temperature") requireWire(entry === null || typeof entry === "string" || typeof entry === "number" && Number.isFinite(entry) && Math.abs(entry) <= Number.MAX_SAFE_INTEGER);
     else text(entry, 4096, true);
@@ -79,7 +87,8 @@ function taskSnapshot(value: unknown): ReportTaskSnapshot {
   const o = object(value); exact(o, ["ticker", "instrumentName", "analysisDate", "assetType", "researchDepth", "analysts", "outputLanguage"]); [o.ticker, o.instrumentName, o.analysisDate, o.outputLanguage].forEach((v) => text(v, 4096, true)); enumValue(o.assetType, ["stock", "crypto"]); requireWire(Number.isSafeInteger(o.researchDepth) && Number(o.researchDepth) > 0); const analysts = array(o.analysts); requireWire(analysts.length > 0 && analysts.length <= 4 && new Set(analysts).size === analysts.length); analysts.forEach((v) => enumValue(v, ["market", "social", "news", "fundamentals"])); return detached(o) as ReportTaskSnapshot;
 }
 function validateTask(value: unknown): AnalysisTask {
-  const o = object(value); optional(o, ["id", "origin", "ticker", "instrumentName", "analysisDate", "assetType", "researchDepth", "analysts", "outputLanguage", "status", "queuedAt", "queueOrder", "createdAt", "updatedAt", "decision", "stats", "agentStatuses", "reportSections", "evaluationReviews", "reportVersions", "logs", "error"], ["id", "origin", "ticker", "instrumentName", "analysisDate", "assetType", "researchDepth", "analysts", "outputLanguage", "status", "queuedAt", "queueOrder", "createdAt", "updatedAt", "decision", "stats", "agentStatuses", "reportSections", "evaluationReviews", "reportVersions", "logs", "error", "outputQuality", "evidenceBundle", "evidenceValidation", "memoryBundle", "memoryValidation", "researchReadiness", "readinessValidation", "reportTextSnapshot", "numericValidation", "effectiveRequestIdentity", "identityValidation"]);
+  const o = object(value); optional(o, ["id", "origin", "ticker", "instrumentName", "analysisDate", "assetType", "researchDepth", "analysts", "outputLanguage", "status", "queuedAt", "queueOrder", "createdAt", "updatedAt", "decision", "stats", "agentStatuses", "reportSections", "evaluationReviews", "reportVersions", "logs", "error"], ["id", "origin", "ticker", "instrumentName", "analysisDate", "assetType", "researchDepth", "analysts", "outputLanguage", "status", "queuedAt", "queueOrder", "createdAt", "updatedAt", "decision", "stats", "agentStatuses", "reportSections", "evaluationReviews", "reportVersions", "logs", "error", "outputQuality", "evidenceBundle", "evidenceValidation", "memoryBundle", "memoryValidation", "researchReadiness", "readinessValidation", "reportTextSnapshot", "numericValidation", "effectiveRequestIdentity", "identityValidation", "refreshData"]);
+  requireWire(o.refreshData === undefined || o.refreshData === true);
   text(o.id, 1024); taskSnapshot(Object.fromEntries(["ticker", "instrumentName", "analysisDate", "assetType", "researchDepth", "analysts", "outputLanguage"].map((key) => [key, o[key]]))); enumValue(o.origin, ["analysis", "demo"]); enumValue(o.status, ["idle", "queued", "running", "completed", "error", "stopped"]);
   [o.queuedAt, o.createdAt, o.updatedAt, o.error].forEach((v) => text(v, 8 * MB, true)); text(o.decision, 8 * MB, true); requireWire(o.queueOrder === null || Number.isSafeInteger(o.queueOrder)); stats(o.stats); statuses(o.agentStatuses); sections(o.reportSections); array(o.evaluationReviews); array(o.reportVersions); array(o.logs).forEach((v) => { const log = object(v); optional(log, ["id", "type", "message", "timestamp"], ["id", "type", "message", "timestamp", "agent"]); text(log.id, 256); text(log.type, 4096, true); text(log.message, 8 * MB, true); text(log.timestamp, 256, true); if (log.agent !== undefined) text(log.agent, 4096, true); }); bounded(o); return o as AnalysisTask;
 }
@@ -87,9 +96,13 @@ function validateTask(value: unknown): AnalysisTask {
 export function readTask(value: unknown): AnalysisTask { return detached(validateTask(value)); }
 function readContext(value: unknown): SafeRunContext {
   const o = object(value); exact(o, ["originalTaskSnapshot", "input", "requestedSettings", "originalRunContext"]); taskSnapshot(o.originalTaskSnapshot);
-  const input = object(o.input); exact(input, ["ticker", "analysisDate", "assetType", "researchDepth", "analysts", "outputLanguage"]); taskSnapshot({ ...input, instrumentName: "" });
+  const { refreshData, ...input } = object(o.input);
+  requireWire(refreshData === undefined || refreshData === true);
+  exact(input, ["ticker", "analysisDate", "assetType", "researchDepth", "analysts", "outputLanguage"]);
+  taskSnapshot({ ...input, instrumentName: "" });
   const s = object(o.requestedSettings); exact(s, [...requestedSettingKeys]); const numeric = ["newsArticleLimit", "globalNewsArticleLimit", "globalNewsLookbackDays", "maxDebateRounds", "maxRiskRounds", "analystConcurrencyLimit"];
   for (const key of requestedSettingKeys) { if (numeric.includes(key)) requireWire(Number.isSafeInteger(s[key]) && Number(s[key]) >= (key === "maxDebateRounds" || key === "maxRiskRounds" ? 0 : 1)); else if (key === "checkpointEnabled") requireWire(typeof s[key] === "boolean"); else if (key === "systemLanguage") enumValue(s[key], ["zh", "en"]); else text(s[key], 4096, true); }
+  requireWire(refreshData !== true || s.checkpointEnabled === false);
   const run = object(o.originalRunContext); exact(run, ["runId", "manifest"]); text(run.runId, 4096); const manifest = object(run.manifest); optional(manifest, ["appVersion", "llmProvider", "quickThinkLlm", "deepThinkLlm", "coreStockApis", "technicalIndicators", "fundamentalData", "newsData", "maxDebateRounds", "maxRiskRounds", "benchmarkTicker"], ["appVersion", "coreVersion", "toolVendors", "runtimeRunSettings", "llmProvider", "quickThinkLlm", "deepThinkLlm", "coreStockApis", "technicalIndicators", "fundamentalData", "newsData", "maxDebateRounds", "maxRiskRounds", "benchmarkTicker", "holdingPeriodDays"]);
   Object.entries(manifest).forEach(([key, value]) => { if (["maxDebateRounds", "maxRiskRounds", "holdingPeriodDays"].includes(key)) integer(value); else if (key === "toolVendors") stringMap(value); else if (key === "runtimeRunSettings") runtimeSettings(value); else text(value, 4096, true); }); bounded(o, 65536); return detached(o) as SafeRunContext;
 }

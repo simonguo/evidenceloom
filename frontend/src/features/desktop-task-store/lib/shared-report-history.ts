@@ -1,4 +1,28 @@
 import type { AnalysisTask } from "@/lib/types";
+import { detached } from "./protocol";
+import { isFrozenJson } from "./frozen-json";
+
+/** Capture new task fields without copying an already immutable, equal history. */
+export function captureTaskWithHistory(previous: AnalysisTask, next: AnalysisTask): AnalysisTask {
+  const previousId = Object.getOwnPropertyDescriptor(previous, "id")?.value;
+  const previousHistory = Object.getOwnPropertyDescriptor(previous, "reportVersions")?.value;
+  if (typeof previousId !== "string" || !Array.isArray(previousHistory) || !Object.isFrozen(previous)) return detached(next);
+  let retained: AnalysisTask["reportVersions"] | undefined;
+  const captured = detached(next, function(key, value) {
+    if (this === next && key === "reportVersions" && previousId === Object.getOwnPropertyDescriptor(next, "id")?.value
+      && Array.isArray(value) && isFrozenJson(previousHistory) && isFrozenJson(value)
+      && sameFrozenJson(previousHistory, value)) {
+      retained = previousHistory;
+      return [];
+    }
+    return value;
+  });
+  if (!retained) return shareFrozenReportHistory(previous, captured);
+  // Capture through JSON first: accessors/toJSON on the task must retain their
+  // usual meaning, and each causal revision must still receive a fresh root.
+  const history = captured.id === previousId ? retained : detached(retained);
+  return Object.freeze({ ...captured, reportVersions: history }) as AnalysisTask;
+}
 
 /** Compare complete JSON values, never treating an ID or supplied hash as equality. */
 function sameFrozenJson(previous: unknown, next: unknown): boolean {

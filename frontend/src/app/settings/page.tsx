@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
-import { getRuntimeAdapter, type LlmConnectionCheck } from "@/lib/runtime";
+import { getRuntimeAdapter, isTauriRuntime, type LegacyCredentialKind, type LlmConnectionCheck } from "@/lib/runtime";
 import type { GlobalSettings, SystemLanguage } from "@/lib/types";
 import { useTaskCenter } from "@/components/task-center/context";
 import { draftLanguage } from "@/components/task-center/utils";
@@ -16,22 +16,49 @@ type SettingsTab = "llm" | "data" | "strategy" | "interface";
 
 export default function Page() {
   const router = useRouter();
-  const { settings, saveSettings, deleteProviderSecret, deleteAlphaVantageSecret, clearAllLocalData } = useTaskCenter();
-  const [draft, setDraft] = useState<GlobalSettings>(settings);
+  const { settings, hydrated, saveSettings, migrateLegacySecret, deleteProviderSecret, deleteAlphaVantageSecret, clearAllLocalData } = useTaskCenter();
+  const [edits, setEdits] = useState<Partial<GlobalSettings>>({});
+  const draft = { ...settings, ...edits };
+  const desktop = hydrated && isTauriRuntime();
+  const sameProvider = draft.llmProvider.trim().toLowerCase() === settings.llmProvider.trim().toLowerCase();
   const [activeTab, setActiveTab] = useState<SettingsTab>("llm");
   const [llmTest, setLlmTest] = useState<LlmConnectionCheck | null>(null);
   const [testingLlm, setTestingLlm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [migrating, setMigrating] = useState<LegacyCredentialKind | null>(null);
+  const [migrationFeedback, setMigrationFeedback] = useState<Partial<Record<LegacyCredentialKind, string>>>({});
   const language = draftLanguage(draft.systemLanguage);
   const t = createTranslator(language);
   const label = createSettingsLabels(language);
 
-  useEffect(() => setDraft(settings), [settings]);
-
   function patch(patch: Partial<GlobalSettings>) {
-    setDraft((current) => ({ ...current, ...patch }));
+    setEdits((current) => ({ ...current, ...patch }));
+  }
+
+  async function migrateCredential(kind: LegacyCredentialKind) {
+    setMigrating(kind);
+    setMigrationFeedback((current) => ({ ...current, [kind]: "" }));
+    try {
+      const result = await migrateLegacySecret(kind);
+      setMigrationFeedback((current) => ({ ...current, [kind]: label.migrationResult[result] }));
+    } catch {
+      setMigrationFeedback((current) => ({ ...current, [kind]: label.migrationFailed }));
+    } finally {
+      setMigrating(null);
+    }
+  }
+
+  function migrationControl(kind: LegacyCredentialKind) {
+    if (!desktop || (kind === "provider" && !sameProvider)) return undefined;
+    return {
+      label: migrating === kind ? label.migrating : label.migrateCredential,
+      hint: label.migrationHint,
+      feedback: migrationFeedback[kind],
+      disabled: !!migrating || saving || testingLlm || clearing,
+      onClick: () => void migrateCredential(kind),
+    };
   }
 
   async function submit(event: FormEvent) {
@@ -53,7 +80,7 @@ export default function Page() {
     setLlmTest(null);
     try {
       const savedDraft = await saveSettings(draft);
-      setDraft(savedDraft);
+      setEdits({});
       const result = await getRuntimeAdapter().testLlmConnection(savedDraft);
       setLlmTest(result);
     } catch (error) {
@@ -99,7 +126,7 @@ export default function Page() {
               <button
                 type="button"
                 onClick={testLlmConnection}
-                disabled={testingLlm}
+                disabled={testingLlm || !!migrating}
                 className="inline-flex items-center gap-2 rounded-md border border-zinc-800 px-3 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {testingLlm && <Loader2 className="size-4 animate-spin" />}
@@ -119,12 +146,14 @@ export default function Page() {
                 placeholder={t("llmApiKeyPlaceholder")}
                 showLabel={label.showApiKey}
                 hideLabel={label.hideApiKey}
-                configured={draft.providerConfigured}
-                configuredLabel={label.credentialConfigured}
+                configured={sameProvider && draft.providerConfigured}
+                configuredLabel={desktop ? label.credentialConfigured : label.sessionCredentialConfigured}
                 deleteLabel={label.deleteCredential}
+                migration={migrationControl("provider")}
                 onDelete={async () => {
+                  setMigrationFeedback((current) => ({ ...current, provider: "" }));
                   await deleteProviderSecret();
-                  patch({ apiKey: "", providerConfigured: false });
+                  patch({ apiKey: "" });
                 }}
               />
               <TextField label={label.temperature} value={draft.temperature} onChange={(temperature) => patch({ temperature })} placeholder="0.2" />
@@ -147,11 +176,13 @@ export default function Page() {
                 showLabel={label.showApiKey}
                 hideLabel={label.hideApiKey}
                 configured={draft.alphaVantageConfigured}
-                configuredLabel={label.credentialConfigured}
+                configuredLabel={desktop ? label.credentialConfigured : label.sessionCredentialConfigured}
                 deleteLabel={label.deleteCredential}
+                migration={migrationControl("alpha-vantage")}
                 onDelete={async () => {
+                  setMigrationFeedback((current) => ({ ...current, "alpha-vantage": "" }));
                   await deleteAlphaVantageSecret();
-                  patch({ alphaVantageApiKey: "", alphaVantageConfigured: false });
+                  patch({ alphaVantageApiKey: "" });
                 }}
               />
               <VendorField label={label.coreStockApis} value={draft.coreStockApis} onChange={(coreStockApis) => patch({ coreStockApis })} placeholder="eastmoney,yfinance" />
@@ -195,7 +226,7 @@ export default function Page() {
                 <div className="text-sm font-medium text-rose-200">{t("clearLocalData")}</div>
                 <div className="mt-1 text-xs leading-5 text-zinc-500">{label.clearDataHint}</div>
               </div>
-              <button type="button" onClick={clearLocalData} disabled={clearing} className="shrink-0 rounded-md border border-rose-900 px-3 py-2 text-sm text-rose-200 transition hover:border-rose-700 hover:bg-rose-950/40 disabled:opacity-50">
+              <button type="button" onClick={clearLocalData} disabled={clearing || !!migrating} className="shrink-0 rounded-md border border-rose-900 px-3 py-2 text-sm text-rose-200 transition hover:border-rose-700 hover:bg-rose-950/40 disabled:opacity-50">
                 {clearing ? label.clearing : t("clearLocalData")}
               </button>
             </div>
@@ -204,7 +235,7 @@ export default function Page() {
 
         <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap justify-end gap-3 border-t border-zinc-900 bg-black/85 px-4 py-4 backdrop-blur-xl sm:-mx-6 sm:px-6">
           {saveError && <div className="mr-auto text-sm text-rose-300">{saveError}</div>}
-          <button type="submit" disabled={saving} className="vercel-button disabled:opacity-50">
+          <button type="submit" disabled={saving || !!migrating} className="vercel-button disabled:opacity-50">
             {saving ? label.saving : t("saveSettings")}
           </button>
         </div>
@@ -302,17 +333,30 @@ function createSettingsLabels(language: SystemLanguage) {
     testFailed: zh ? "模型连接失败" : "Model connection failed",
     showApiKey: zh ? "显示 API Key" : "Show API key",
     hideApiKey: zh ? "隐藏 API Key" : "Hide API key",
-    credentialConfigured: zh ? "已安全保存到系统凭据库" : "Stored in the operating-system credential store",
+    credentialConfigured: zh ? "已在应用中加密保存" : "Encrypted and stored in this app",
+    sessionCredentialConfigured: zh ? "已在当前会话保存" : "Stored for this session",
+    migrateCredential: zh ? "迁移旧密钥" : "Move previous API key",
+    migrating: zh ? "迁移中…" : "Moving…",
+    migrationHint: zh
+      ? "从系统凭据库迁移时可能需要授权。也可以直接重新填写 API Key。"
+      : "Moving a key from the system credential store may require authorization. You can also enter the API key again.",
+    migrationFailed: zh ? "无法迁移旧密钥。请重新填写 API Key。" : "Could not move the previous key. Enter the API key again.",
+    migrationResult: {
+      migrated: zh ? "旧密钥已迁移到应用。" : "The previous key was moved to this app.",
+      already_configured: zh ? "应用中已有加密密钥。" : "This app already has an encrypted key.",
+      copied: zh ? "应用已保存密钥，系统凭据库中的原记录仍在。" : "The key was saved in this app. The original is still in the system credential store.",
+      not_found: zh ? "未找到旧密钥。请填写 API Key。" : "No previous key was found. Enter the API key.",
+    },
     deleteCredential: zh ? "删除凭据" : "Delete credential",
     saving: zh ? "保存中…" : "Saving...",
     clearing: zh ? "正在清除…" : "Clearing...",
     clearDataHint: zh
-      ? "删除任务、报告、设置和系统凭据库中的 Evidence Loom API Key。此操作不可撤销。"
-      : "Deletes tasks, reports, settings, and Evidence Loom API keys from the system credential store. This cannot be undone.",
+      ? "删除任务、报告、设置和应用中加密保存的 API Key。此操作不可撤销。"
+      : "Deletes tasks, reports, settings, and API keys stored in the app. This cannot be undone.",
     dataHint: zh ? "选择行情、基本面、新闻等数据源顺序。" : "Choose vendor priority for market, fundamentals, and news data.",
     localPrivacyNotice: zh
-      ? "桌面端 API Key 保存在系统凭据库；Web 模式只在当前会话内保留。分析内容仍会发送到你选择的模型和数据提供商。"
-      : "Desktop API keys use the operating-system credential store; web keys remain only for this session. Analysis data is still sent to the providers you select.",
+      ? "桌面端 API Key 加密保存在应用中；Web 模式只在当前会话内保留。分析内容仍会发送到你选择的模型和数据提供商。"
+      : "Desktop API keys are encrypted and stored in this app; web keys remain only for this session. Analysis data is still sent to the providers you select.",
     coreStockApis: zh ? "行情数据源顺序" : "Market data vendors",
     technicalIndicators: zh ? "技术指标数据源顺序" : "Technical indicator vendors",
     fundamentalData: zh ? "基本面数据源顺序" : "Fundamental data vendors",

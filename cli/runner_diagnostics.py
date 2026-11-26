@@ -94,7 +94,7 @@ def bootstrap() -> tuple[int | None, dict | None]:
             package = Path(__file__).resolve().parents[1] / "tradingagents"
             emit(research_manifest(package))
             return 0, None
-        if command is not None and command not in {"resolve_instrument", "load_ohlcv_chart"}:
+        if command is not None and command not in {"resolve_instrument", "load_ohlcv_chart", "test_llm"}:
             raise ValueError("Unknown runner command")
         return None, payload
     except Exception as exc:  # noqa: BLE001 - bootstrap failures must remain visible

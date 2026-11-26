@@ -18,6 +18,9 @@ fn context(task: &AnalysisTaskRecord) -> Value {
     let snapshot = task_snapshot(task);
     let mut input = snapshot.clone();
     input.as_object_mut().unwrap().remove("instrumentName");
+    if task.refresh_data {
+        input["refreshData"] = true.into();
+    }
     json!({"originalTaskSnapshot":snapshot,"input":input,"requestedSettings":settings(),"originalRunContext":{"runId":"11111111-1111-4111-8111-111111111111","manifest":{"appVersion":"fixture","llmProvider":"openai","quickThinkLlm":"fiction-model","deepThinkLlm":"fiction-model","coreStockApis":"fixture","technicalIndicators":"fixture","fundamentalData":"fixture","newsData":"fixture","maxDebateRounds":0,"maxRiskRounds":0,"benchmarkTicker":""}}})
 }
 fn admission(
@@ -1205,7 +1208,7 @@ fn analysis_journal_new_native_epoch_marks_unresolved_physical_run_without_adopt
     let (_, s) = reserve(&conn);
     let before = encoded(&header(&conn, &s.journal_id).unwrap()).unwrap();
     let collection = task_mutation::current(&conn).unwrap().collection;
-    interrupt_prior_epochs(&conn, &"b".repeat(64)).unwrap();
+    interrupt_prior_epochs(&conn, &"b".repeat(64), None).unwrap();
     let cut = bootstrap(&conn).unwrap();
     assert_eq!(cut.journals[0].history_state, "interrupted");
     assert_eq!(cut.journals[0].origin, s.origin);
@@ -1223,6 +1226,122 @@ fn analysis_journal_new_native_epoch_marks_unresolved_physical_run_without_adopt
     assert_eq!(
         assert_removal_allowed(&conn, None).err().unwrap().code,
         "analysis_busy"
+    );
+}
+
+#[test]
+fn analysis_journal_fresh_run_intent_round_trips_and_binds_admission() {
+    let conn = db();
+    let mut task = load_tasks_from_conn(&conn).unwrap().remove(0);
+    task.analysis_date = "2026-01-03".into();
+    task.refresh_data = true;
+    task_mutation::execute(
+        &conn,
+        &ordinary_mutation(
+            &conn,
+            "queue-with-fresh-data",
+            "update",
+            Some(value(&task).unwrap()),
+        ),
+    )
+    .unwrap();
+    assert!(load_tasks_from_conn(&conn).unwrap()[0].refresh_data);
+
+    let (packet, seed) = admission(&conn, "stale-mode", "analysis-1");
+    let mut stale = packet.original;
+    stale["context"]["input"]
+        .as_object_mut()
+        .unwrap()
+        .remove("refreshData");
+    let stale = parser::parse(&encoded(&stale).unwrap()).unwrap();
+    assert_eq!(
+        admit(&conn, &stale, &seed).unwrap().rejection.unwrap().code,
+        "analysis_conflict"
+    );
+
+    let (packet, seed) = admission(&conn, "fresh-run", "analysis-2");
+    assert!(admit(&conn, &packet, &seed).unwrap().receipt.is_some());
+    let h = header(&conn, &seed.journal_id).unwrap();
+    assert_eq!(h.context["input"]["refreshData"], true);
+    assert_eq!(h.context["input"]["analysisDate"], "2026-01-03");
+    let mut execution = h.context["input"].as_object().unwrap().clone();
+    execution.extend(h.context["requestedSettings"].as_object().unwrap().clone());
+    let input = parser::execution_input(&encoded(&execution).unwrap()).unwrap();
+    assert!(publication::input_matches_context(&input, &h.context).is_ok());
+    execution.remove("refreshData");
+    assert!(publication::input_matches_context(&Value::Object(execution), &h.context).is_err());
+    reset(&conn, &seed);
+    assert!(load_tasks_from_conn(&conn).unwrap()[0].refresh_data);
+}
+
+#[test]
+fn analysis_journal_retires_failed_cleanup_only_after_a_later_system_boot() {
+    let conn = db();
+    let (_, seed) = reserve(&conn);
+    conn.execute("UPDATE tasks SET status='stopped' WHERE id='fiction'", [])
+        .unwrap();
+    control(
+        &conn,
+        &seed,
+        "stop-fiction",
+        "stop",
+        None,
+        "cleanup_incomplete",
+    )
+    .receipt
+    .unwrap();
+    let saved_task = encoded(&load_tasks_from_conn(&conn).unwrap()[0]).unwrap();
+    let saved_page = page(&conn, &seed, "0", 64);
+    let same_boot = DateTime::parse_from_rfc3339(UTC).unwrap().to_utc();
+    let later_boot = same_boot + chrono::Duration::days(1);
+    interrupt_prior_epochs(&conn, &seed.origin.runtime_epoch, Some(later_boot)).unwrap();
+    assert_eq!(
+        summary(&conn, &seed.journal_id).unwrap().history_state,
+        "current"
+    );
+    interrupt_prior_epochs(&conn, &"b".repeat(64), Some(same_boot)).unwrap();
+    assert_eq!(
+        summary(&conn, &seed.journal_id).unwrap().history_state,
+        "interrupted"
+    );
+
+    interrupt_prior_epochs(&conn, &"c".repeat(64), Some(later_boot)).unwrap();
+    let archived = summary(&conn, &seed.journal_id).unwrap();
+    assert_eq!(archived.history_state, "discarded");
+    assert_eq!(archived.result_state, "discarded");
+    assert_eq!(archived.cleanup_state, "failed");
+    assert_eq!(archived.body_state, "available");
+    assert_eq!(archived.applied_seq, "0");
+    assert_eq!(archived.sealed_through_seq, None);
+    assert_eq!(
+        encoded(&load_tasks_from_conn(&conn).unwrap()[0]).unwrap(),
+        saved_task
+    );
+    let archived_page = page(&conn, &seed, "0", 64);
+    assert_eq!(
+        encoded(&archived_page.rows).unwrap(),
+        encoded(&saved_page.rows).unwrap()
+    );
+    assert_eq!(
+        encoded(&archived_page.header).unwrap(),
+        encoded(&saved_page.header).unwrap()
+    );
+    assert!(assert_removal_allowed(&conn, None).is_ok());
+
+    interrupt_prior_epochs(&conn, &"d".repeat(64), None).unwrap();
+    assert_eq!(
+        summary(&conn, &seed.journal_id).unwrap().history_state,
+        "discarded"
+    );
+    assert_eq!(
+        check_binding(
+            &conn,
+            &json!({"journalId":seed.journal_id,"origin":seed.origin}),
+            true
+        )
+        .unwrap_err()
+        .code,
+        "analysis_stale_origin"
     );
 }
 

@@ -2,7 +2,7 @@
 //! Owned routing is available to tests and the non-default validated acceptance feature.
 
 #[cfg(any(test, not(feature = "desktop-acceptance")))]
-use crate::secrets::SystemCredentialStore;
+use crate::secrets::LocalCredentialStore;
 use crate::secrets::{self, CredentialStore};
 use std::{
     ffi::OsString,
@@ -30,10 +30,10 @@ enum Scope {
 
 impl ApplicationEnvironment {
     #[cfg(any(test, not(feature = "desktop-acceptance")))]
-    pub(crate) fn system() -> Self {
+    pub(crate) fn system(app_data: PathBuf) -> Self {
         Self {
             scope: Scope::System,
-            credentials: Arc::new(SystemCredentialStore),
+            credentials: Arc::new(LocalCredentialStore::new(app_data)),
             #[cfg(test)]
             test_credentials: None,
         }
@@ -76,7 +76,7 @@ impl ApplicationEnvironment {
     }
 
     pub(crate) fn clear_credentials(&self, provider: Option<&str>) -> Result<(), String> {
-        secrets::delete_all_secrets_from(self.credentials.as_ref(), provider)
+        self.credentials.clear(provider)
     }
 
     pub(crate) fn credential_metadata(&self, secret_id: &str) -> bool {
@@ -355,7 +355,7 @@ impl CredentialStore for EmptyCredentialStore {
             .lock()
             .unwrap()
             .push(format!("metadata:{secret_id}"));
-        false
+        self.values.lock().unwrap().contains_key(secret_id)
     }
 }
 

@@ -5,7 +5,7 @@ Evidence Loom is local-first, not offline-only. It does not operate an Evidence 
 ## Data stored on the device
 
 - Public settings, task metadata, reports, and logs are stored in the application data directory.
-- Desktop API keys are stored in macOS Keychain or Windows Credential Manager and are never returned by the desktop snapshot API.
+- The desktop app encrypts API keys with AES-256-GCM in its data directory. Desktop snapshot APIs omit API keys.
 - Web-development mode retains API keys only in the current page session; localStorage contains public settings and task history without secret fields.
 
 ## Data sent to providers
@@ -16,10 +16,10 @@ Avoid entering account numbers, brokerage credentials, personal identifiers, con
 
 ## Threat model and limitations
 
-The operating-system credential store protects secrets at rest from casual file access. It does not protect a compromised user account, malicious software running with the same privileges, screen capture, provider compromise, or a modified Evidence Loom binary. Reports and task logs are not encrypted and may contain sensitive research context.
+The app generates a random encryption key and stores it in a local file separate from the encrypted database. Treat a backup containing both files as sensitive. Software with access to both files can decrypt the API keys. Reports and task logs may contain sensitive research context and are stored without encryption.
 
 Evidence Loom does not intentionally collect analytics or crash reports. If that changes, it must be disclosed here before release and must be opt-in.
 
 ## Clearing data
 
-Use the in-app clear-data action to remove Evidence Loom task data, settings, and the currently configured credentials. Operating-system credential tools may be used to verify removal. Backups created by the operating system are outside Evidence Loom's control.
+Use the in-app clear-data action to remove Evidence Loom task data, settings, and encrypted credentials. In Settings, **Move previous API key** requests access to a credential saved by an earlier version and tries to remove that entry after confirming the encrypted copy. Older system credential entries can also be managed through the operating system. Backups created by the operating system are outside Evidence Loom's control.

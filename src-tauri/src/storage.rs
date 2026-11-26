@@ -130,6 +130,8 @@ pub struct AnalysisTaskRecord {
     pub queued_at: String,
     #[serde(default)]
     pub queue_order: Option<i64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refresh_data: bool,
     pub created_at: String,
     pub updated_at: String,
     pub decision: String,
@@ -647,6 +649,29 @@ impl AppJournalBackend {
         Self { app }
     }
 }
+fn system_boot_time() -> Option<chrono::DateTime<chrono::Utc>> {
+    #[cfg(all(target_os = "macos", not(feature = "desktop-acceptance")))]
+    {
+        let mut uptime = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // Darwin's continuous monotonic clock measures time since boot, including sleep.
+        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC_RAW, &mut uptime) } != 0 {
+            return None;
+        }
+        let elapsed = std::time::Duration::new(
+            uptime.tv_sec.try_into().ok()?,
+            uptime.tv_nsec.try_into().ok()?,
+        );
+        std::time::SystemTime::now()
+            .checked_sub(elapsed)
+            .map(Into::into)
+    }
+    #[cfg(not(all(target_os = "macos", not(feature = "desktop-acceptance"))))]
+    None
+}
+
 impl crate::analysis_recovery::runtime::JournalBackend for AppJournalBackend {
     fn terminal_observed(
         &self,
@@ -660,8 +685,9 @@ impl crate::analysis_recovery::runtime::JournalBackend for AppJournalBackend {
         &self,
         epoch: &str,
     ) -> Result<(), crate::analysis_recovery::wire::RecoveryError> {
+        let booted_at = system_boot_time();
         with_analysis_journal(&self.app, |c| {
-            analysis_journal::interrupt_prior_epochs(c, epoch)
+            analysis_journal::interrupt_prior_epochs(c, epoch, booted_at)
         })
     }
     fn bootstrap(
@@ -669,6 +695,12 @@ impl crate::analysis_recovery::runtime::JournalBackend for AppJournalBackend {
     ) -> Result<analysis_journal::SqlRecoveryCut, crate::analysis_recovery::wire::RecoveryError>
     {
         with_analysis_journal(&self.app, analysis_journal::bootstrap)
+    }
+    fn recovery_gate(
+        &self,
+    ) -> Result<analysis_journal::SqlRecoveryGate, crate::analysis_recovery::wire::RecoveryError>
+    {
+        with_analysis_journal(&self.app, analysis_journal::recovery_gate)
     }
     fn current(
         &self,
@@ -911,6 +943,12 @@ fn initialize_tables(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "tasks", "origin", "TEXT NOT NULL DEFAULT 'analysis'")?;
     ensure_column(conn, "tasks", "queued_at", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "tasks", "queue_order", "INTEGER")?;
+    ensure_column(
+        conn,
+        "tasks",
+        "refresh_data",
+        "INTEGER NOT NULL DEFAULT 0 CHECK(refresh_data IN (0,1))",
+    )?;
     ensure_column(conn, "tasks", "output_quality", "TEXT")?;
     ensure_column(conn, "tasks", "evidence_bundle_sha256", "TEXT")?;
     ensure_column(conn, "tasks", "evidence_validation", "TEXT")?;
@@ -1108,12 +1146,8 @@ pub(crate) fn load_settings_from_conn_in_environment(
     let value = serde_json::from_str::<Value>(&raw).map_err(|error| error.to_string())?;
     let mut settings = serde_json::from_value::<StoredSettings>(value.clone())
         .map_err(|error| error.to_string())?;
-    let status_added =
-        hydrate_secret_status_metadata_in_environment(environment, &mut settings, &value);
+    refresh_credential_status(environment, &mut settings);
     if !contains_legacy_secrets(&value) {
-        if status_added {
-            save_settings_to_conn(conn, &settings)?;
-        }
         return Ok((Some(settings), None));
     }
 
@@ -1148,15 +1182,29 @@ fn public_settings(settings: StoredSettings) -> PublicSettings {
 }
 
 fn load_tasks_from_conn(conn: &Connection) -> Result<Vec<AnalysisTaskRecord>, String> {
+    load_task_records(conn, None)
+}
+
+fn load_task_from_conn(
+    conn: &Connection,
+    task_id: &str,
+) -> Result<Option<AnalysisTaskRecord>, String> {
+    Ok(load_task_records(conn, Some(task_id))?.pop())
+}
+
+fn load_task_records(
+    conn: &Connection,
+    task_id: Option<&str>,
+) -> Result<Vec<AnalysisTaskRecord>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT id, ticker, analysis_date, asset_type, research_depth, analysts, output_language, status,
-                    instrument_name, queued_at, queue_order, created_at, updated_at, decision, stats, agent_statuses, report_sections, error, origin, output_quality, evidence_bundle_sha256, evidence_validation, memory_bundle_sha256, memory_validation, readiness_assessment_sha256, readiness_validation, numeric_snapshot_sha256, numeric_validation, identity_assessment_sha256, identity_validation
-             FROM tasks ORDER BY updated_at DESC",
+                    instrument_name, queued_at, queue_order, created_at, updated_at, decision, stats, agent_statuses, report_sections, error, origin, output_quality, evidence_bundle_sha256, evidence_validation, memory_bundle_sha256, memory_validation, readiness_assessment_sha256, readiness_validation, numeric_snapshot_sha256, numeric_validation, identity_assessment_sha256, identity_validation, refresh_data
+             FROM tasks WHERE (?1 IS NULL OR id = ?1) ORDER BY updated_at DESC",
         )
         .map_err(|error| error.to_string())?;
     let rows = stmt
-        .query_map([], |row| {
+        .query_map(params![task_id], |row| {
             let task_id: String = row.get(0)?;
             let report_sections = load_report_sections(conn, &task_id)?;
             let report_versions = load_report_versions(conn, &task_id)?;
@@ -1270,6 +1318,7 @@ fn load_tasks_from_conn(conn: &Connection) -> Result<Vec<AnalysisTaskRecord>, St
                 instrument_name: row.get(8)?,
                 queued_at: row.get(9)?,
                 queue_order: row.get(10)?,
+                refresh_data: row.get(30)?,
                 created_at: row.get(11)?,
                 updated_at: row.get(12)?,
                 decision: row.get(13)?,
@@ -2175,8 +2224,17 @@ fn validate_task_input(task: &AnalysisTaskRecord) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
 fn upsert_task(conn: &Connection, task: &AnalysisTaskRecord) -> Result<(), String> {
     validate_task_input(task)?;
+    write_validated_task(conn, task, 0)
+}
+
+fn write_validated_task(
+    conn: &Connection,
+    task: &AnalysisTaskRecord,
+    unchanged_versions: usize,
+) -> Result<(), String> {
     let evidence_hash = task
         .evidence_bundle
         .as_ref()
@@ -2239,8 +2297,8 @@ fn upsert_task(conn: &Connection, task: &AnalysisTaskRecord) -> Result<(), Strin
     conn.execute(
         "INSERT INTO tasks (
             id, origin, ticker, instrument_name, analysis_date, asset_type, research_depth, analysts, output_language, status,
-            queued_at, queue_order, created_at, updated_at, decision, stats, agent_statuses, report_sections, error, output_quality, evidence_bundle_sha256, evidence_validation, memory_bundle_sha256, memory_validation, readiness_assessment_sha256, readiness_validation, numeric_snapshot_sha256, numeric_validation, identity_assessment_sha256, identity_validation
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)
+            queued_at, queue_order, created_at, updated_at, decision, stats, agent_statuses, report_sections, error, output_quality, evidence_bundle_sha256, evidence_validation, memory_bundle_sha256, memory_validation, readiness_assessment_sha256, readiness_validation, numeric_snapshot_sha256, numeric_validation, identity_assessment_sha256, identity_validation, refresh_data
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)
          ON CONFLICT(id) DO UPDATE SET
             origin = excluded.origin,
             ticker = excluded.ticker,
@@ -2269,7 +2327,8 @@ fn upsert_task(conn: &Connection, task: &AnalysisTaskRecord) -> Result<(), Strin
             numeric_snapshot_sha256 = excluded.numeric_snapshot_sha256,
             numeric_validation = excluded.numeric_validation,
             identity_assessment_sha256 = excluded.identity_assessment_sha256,
-            identity_validation = excluded.identity_validation",
+            identity_validation = excluded.identity_validation,
+            refresh_data = excluded.refresh_data",
         params![
             task.id,
             task.origin,
@@ -2301,6 +2360,7 @@ fn upsert_task(conn: &Connection, task: &AnalysisTaskRecord) -> Result<(), Strin
             task.numeric_validation.as_ref().map(json_string).transpose()?,
             identity_hash,
             task.identity_validation.as_ref().map(json_string).transpose()?,
+            task.refresh_data,
         ],
     )
     .map_err(|error| error.to_string())?;
@@ -2358,7 +2418,7 @@ fn upsert_task(conn: &Connection, task: &AnalysisTaskRecord) -> Result<(), Strin
     }
 
     if let Value::Array(versions) = &task.report_versions {
-        for version in versions {
+        for version in versions.iter().skip(unchanged_versions) {
             let mut version = normalize_report_version_quality(version.clone());
             let identity_receipt = version
                 .as_object_mut()
@@ -2556,23 +2616,11 @@ fn mark_legacy_secret_status(settings: &mut StoredSettings, value: &Value) {
     }
 }
 
-pub(crate) fn hydrate_secret_status_metadata_in_environment(
-    environment: &ApplicationEnvironment,
-    settings: &mut StoredSettings,
-    value: &Value,
-) -> bool {
-    let mut changed = false;
-    if value.get("providerConfigured").is_none() {
-        settings.provider_configured = secrets::provider_secret_id(&settings.llm_provider)
-            .is_ok_and(|secret_id| environment.credential_metadata(&secret_id));
-        changed = true;
-    }
-    if value.get("alphaVantageConfigured").is_none() {
-        settings.alpha_vantage_configured =
-            environment.credential_metadata(secrets::ALPHA_VANTAGE_SECRET_ID);
-        changed = true;
-    }
-    changed
+fn refresh_credential_status(environment: &ApplicationEnvironment, settings: &mut StoredSettings) {
+    settings.provider_configured = secrets::provider_secret_id(&settings.llm_provider)
+        .is_ok_and(|secret_id| environment.credential_metadata(&secret_id));
+    settings.alpha_vantage_configured =
+        environment.credential_metadata(secrets::ALPHA_VANTAGE_SECRET_ID);
 }
 
 fn migrate_legacy_secrets(app: &AppHandle, value: &Value, provider: &str) -> Result<(), String> {
@@ -2750,7 +2798,7 @@ mod tests {
     }
 
     #[test]
-    fn successful_legacy_migration_writes_both_system_credentials() {
+    fn successful_legacy_migration_writes_both_credentials() {
         let store = FakeCredentialStore::default();
         write_migrated_secrets(
             &store,

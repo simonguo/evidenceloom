@@ -240,7 +240,9 @@ class TradingAgentsGraph:
         self.log_states_dict = {}  # date to full state dict
 
         # Set up the graph: keep the workflow for recompilation with a checkpointer.
-        self.workflow = self.graph_setup.setup_graph(self.selected_analysts)
+        self.workflow = self.graph_setup.setup_graph(
+            self.selected_analysts, full_research=self.config.get("refresh_market_data") is True
+        )
         self.graph = self.workflow.compile()
         self._checkpointer_ctx = None
         self._resuming = False
@@ -582,6 +584,7 @@ class TradingAgentsGraph:
                 research_calendar_date=local_start.date().isoformat(),
                 host_utc_offset=host_utc_offset,
                 max_tool_rounds=self.config.get("max_tool_rounds", 20),
+                policy_version="research-readiness-v2",
             )
             evaluation_plan = make_target_evaluation_plan(
                 analysis_date=trade_date,

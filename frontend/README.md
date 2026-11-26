@@ -24,7 +24,7 @@ npm is the only supported frontend package manager; `package-lock.json` is autho
 
 Public settings and task history may be stored in localStorage in web-development mode. `apiKey` and `alphaVantageApiKey` are always removed before persistence.
 
-In Tauri, public settings and tasks use SQLite. API keys are written through dedicated Tauri commands to macOS Keychain or Windows Credential Manager. Snapshot, analysis, diagnostics, chart, and resolver payloads never return or transmit stored secret values to the WebView.
+In Tauri, public settings and tasks use SQLite. Dedicated Tauri commands encrypt API keys in the application data directory. Snapshot, analysis, diagnostics, chart, and resolver payloads never return or transmit stored secret values to the WebView.
 
 ## Structure
 

@@ -68,7 +68,7 @@ impl JournalBackend for OwnedBackend {
         sql::terminal_observed(&self.conn.lock().unwrap(), journal_id)
     }
     fn interrupt_prior_epochs(&self, current_epoch: &str) -> Result<(), RecoveryError> {
-        sql::interrupt_prior_epochs(&self.conn.lock().unwrap(), current_epoch)
+        sql::interrupt_prior_epochs(&self.conn.lock().unwrap(), current_epoch, None)
     }
     fn bootstrap(&self) -> Result<SqlRecoveryCut, RecoveryError> {
         sql::bootstrap(&self.conn.lock().unwrap_or_else(|e| e.into_inner()))
@@ -344,6 +344,14 @@ impl Harness {
             .is_some());
     }
     fn start(&self, receipt: &AdmissionReceipt, mode: &str) -> OutcomeReply<StartReceipt> {
+        self.start_with_wake(receipt, mode, Arc::new(|_| {}))
+    }
+    fn start_with_wake(
+        &self,
+        receipt: &AdmissionReceipt,
+        mode: &str,
+        wake: WakeSink,
+    ) -> OutcomeReply<StartReceipt> {
         let packet=parser::parse(&json!({"recoveryProtocolVersion":1,"requestId":format!("start-{}",receipt.origin.run_id),"origin":receipt.origin,"journalId":receipt.journal_id,"binding":receipt.binding,"headerDigest":receipt.header_digest}).to_string()).unwrap();
         let mut input = self.admission("input-only").request.context["input"].clone();
         for (k, v) in self.admission("input-settings").request.context["requestedSettings"]
@@ -356,19 +364,14 @@ impl Harness {
         let mode = mode.to_owned();
         let command_harness = self;
         self.coordinator
-            .start(
-                packet,
-                input,
-                Arc::new(|_| {}),
-                move |execution, publisher, input| {
-                    let command = command_harness.command(&publisher, &mode)?;
-                    let worker = thread::spawn(move || {
-                        run_owned_worker(execution, publisher, command, input.to_string())
-                    });
-                    workers.lock().unwrap().push(worker);
-                    Ok(())
-                },
-            )
+            .start(packet, input, wake, move |execution, publisher, input| {
+                let command = command_harness.command(&publisher, &mode)?;
+                let worker = thread::spawn(move || {
+                    run_owned_worker(execution, publisher, command, input.to_string())
+                });
+                workers.lock().unwrap().push(worker);
+                Ok(())
+            })
             .unwrap()
     }
     fn join_workers(&self) -> bool {
@@ -420,6 +423,30 @@ impl Drop for Harness {
         }
         let _ = self.join_workers();
     }
+}
+
+#[test]
+fn analysis_recovery_successful_worker_waits_for_slow_journal_reader() {
+    let harness = Harness::new();
+    let receipt = harness.reserve("slow-final-output");
+    harness.reset(&receipt);
+    let wake = Arc::new(|notice: WakeNotice| {
+        if notice.latest_seq == "2" {
+            // Simulate a reader still publishing the final output after the
+            // child has exited and the ordinary cleanup deadline has elapsed.
+            thread::sleep(crate::analysis_execution::CLEANUP_TIMEOUT + Duration::from_secs(1));
+        }
+    });
+    assert!(harness
+        .start_with_wake(&receipt, "safe", wake)
+        .receipt
+        .is_some());
+    assert!(harness.join_workers());
+
+    let page = harness.read(&receipt, "1");
+    assert_eq!(page.summary.worker_outcome.as_deref(), Some("succeeded"));
+    assert_eq!(page.summary.cleanup_state, "confirmed");
+    assert!(page.summary.sealed_through_seq.is_some());
 }
 
 #[test]
@@ -1068,7 +1095,6 @@ struct ControlledBackend {
     record_control_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     bootstrap_calls: std::sync::atomic::AtomicUsize,
     bootstrap_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 impl ControlledBackend {
     fn new(inner: Arc<OwnedBackend>) -> Self {
@@ -1082,7 +1108,6 @@ impl ControlledBackend {
             record_control_hook: Mutex::new(None),
             bootstrap_calls: std::sync::atomic::AtomicUsize::new(0),
             bootstrap_hook: Mutex::new(None),
-            hook: Mutex::new(None),
         }
     }
 }
@@ -1099,12 +1124,7 @@ impl JournalBackend for ControlledBackend {
         if let Some(hook) = hook {
             hook();
         }
-        let n = self.bootstrap_calls.fetch_add(1, Ordering::SeqCst) + 1;
-        if n == 3 {
-            if let Some(hook) = self.hook.lock().unwrap().take() {
-                hook();
-            }
-        }
+        self.bootstrap_calls.fetch_add(1, Ordering::SeqCst);
         Ok(cut)
     }
     fn current(&self, journal_id: &str) -> Result<SqlCurrent, RecoveryError> {
@@ -1282,7 +1302,7 @@ fn analysis_recovery_snapshot_retries_real_removal_aba_and_returns_the_winning_s
         .unwrap();
     let deleting = coordinator.clone();
     let owned = backend.clone();
-    *controlled.hook.lock().unwrap() = Some(Box::new(move || {
+    *controlled.bootstrap_hook.lock().unwrap() = Some(Box::new(move || {
         let _permit = deleting.removal_permit(Some("fiction")).unwrap();
         let conn = owned.conn.lock().unwrap();
         let authority = task_mutation::current(&conn).unwrap();
@@ -1294,9 +1314,118 @@ fn analysis_recovery_snapshot_retries_real_removal_aba_and_returns_the_winning_s
     assert!(cut.tasks.is_empty());
     assert_eq!(cut.storage.heads[0].state, "tombstone");
     assert!(
-        controlled.bootstrap_calls.load(Ordering::SeqCst) >= 4,
+        controlled.bootstrap_calls.load(Ordering::SeqCst) >= 3,
         "old SQL cut must be retried after exact removal revision ABA"
     );
+}
+
+#[test]
+fn analysis_recovery_restarts_and_saves_sealed_output_without_a_worker() {
+    let harness = Harness::new();
+    let receipt = harness.reserve("sealed-prior-epoch");
+    harness.reset(&receipt);
+    assert!(harness.start(&receipt, "safe").receipt.is_some());
+    assert!(harness.join_workers());
+    let page = harness.read(&receipt, "1");
+    let completion = page
+        .rows
+        .iter()
+        .find(|row| row.payload["event"]["type"] == "completed")
+        .unwrap();
+    let current = harness.backend.current(&receipt.journal_id).unwrap();
+    let mut task = serde_json::to_value(current.task.unwrap()).unwrap();
+    task["status"] = "completed".into();
+    task["updatedAt"] = page.rows.last().unwrap().seed.updated_at.clone().into();
+    task["reportSections"] = completion.payload["event"]["reportSections"].clone();
+    task["reportVersions"] = json!([{
+        "id":completion.seed.completion_version_id,
+        "runId":page.header.context["originalRunContext"]["runId"],
+        "versionNumber":1,
+        "createdAt":completion.observed_at,
+        "legacy":false,
+        "task":page.header.context["originalTaskSnapshot"],
+        "run":null,
+        "decision":"",
+        "stats":task["stats"],
+        "reportSections":task["reportSections"],
+        "evaluationReviews":[],
+        "numericReviews":[]
+    }]);
+    let packet = parser::parse(
+        &json!({
+            "recoveryProtocolVersion":1,"requestId":"replay-completed-prior-epoch",
+            "journalId":receipt.journal_id,"origin":receipt.origin,"binding":receipt.binding,
+            "expectedHead":current.head,"expectedAppliedSeq":page.after_seq,
+            "throughSeq":page.last_seq,"rangeDigest":page.range_proof.unwrap().digest,
+            "projection":{"task":task}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let restarted = Arc::new(Coordinator::new(Arc::new(Registry::default())));
+    restarted
+        .initialize(harness.backend.clone(), "b".repeat(64))
+        .unwrap();
+    assert!(restarted.snapshot().unwrap().journals[0].can_replay_sealed_result());
+    assert!(restarted.observe().owner.is_none());
+    let outcome = restarted.project(packet).unwrap();
+    assert!(outcome.receipt.is_some(), "{:?}", outcome.rejection);
+    let snapshot = restarted.snapshot().unwrap();
+    assert_eq!(snapshot.journals[0].history_state, "historical");
+    assert_eq!(snapshot.journals[0].result_state, "projected");
+    assert_eq!(snapshot.runtime.journal_gate, "ready");
+    assert!(snapshot.runtime.owner.is_none());
+}
+
+#[test]
+fn analysis_recovery_restarts_and_settles_sealed_reservation_expiry() {
+    let harness = Harness::new();
+    let receipt = harness.reserve("expired-prior-epoch");
+    harness.reset(&receipt);
+    let run = harness
+        .coordinator
+        .exact_session(&receipt.origin, &receipt.journal_id)
+        .unwrap();
+    let code = "analysis_reservation_expired";
+    harness.coordinator.mark_cancel(&run);
+    harness
+        .coordinator
+        .finish_prestart(&run, Arc::new(|_| {}), Some(code))
+        .unwrap();
+    let page = harness.read(&receipt, "1");
+    let terminal = page.rows.last().unwrap();
+    let message = RecoveryError::fixed(code).message;
+    let current = harness.backend.current(&receipt.journal_id).unwrap();
+    let mut task = serde_json::to_value(current.task.unwrap()).unwrap();
+    task["status"] = "error".into();
+    task["error"] = message.clone().into();
+    task["updatedAt"] = terminal.seed.updated_at.clone().into();
+    task["logs"] = json!([{
+        "id": terminal.seed.log_id, "type": "error", "message": message,
+        "timestamp": terminal.seed.log_timestamp
+    }]);
+    let packet = parser::parse(
+        &json!({
+            "recoveryProtocolVersion":1,"requestId":"replay-expiry",
+            "journalId":receipt.journal_id,"origin":receipt.origin,"binding":receipt.binding,
+            "expectedHead":current.head,"expectedAppliedSeq":page.after_seq,
+            "throughSeq":page.last_seq,"rangeDigest":page.range_proof.unwrap().digest,
+            "projection":{"task":task}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let restarted = Arc::new(Coordinator::new(Arc::new(Registry::default())));
+    restarted
+        .initialize(harness.backend.clone(), "b".repeat(64))
+        .unwrap();
+    let result = restarted.project(packet).unwrap();
+    assert!(result.receipt.is_some(), "{:?}", result.rejection);
+    let snapshot = restarted.snapshot().unwrap();
+    assert_eq!(snapshot.runtime.journal_gate, "ready");
+    assert!(snapshot.runtime.owner.is_none());
+    assert_eq!(snapshot.tasks[0]["status"], "error");
+    assert_eq!(snapshot.tasks[0]["reportVersions"], json!([]));
 }
 
 #[test]

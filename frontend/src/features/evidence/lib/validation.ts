@@ -3,7 +3,7 @@ import type { EvidenceBundle, EvidenceInvalidReason, EvidenceValidation, JsonVal
 
 const hashPattern = /^[a-f0-9]{64}$/;
 const idPattern = /^ev-[a-f0-9]{32}$/;
-const providers = ["yfinance", "eastmoney", "tencent", "alpha_vantage", "akshare", "stocktwits", "reddit", "local_calculation", "unknown"];
+const providers = ["yfinance", "eastmoney", "deepseek", "tencent", "alpha_vantage", "akshare", "stocktwits", "reddit", "local_calculation", "unknown"];
 const statuses = ["available", "partial", "empty", "unavailable", "withheld"];
 const tools = ["get_stock_data", "get_indicators", "get_fundamentals", "get_balance_sheet", "get_cashflow", "get_income_statement", "get_news", "get_global_news", "get_insider_transactions", "get_market_data_snapshot", "get_verified_market_snapshot", "fetch_stocktwits_messages", "fetch_reddit_posts", "fetch_china_sentiment_sources", "resolve_instrument_context"];
 const parameters = ["ticker", "symbol", "instrument", "trade_date", "curr_date", "start_date", "end_date", "indicator", "look_back_days", "lookback_days", "limit", "limit_per_sub", "subreddits", "queries", "freq", "interval", "time_period", "series_type"];
@@ -14,7 +14,7 @@ const bundleKeys = ["schema_version", "run_id", "instrument", "analysis_date", "
 const recordKeys = ["id", "analyst", "tool", "instrument", "parameters", "status", "fetched_at", "output_sha256", "sources", "attempts"];
 const sourceKeys = ["provider", "url", "observed_window", "publication_dates", "historical_availability", "units", "adjustments", "transformations", "data_sha256"];
 const forbiddenKeys = /^(?:api.?key|authorization|cookies?|headers?|credentials?|secrets?|password|access.?token|refresh.?token|raw|raw_response|exception|error|traceback|endpoint|base.?url|backend.?url|project.?root|storage.?dir|python.?path)$/i;
-const unsafeText = /(?:Bearer\s+[\w.-]+|(?:sk|hy|ghp|github_pat)[-_][A-Za-z0-9_-]{16,}|\/(?:Users|home|tmp|private|var\/folders)\/|[A-Za-z]:\\|(?:api[_ -]?key|access[_ -]?token|authorization|password|secret)\s*[:=]\s*[^\s["{}]+)/i;
+const unsafeText = /(?:Bearer\s+[\w.-]+|\b(?:sk|hy|ghp|github_pat)[-_][A-Za-z0-9_-]{16,}|\/(?:Users|home|tmp|private|var\/folders)\/|[A-Za-z]:\\|(?:api[_ -]?key|access[_ -]?token|authorization|password|secret)\s*[:=]\s*[^\s["{}]+)/i;
 
 export class EvidenceError extends Error {
   constructor(public readonly reason: EvidenceInvalidReason) { super(`Evidence validation failed: ${reason}`); }

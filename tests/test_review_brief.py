@@ -200,6 +200,32 @@ def test_duplicate_market_failures_are_not_repeated_as_indicator_failures(tmp_pa
     assert "未获取到该项研究资料" in text
 
 
+def test_review_reports_a_checked_market_observation_while_news_is_missing(tmp_path):
+    evidence, policy = fictional_bundle(tmp_path, selected=("market", "news"))
+    assessment = assess_readiness(evidence, policy)
+    text = withheld_decision(assessment, evidence=evidence, output_language="zh")
+    assert not assessment["recommendation_allowed"]
+    assert "已确认的行情观察" in text
+    assert "日线为 2026-01-08" in text
+    assert "收盘值高于本轮计算的同日 50 日均线" in text
+    assert "新闻" in text
+    assert f"[E:{evidence['records'][0]['id']}]" in text
+    validate_readiness(assessment, evidence, rating="REVIEW", final_text=text)
+    unsafe = withheld_decision(
+        assessment, evidence=evidence, unsafe_requests=["unsafe"], output_language="zh"
+    )
+    assert "已确认的行情观察" not in unsafe
+
+
+def test_review_does_not_promote_unconfirmed_historical_price_as_a_current_finding(tmp_path):
+    evidence, policy = fictional_bundle(tmp_path, historical=True)
+    text = withheld_decision(
+        assess_readiness(evidence, policy), evidence=evidence, output_language="zh"
+    )
+    assert "已确认的行情观察" not in text
+    assert extract_rating(text) == "REVIEW"
+
+
 def test_known_failure_reasons_all_have_plain_language_descriptions():
     assert set(REASON_LABELS) == REASONS
     for reason in REASONS:

@@ -7,6 +7,7 @@ import { AnalysisCleanupError } from "@/lib/desktop-analysis";
 import { createTranslator } from "@/lib/i18n";
 import type { RuntimeAdapter } from "@/lib/runtime";
 import type { AnalysisEvent, AnalysisTask } from "@/lib/types";
+import { ensureLegacyReportVersion } from "@/features/report-export/lib/versioning";
 import { TaskQueuePanel } from "./TaskQueuePanel";
 import { useTaskQueueController } from "./useTaskQueueController";
 
@@ -43,13 +44,33 @@ describe("queue cleanup acknowledgement and retry controls", () => {
     vi.stubGlobal("crypto", webcrypto); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     initial = [queued("owned-first", 1), queued("owned-second", 2)]; runs = new Map(); handlers = new Map();
     events.mockReset(); notice.mockReset(); persist.mockReset();
-    storageReady = true; admissionReady = true; blockedQueueNotice = undefined;
+    storageReady = true; admissionReady = true; blockedQueueNotice = undefined; settings.checkpointEnabled = false;
     adapter = { runAnalysis: vi.fn((id, _payload, callback) => {
       const run = deferred(); runs.set(id, run); handlers.set(id, callback); return run.promise;
     }), stopAnalysis: vi.fn().mockResolvedValue(undefined) } as unknown as RuntimeAdapter;
     container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   });
-  afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it("runs a historical task with the latest local date after waiting overnight and preserves history", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 25, 23, 59));
+    settings.checkpointEnabled = true;
+    const previous = ensureLegacyReportVersion({ ...queued("owned-second", 2), status: "completed", decision: "HOLD", reportSections: { final_trade_decision: "Historical conclusion" } });
+    initial = [initial[0], previous];
+    await mount();
+    await act(async () => expect(queue.queueTask(previous.id, previous, "latest")).toBe(true));
+
+    expect(tasks[1]).toMatchObject({ status: "queued", analysisDate: "2026-11-25", refreshData: true });
+    expect(tasks[1].reportVersions).toEqual(previous.reportVersions);
+    expect(vi.mocked(adapter.runAnalysis).mock.calls[0][1]).toMatchObject({ analysisDate: "2026-08-01", checkpointEnabled: true });
+
+    vi.setSystemTime(new Date(2026, 10, 26, 0, 1));
+    await act(async () => { handlers.get("owned-first")!({ type: "completed" }); runs.get("owned-first")!.resolve(); });
+    expect(adapter.runAnalysis).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(adapter.runAnalysis).mock.calls[1][1]).toMatchObject({ analysisDate: "2026-11-26", refreshData: true, checkpointEnabled: false });
+    expect(tasks[1].reportVersions[0].task.analysisDate).toBe("2026-08-01");
+  });
 
   it.each([undefined, "Confirm analysis state before retrying."])("explains a blocked requeue without changing the failed task (%s)", async (reason) => {
     initial = [{ ...queued("owned-first", 1), status: "error", error: "Previous model request failed." }];

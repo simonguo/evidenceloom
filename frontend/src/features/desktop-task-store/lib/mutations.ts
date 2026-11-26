@@ -1,7 +1,7 @@
 import type { AnalysisTask, ReportVersion } from "@/lib/types";
 import type { CollectionToken, MutationOutcome, MutationTransport, ReviewAction, RunOwner, StorageAuthority, StorageError, TaskAction, TaskHead, TaskMutationRequest, TaskStoreState } from "../types";
 import { detached, definitiveErrors, readReply, readSnapshotStorage, readStorageError, sameCollection, sameHead, validateRequest } from "./protocol";
-import { shareFrozenReportHistory } from "./shared-report-history";
+import { captureTaskWithHistory } from "./shared-report-history";
 
 type Owner = { id: string; collection: CollectionToken; birth: object; alive: boolean; deleting: boolean; blocked: boolean; tail: Node; published: number; runs: Set<Run> };
 type Node = { owner?: Owner; collection: CollectionToken; serial: number; parent?: Node; head?: TaskHead;
@@ -99,7 +99,7 @@ export class DesktopTaskMutations {
     // Every owned task projection is already deeply frozen and detached from
     // caller input. Preserve that protection without cloning it again here.
     const projection = parent.projection.then(async (original) =>
-      shareFrozenReportHistory(original, detached(await transform(original))));
+      captureTaskWithHistory(original, await transform(original)));
     const node = this.node("update", parent.collection, projection); node.parent = parent; node.owner = owner;
     if (owner.tail === parent) owner.tail = node;
     owner.runs.forEach((run) => { if (run.active && run.tail === parent) run.tail = node; });
@@ -142,7 +142,7 @@ export class DesktopTaskMutations {
     if (tail.operation !== "snapshot" && (!tail.outcome || tail.outcome.kind === "unknown")) return;
     this.observe(authority);
     if (!this.valid(original) || !sameHead(head, this.authority?.heads.find((item) => item.taskId === owner.id))) return;
-    const node = this.node("snapshot", authority.collection, Promise.resolve(detached(task)));
+    const node = this.node("snapshot", authority.collection, Promise.resolve(captureTaskWithHistory(task, task)));
     node.owner = owner; node.head = detached(head); owner.tail = node; owner.published = node.serial; owner.blocked = false;
     this.pending.forEach((pending) => { if (pending.owner === owner && pending.outcome && pending.outcome.kind !== "unknown") this.pending.delete(pending); });
     owner.runs.forEach((run) => { if (run.active) run.tail = node; }); this.bindings.set(task, node); this.refreshState(); return this.action(node);

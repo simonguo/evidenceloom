@@ -113,6 +113,7 @@ it("gives the workspace one explicit start route and five compact semantic count
   for (const language of ["en", "zh"] as const) {
     await act(async () => root.render(createElement(ResearchWorkspaceHeader, { language, summary })));
     expect(container.querySelector('a[href="/tasks/new"]')?.textContent).toContain(language === "en" ? "Start research" : "开始研究");
+    expect([...container.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["/tasks/new"]);
     expect(container.querySelector("h1")?.textContent).toBe(language === "en" ? "Research workspace" : "投研工作台");
     expect([...container.querySelectorAll("dl dd")].map(element => element.textContent)).toEqual(["4", "2", "1", "1", "0"]);
   }

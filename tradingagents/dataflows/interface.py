@@ -9,6 +9,8 @@ from .y_finance import (
     get_insider_transactions as get_yfinance_insider_transactions,
 )
 from .eastmoney import get_stock_data as get_eastmoney_stock
+from .china_sentiment import is_a_share_symbol
+from .china_stock_news import get_news_deepseek, get_news_eastmoney
 from .yfinance_news import get_news_yfinance, get_global_news_yfinance
 from .alpha_vantage import (
     get_stock as get_alpha_vantage_stock,
@@ -35,6 +37,8 @@ from .errors import (
     UnavailableData,
 )
 from .evidence_utils import attempt_count
+from .symbol_utils import is_a_share_symbol as supports_a_share_fundamentals
+from .symbol_utils import normalize_symbol
 import logging
 import time
 
@@ -113,6 +117,8 @@ VENDOR_METHODS = {
     "get_news": {
         "alpha_vantage": get_alpha_vantage_news,
         "yfinance": get_news_yfinance,
+        "eastmoney": get_news_eastmoney,
+        "deepseek": get_news_deepseek,
     },
     "get_global_news": {
         "yfinance": get_global_news_yfinance,
@@ -226,8 +232,16 @@ def _route_to_vendor(method: str, *args, **kwargs):
         raise ValueError(f"Method '{method}' not supported")
     available = VENDOR_METHODS[method]
     configured = [v.strip() for v in get_vendor(category, method).split(",") if v.strip()]
+    ticker = args[0] if args else kwargs.get("ticker")
+    a_share = isinstance(ticker, str) and is_a_share_symbol(ticker)
+    local_news = method == "get_news" and a_share
+    tool_override = method in get_config().get("tool_vendors", {})
     if not configured or configured == ["default"]:
-        chain = list(available)
+        chain = [
+            vendor
+            for vendor in available
+            if method != "get_news" or vendor not in {"eastmoney", "deepseek"}
+        ]
     else:
         unknown = [v for v in configured if v not in available]
         if unknown:
@@ -236,6 +250,23 @@ def _route_to_vendor(method: str, *args, **kwargs):
                 f"Available: {list(available)}."
             )
         chain = list(dict.fromkeys(configured))
+    if (
+        local_news
+        and not tool_override
+        and configured in ([], ["default"], ["yfinance"])
+    ):
+        # Existing desktop installations store Yahoo as their category default.
+        # Use the local feed for A-shares and retain explicit tool-level routing.
+        chain = ["eastmoney", "yfinance", "deepseek"]
+    if (
+        category == "fundamental_data"
+        and isinstance(ticker, str)
+        and not supports_a_share_fundamentals(normalize_symbol(ticker))
+        and not tool_override
+        and len(chain) > 1
+    ):
+        # AkShare's financial adapters in this project accept A-share tickers only.
+        chain = [vendor for vendor in chain if vendor != "akshare"]
 
     last_no_data = None
     last_unavailable = None
@@ -259,7 +290,11 @@ def _route_to_vendor(method: str, *args, **kwargs):
                 last_unavailable = VendorUnavailableError("Adapter returned unavailable data")
                 unavailable_notice = result
                 continue
-            record_attempt(_attempt_status(result))
+            status = _attempt_status(result)
+            record_attempt(status)
+            if local_news and status == "empty" and vendor != chain[-1]:
+                last_unavailable = VendorUnavailableError("No usable company news from this feed")
+                continue
             return result
         except VendorNotConfiguredError as exc:
             record_attempt("not_configured")

@@ -144,7 +144,9 @@ class GraphSetup:
         self.analyst_concurrency_limit = analyst_concurrency_limit
         self.max_tool_rounds = max_tool_rounds
 
-    def setup_graph(self, selected_analysts=("market", "social", "news", "fundamentals")):
+    def setup_graph(
+        self, selected_analysts=("market", "social", "news", "fundamentals"), *, full_research=False
+    ):
         """Set up and compile the agent workflow graph.
 
         Args:
@@ -202,7 +204,7 @@ class GraphSetup:
                 assessment
                 and state.get("research_readiness_policy")
                 and state.get("evidence_bundle")
-                and assessment["recommendation_allowed"]
+                and (full_research or assessment["recommendation_allowed"])
                 and not unsafe_effective_request_ids(state["evidence_bundle"])
             ):
                 return "Bull Researcher"
@@ -233,6 +235,7 @@ class GraphSetup:
                     assessment,
                     output_language=get_config().get("output_language", "English"),
                     unsafe_requests=unsafe_requests,
+                    evidence=evidence,
                 )
                 result = {
                     "final_rating": "REVIEW",

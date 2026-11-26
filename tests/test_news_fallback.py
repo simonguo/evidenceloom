@@ -142,3 +142,17 @@ def test_later_empty_source_does_not_turn_failure_into_an_absence(monkeypatch):
     )
     with run_config({"tool_vendors": {"get_news": "yfinance,alpha_vantage"}}):
         assert interface.route_to_vendor("get_news", "FICT", "2024-01-01", "2024-01-02") == notice
+
+
+def test_fundamentals_skip_mainland_only_vendor_for_hong_kong_but_keep_beijing(monkeypatch):
+    akshare = Mock(return_value="Mainland fundamentals")
+    yahoo = Mock(return_value="Hong Kong fundamentals")
+    monkeypatch.setitem(
+        interface.VENDOR_METHODS, "get_fundamentals", {"akshare": akshare, "yfinance": yahoo}
+    )
+    day = "2024-01-02"
+    with run_config({"data_vendors": {"fundamental_data": "akshare,yfinance"}}):
+        assert interface.route_to_vendor("get_fundamentals", "1810.HK", day) == "Hong Kong fundamentals"
+        assert interface.route_to_vendor("get_fundamentals", "430047.BJ", day) == "Mainland fundamentals"
+    akshare.assert_called_once_with("430047.BJ", day)
+    yahoo.assert_called_once_with("1810.HK", day)

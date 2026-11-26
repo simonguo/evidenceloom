@@ -21,6 +21,21 @@ function receiptFindings(record: EvidenceRecord): Finding[] {
     case "partial": return [["partial", "partial_observations"]];
   }
 }
+function sourceFindings(records: EvidenceRecord[], evidence: EvidenceBundle): Finding[] {
+  if (!records.length) return [["missing", "missing_selected_source"]];
+  const findings = records.flatMap(receiptFindings);
+  if (!records.some((record) => record.status === "available" && observedSources(record, evidence).length)
+    || records.some((record) => record.status === "available" && !observedSources(record, evidence).length)) {
+    findings.push(["unknown", "unknown_source_provenance"]);
+  }
+  return findings;
+}
+
+const companyTools = {
+  news: ["get_news"],
+  fundamentals: ["get_fundamentals", "get_income_statement", "get_balance_sheet", "get_cashflow"],
+};
+
 export function deriveChecks(evidence: EvidenceBundle, policy: ResearchReadinessPolicy): InputCheck[] {
   const records = [...evidence.records].sort((a, b) => a.id.localeCompare(b.id));
   const temporal: Finding[] = policy.temporal_mode !== "same_host_date" ? [["unknown", policy.temporal_mode === "historical_date_only" ? "historical_availability_unknown" : "future_analysis_date"]]
@@ -55,12 +70,32 @@ export function deriveChecks(evidence: EvidenceBundle, policy: ResearchReadiness
   }
   if (bases.size > 1) marketFindings.push(["unknown", "price_basis_conflict"]);
   checks.push(check("market_verification", true, market, marketFindings), check("indicator_warmup", true, market, [...marketFindings, ...indicatorFindings]));
+  const v2 = policy.policy_version === "research-readiness-v2";
+  const supplemental: EvidenceRecord[] = [];
   for (const analyst of policy.selected_analysts) {
-    const selected = records.filter((record) => record.analyst === analyst); const findings = selected.flatMap(receiptFindings);
-    if (!selected.length) findings.push(["missing", "missing_selected_source"]);
-    else if (!selected.some((record) => record.status === "available" && observedSources(record, evidence).length)) findings.push(["unknown", "unknown_source_provenance"]);
-    for (const record of selected) if (record.status === "available" && !observedSources(record, evidence).length) findings.push(["unknown", "unknown_source_provenance"]);
-    checks.push(check(`selected_sources.${analyst}`, true, selected, findings));
+    const selected = records.filter((record) => record.analyst === analyst);
+    let candidates = v2 && analyst === "market" ? market : selected;
+    let findings: Finding[];
+    if (v2 && (analyst === "news" || analyst === "fundamentals")) {
+      candidates = selected.filter((record) => record.parameters.ticker === evidence.instrument && companyTools[analyst].includes(record.tool));
+      const usable = candidates.filter((record) => (record.status === "available" || record.status === "partial")
+        && observedSources(record, evidence).some((source) => analyst !== "news" || source.publication_dates?.length));
+      if (usable.length) {
+        supplemental.push(...selected.filter((record) => record.status !== "available" || !observedSources(record, evidence).length));
+        candidates = usable;
+        findings = [];
+      } else {
+        findings = sourceFindings(candidates, evidence);
+        if (candidates.length) findings.push(["unknown", "unknown_source_provenance"]);
+      }
+    } else {
+      findings = sourceFindings(candidates, evidence);
+    }
+    const key = `selected_sources.${analyst}`;
+    checks.push(check(key, policy.required_checks.includes(key), candidates, findings));
+  }
+  if (v2) {
+    checks.push(check("supplemental_source_coverage", false, supplemental, supplemental.flatMap((record) => sourceFindings([record], evidence))));
   }
   checks.push(check("price_vintage", false, market, [["unknown", "unknown_price_vintage"]]), check("exchange_calendar_coverage", false, market, [["unknown", "unknown_exchange_calendar"]]));
   return checks;

@@ -83,3 +83,38 @@ fn analysis_recovery_publication_matrix_is_not_just_an_enum_check() {
     let bad = json!({"sourceType":"completed","channels":[{"channel":"reportSections","reason":"unsafe_content"}],"outcome":"optional_unavailable","code":"analysis_publication_unavailable","safeAnalysis":{"type":"completed"}});
     assert!(validate_payload("publication_unavailable", &bad).is_err());
 }
+
+#[test]
+fn completed_run_settings_accept_the_frozen_manifest_without_leaking_secret_fields() {
+    let digest = "a".repeat(64);
+    let raw = json!({
+        "type": "completed",
+        "decision": "REVIEW",
+        "runSettings": {
+            "trade_date": "2026-11-25",
+            "asset_type": "stock",
+            "analysts": ["market", "fundamentals"],
+            "code_sha256": digest,
+            "prompt_templates_sha256": digest,
+            "memory_input_sha256": digest,
+            "memory_target_binding_sha256": digest,
+            "research_readiness_policy_sha256": digest,
+            "effective_request_identity_policy_sha256": digest,
+            "instrument_identity_context_sha256": digest,
+            "model_context_sha256": digest,
+            "temperature": null,
+            "max_tokens": null,
+        },
+    });
+    let inventory = SecretInventory::default();
+    let event = prepare_event(&raw, &inventory);
+    assert_eq!(event.kind, "analysis");
+    assert_eq!(event.payload["event"]["runSettings"], raw["runSettings"]);
+    assert!(validate_payload(&event.kind, &event.payload).is_ok());
+
+    let mut unsafe_raw = raw;
+    unsafe_raw["runSettings"]["code_sha256"] = json!("not-a-hash");
+    let event = prepare_event(&unsafe_raw, &inventory);
+    assert_eq!(event.payload["outcome"], "optional_unavailable");
+    assert!(event.payload["safeAnalysis"].get("runSettings").is_none());
+}

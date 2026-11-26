@@ -171,3 +171,49 @@ def test_malformed_yahoo_response_allows_configured_fallback(monkeypatch, tmp_pa
     attempts = ledger.bundle()["records"][0]["attempts"]
     assert {"yfinance", "alpha_vantage"} == {a["provider"] for a in attempts}
     assert any(a["provider"] == "yfinance" and a["status"] == "unavailable" for a in attempts)
+
+
+def test_hong_kong_name_search_requires_exact_listing_date_and_public_link(monkeypatch, tmp_path):
+    ticker, day = "1810.HK", "2024-01-01"
+    article = {
+        "title": "Dated article about the correct listing",
+        "providerPublishTime": 1704110400,
+        "relatedTickers": [ticker],
+        "link": "https://example.com/company-story",
+    }
+    calls = []
+
+    def search(query, **kwargs):
+        calls.append(query)
+        if query == ticker:
+            return SimpleNamespace(quotes=[{"symbol": ticker, "longname": "Fictional Corp"}])
+        return SimpleNamespace(
+            news=[
+                article,
+                {**article, "title": "Wrong listing", "relatedTickers": ["1811.HK"]},
+                {**article, "title": "Undated article", "providerPublishTime": None},
+                {**article, "title": "Future article", "providerPublishTime": 1704283200},
+                {**article, "title": "Private link", "link": "http://localhost/private"},
+            ]
+        )
+
+    monkeypatch.setattr(
+        yfinance_news.yf, "Ticker", lambda _: SimpleNamespace(get_news=lambda **kw: [])
+    )
+    monkeypatch.setattr(yfinance_news.yf, "Search", search)
+    ledger = EvidenceLedger(ticker, day, {"analysts": ["news"]}, tmp_path)
+    with (
+        ledger.bind(),
+        analyst_evidence("news"),
+        run_config({"data_vendors": {"news_data": "yfinance"}}),
+    ):
+        result = interface.route_to_vendor("get_news", ticker, day, day)
+    record = ledger.bundle()["records"][0]
+    assert calls == [ticker, "Fictional Corp"]
+    assert "Dated article" in result
+    assert all(
+        title not in result
+        for title in ("Wrong listing", "Undated article", "Future article", "Private link")
+    )
+    assert record["status"] == "available"
+    assert record["sources"][0]["publication_dates"] == ["2024-01-01T12:00:00Z"]

@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/3cc1cd5a-ddfe-4f01-99f7-02a1f7069bd8
 - 任务历史和报告保存在本机；报告版本冻结保存，支持审阅与导出。
 - 报告展示输出格式验证和文本回退状态；旧报告明确标为未记录。
 - 每次运行保存经过脱敏的确切研究输入、实际来源尝试、完整精度的标准化数据与引用 ID；报告版本和 HTML/Markdown/JSON 导出保留证据包及内容哈希。
-- 桌面 API Key 保存到 macOS Keychain 或 Windows Credential Manager。
+- 桌面 API Key 加密保存在应用数据目录。
 - 支持 OpenAI 兼容接口、Anthropic、Google、Azure OpenAI、DeepSeek、通义千问、智谱、MiniMax、OpenRouter 与本地/自定义端点。
 
 研究准确性、证据追溯、可复现性及分析师验收仍在持续建设，见[专业化质量标准与验证证据](docs/PROFESSIONAL_QUALITY.md)。
@@ -93,7 +93,7 @@ Next.js 界面
                                                      └─ 行情/新闻数据 Provider
 ```
 
-桌面设置和任务元数据保存在本地 SQLite。桌面快照接口不会返回 API Key：Rust 从操作系统凭据库读取机密，并仅注入 sidecar 进程。Web 模式的 Key 只在当前浏览器会话内存中存在，不写入 localStorage。
+桌面设置和任务元数据保存在本地 SQLite。桌面快照接口不会返回 API Key：Rust 在本地解密后，仅将密钥注入 sidecar 进程。Web 模式的 Key 只在当前浏览器会话内存中存在，不写入 localStorage。
 
 提示词、证券代码、日期、检索到的市场上下文及生成内容可能发送到你选择的模型和数据提供商；各 Provider 的计费、数据保留、地域处理和使用条款独立适用。使用真实持仓信息前请阅读 [PRIVACY.md](PRIVACY.md)。
 
@@ -124,7 +124,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 
 - **桌面应用提示缺少 sidecar：** 按 [frontend/SIDECAR.md](frontend/SIDECAR.md) 为与桌面应用相同的 Rust target 构建 runner；不要给其他架构的产物改名冒充。
 - **运行环境检查失败或提示 sidecar 过旧：** 使用与应用 target 一致的 Python 解释器重新构建。检查要求实际研究依赖成功导入，仅返回启动事件 `ready` 不足以通过。打包版的冷启动导入检查设有 90 秒期限，完整分析的启动延迟仍在排查。
-- **Provider 仍显示未配置：** 重新保存 Key，并允许 macOS Keychain 或 Windows Credential Manager 的系统提示。Evidence Loom 不会降级到明文存储。
+- **Provider 仍显示未配置：** 在设置中重新保存 API Key。也可点击「迁移旧密钥」，从旧版使用的系统凭据库转移，迁移时可能需要系统授权。
 - **31741 端口被占用：** 停止冲突进程，或同时修改前端与 Tauri 开发配置中的端口。
 - **干净安装失败：** 核对上文列出的 Python、Node、npm、Rust 版本，并使用带 `--locked` 的命令或 `npm ci`；不要用重建锁文件掩盖问题。
 - **模型或行情请求失败：** 检查 Provider、Endpoint、账户额度、区域可用性和证券代码格式。提交 Issue 前请阅读 [SUPPORT.md](SUPPORT.md)。

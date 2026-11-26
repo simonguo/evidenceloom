@@ -122,19 +122,9 @@ pub fn validate_snapshot(value: &Value, evidence: &Value) -> Result<()> {
     exact(&value["report_sections"], &SECTION_KEYS)?;
     ensure(normalized_sections(&value["report_sections"])? == value["report_sections"])?;
     let captured = timestamp(&value["captured_at"])?;
+    // The evidence validator checks membership, resolution, and the original hash.
+    // The producer records citations in first-appearance order.
     evidence::validate_bundle(evidence, Some(&value["report_sections"])).map_err(|_| ERROR)?;
-    // Audit arrays must match the deterministic sorted ID resolution result,
-    // including empty sections. The ordinary Evidence report check uses sets.
-    for key in SECTION_KEYS {
-        if let Some(audit) = evidence["citation_audit"].get(key) {
-            for field in ["referenced_ids", "unresolved_ids"] {
-                let ids = audit[field].as_array().ok_or(ERROR)?;
-                let mut sorted = ids.clone();
-                sorted.sort_by(|left, right| left.as_str().cmp(&right.as_str()));
-                ensure(*ids == sorted)?;
-            }
-        }
-    }
     ensure(
         value["run_id"] == evidence["run_id"]
             && value["instrument"] == evidence["instrument"]
@@ -421,6 +411,30 @@ mod tests {
             None
         )
         .is_err());
+    }
+
+    #[test]
+    fn report_snapshot_preserves_the_producers_citation_order() {
+        let fixture = test_support::fixture();
+        let mut bundle = fixture["evidence"].clone();
+        let mut snapshot = fixture["snapshot"].clone();
+        bundle["citation_audit"]["news_report"] = json!({
+            "referenced_ids":["missing-z","missing-a"],
+            "unresolved_ids":["missing-z","missing-a"],
+            "status":"unresolved"
+        });
+        bundle["bundle_sha256"] = json!(memory::hash_component(&bundle, "bundle_sha256").unwrap());
+        snapshot["report_sections"]["news_report"] =
+            "[E:missing-z] followed by [E:missing-a]".into();
+        snapshot["evidence_bundle_sha256"] = bundle["bundle_sha256"].clone();
+        snapshot["snapshot_sha256"] =
+            json!(memory::hash_component(&snapshot, "snapshot_sha256").unwrap());
+        validate_snapshot(&snapshot, &bundle).unwrap();
+
+        snapshot["report_sections"]["news_report"] = "[E:missing-z] followed by [E:changed]".into();
+        snapshot["snapshot_sha256"] =
+            json!(memory::hash_component(&snapshot, "snapshot_sha256").unwrap());
+        assert!(validate_snapshot(&snapshot, &bundle).is_err());
     }
 
     #[test]

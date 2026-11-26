@@ -41,6 +41,19 @@ describe("saved research evidence", () => {
     const bundle = structuredClone(fixture); bundle.records[0].sources[0].url = "https://123.example.com/data";
     expect(copyEvidenceBundle(bundle).records[0].sources[0].url).toBe("https://123.example.com/data");
   });
+  it("distinguishes a financial field from a standalone credential in source text", async () => {
+    const bundle = copyEvidenceBundle(fixture);
+    const record = bundle.records[0];
+    const statement = { kind: "tool_text" as const, payload: `[E:${record.id}]\nCREDITRISK_FAIRVALUE_CHANGE` };
+    delete bundle.artifacts[record.output_sha256];
+    record.output_sha256 = await sha256(statement);
+    bundle.artifacts[record.output_sha256] = statement;
+    const { bundle_sha256: _, ...body } = bundle;
+    bundle.bundle_sha256 = await sha256(body);
+    expect(await verifyEvidenceBundle(bundle)).toEqual(bundle);
+    statement.payload += "\nFictional credential sk-fakeownedvalue123456";
+    expect(() => copyEvidenceBundle(bundle)).toThrow("unsafe_content");
+  });
   it("exports a large valid captured text with many backtick runs without argument overflow", async () => {
     const bundle = copyEvidenceBundle(fixture); const record = bundle.records[0];
     const payload = `[E:${record.id}]\n` + "`x".repeat(150_000) + "\n````\nEND";

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { SystemLanguage } from "@/lib/types";
+import { ResearchInputMarkdown } from "@/components/task-center/components/ReportMarkdown";
 import type { EvidenceBundle, EvidenceRecord } from "../types";
 
 export function EvidenceRecordDetails({ record, bundle, language, recordScope, sourceNumber }: {
@@ -33,8 +34,11 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 function Artifact({ hash, bundle, label }: { hash: string; bundle: EvidenceBundle; label: string }) {
   const [open, setOpen] = useState(false);
+  const artifact = bundle.artifacts[hash];
   return <details className="mt-2" onToggle={event => setOpen(event.currentTarget.open)}><summary className="cursor-pointer break-all">{label} · SHA-256 {hash}</summary>
-    {open && <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-black p-3 text-xs">{bundle.artifacts[hash].payload}</pre>}
+    {open && (artifact.kind === "tool_text"
+      ? <div className="mt-2 max-h-80 min-w-0 overflow-y-auto rounded bg-black p-3"><ResearchInputMarkdown content={artifact.payload} /></div>
+      : <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-black p-3 text-xs">{artifact.payload}</pre>)}
   </details>;
 }
 export function FullEvidenceBundle({ bundle, language }: { bundle: EvidenceBundle; language: SystemLanguage }) {

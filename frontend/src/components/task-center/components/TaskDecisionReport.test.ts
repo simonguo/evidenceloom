@@ -74,4 +74,20 @@ describe("decision-first trading plan rendering", () => {
     expect(element.textContent).not.toContain("Fictional scenario");
     await render(); expect(element.querySelector("details")?.open).toBe(false);
   });
+
+  it("shows actual run metrics and opens original analyst research for a completed review", async () => {
+    const reviewed: AnalysisTask = { ...task, decision: "REVIEW", evidenceValidation: { status: "invalid", reason: "unsafe_content" },
+      stats: { ...task.stats, elapsedSeconds: 204.2, llmCalls: 17, toolCalls: 9 },
+      reportSections: { ...task.reportSections, market_report: "Original fictional market research" } };
+    await render(reviewed, "zh");
+    expect(element.textContent).toContain("本轮耗时 03:24 · 模型调用 17 次 · 数据工具 9 次");
+    expect(element.textContent).toContain("本版证据附件无法核对");
+    expect(element.textContent).not.toContain("交易计划");
+    expect(element.textContent).not.toContain("Original fictional market research");
+    await toggle(true);
+    expect(element.textContent).toContain("Original fictional market research");
+    await render({ ...reviewed, reportSections: { ...reviewed.reportSections, market_report: "Updated original market research" } }, "zh");
+    expect(element.querySelector("details")?.open).toBe(false);
+    expect(element.textContent).not.toContain("Updated original market research");
+  });
 });

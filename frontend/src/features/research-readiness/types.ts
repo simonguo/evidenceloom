@@ -13,7 +13,7 @@ export const readinessReasons = [
 export type ReadinessReason = typeof readinessReasons[number];
 export type ResearchReadinessPolicy = {
   schema_version: 1;
-  policy_version: "research-readiness-v1";
+  policy_version: "research-readiness-v1" | "research-readiness-v2";
   selected_analysts: AnalystKey[];
   required_checks: string[];
   research_started_at: string;

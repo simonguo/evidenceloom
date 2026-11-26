@@ -44,7 +44,8 @@ export function copyResearchReadiness(value: unknown, evidence: unknown): Resear
     }
     assert(sortedUnique(value.evidence_inputs.map((input) => input.record_id), evidenceId));
     assert(Array.isArray(value.checks));
-    const expectedKeys = [...requiredChecks(value.policy.selected_analysts), ...advisoryChecks];
+    const supplemental = value.policy.policy_version === "research-readiness-v2" ? ["supplemental_source_coverage"] : [];
+    const expectedKeys = [...requiredChecks(value.policy.selected_analysts), ...supplemental, ...advisoryChecks];
     assert(same(value.checks.map((check) => check.key), expectedKeys), "reference_mismatch");
     for (const check of value.checks) {
       exact(check, ["key", "required", "status", "reason_codes", "evidence_ids", "artifact_sha256s"]);

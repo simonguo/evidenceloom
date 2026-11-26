@@ -96,7 +96,8 @@ fn stored_settings(conn: &Connection) -> Value {
 
 #[test]
 fn application_environment_system_policy_invokes_original_resolvers_lazily_once() {
-    let system = ApplicationEnvironment::system();
+    let f = Fixture::new("system-resolvers");
+    let system = ApplicationEnvironment::system(f.root.join("data"));
     let calls = std::cell::Cell::new(0);
     assert_eq!(calls.get(), 0); // Construction acquires no resolver values.
     assert_eq!(
@@ -289,12 +290,14 @@ fn application_environment_system_legacy_key_control_reads_only_supplied_owned_a
     let key = f.root.join("data/tradingagents.secret");
     std::fs::write(&key, [7u8; 32]).unwrap();
     let calls = std::cell::Cell::new(0);
-    let actual =
-        storage::load_legacy_secret_key_in_environment(&ApplicationEnvironment::system(), || {
+    let actual = storage::load_legacy_secret_key_in_environment(
+        &ApplicationEnvironment::system(f.root.join("data")),
+        || {
             calls.set(calls.get() + 1);
             Ok(f.root.join("data"))
-        })
-        .unwrap();
+        },
+    )
+    .unwrap();
     assert_eq!(actual, [7u8; 32]);
     assert_eq!(calls.get(), 1);
     assert!(f.calls().is_empty()); // System credential methods were never invoked.
@@ -573,7 +576,10 @@ fn application_environment_plaintext_settings_migration_uses_owned_metadata_and_
         })
         .unwrap();
     assert!(again.unwrap().provider_configured && warning.is_none());
-    assert_eq!(f.calls(), calls);
+    assert_eq!(
+        &f.calls()[calls.len()..],
+        ["metadata:llm-provider-openai", "metadata:alpha-vantage"]
+    );
     assert_eq!(stored_settings(&conn), saved);
 }
 

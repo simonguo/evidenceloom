@@ -11,6 +11,19 @@ describe("desktop recovery parsed-object boundary", () => {
     const h = header(), row = envelope(h, 2, "analysis", { event: { type: "completed", timestamp: "", reportSections: { market_report: "  owned\r\n报告  ", news_report: null } } });
     expect(readEnvelope(row)).toEqual(row); expect(freezePacket(captured().packet.request).request.context.requestedSettings.temperature).toBe("");
   });
+  it("reads a complete native run manifest with nullable settings and provenance hashes", () => {
+    const runSettings = {
+      benchmark_ticker: null, max_tokens: null, temperature: null,
+      code_sha256: "a".repeat(64), prompt_templates_sha256: "b".repeat(64), memory_input_sha256: "c".repeat(64),
+      memory_target_binding_sha256: "d".repeat(64), research_readiness_policy_sha256: "e".repeat(64),
+      effective_request_identity_policy_sha256: "f".repeat(64), instrument_identity_context_sha256: "1".repeat(64),
+      model_context_sha256: "2".repeat(64),
+    };
+    const event = { type: "completed", reportSections: { market_report: "Fictional report" }, runSettings };
+    expect(readEvent(event)).toEqual(event);
+    expect(() => readEvent({ ...event, runSettings: { ...runSettings, code_sha256: "invalid" } })).toThrow(RecoveryProtocolError);
+    expect(() => readEvent({ ...event, runSettings: { ...runSettings, holding_period_days: null } })).toThrow(RecoveryProtocolError);
+  });
   it("binds the committed display literal to explicit time, absence or unavailable marker", () => {
     const h = header(), missing = envelope(h, 2, "analysis", { event: { type: "progress" } });
     expect(readEnvelope(missing).seed.logTimestamp).toBe(stamp);

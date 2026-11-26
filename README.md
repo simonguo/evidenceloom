@@ -27,7 +27,7 @@ https://github.com/user-attachments/assets/3cc1cd5a-ddfe-4f01-99f7-02a1f7069bd8
 - Keeps task history and reports on the device, with frozen report versions for review and export.
 - Shows output-format validation and text fallback in reports; legacy reports retain an explicit unknown status.
 - Saves the exact sanitized research inputs, actual provider attempts, full-precision normalized data, and citation IDs with each run; report versions and HTML/Markdown/JSON exports retain the evidence bundle and content hashes.
-- Stores desktop API keys in macOS Keychain or Windows Credential Manager.
+- Encrypts desktop API keys in the application data directory.
 - Supports OpenAI-compatible APIs, Anthropic, Google, Azure OpenAI, DeepSeek, Qwen, GLM, MiniMax, OpenRouter, and local/custom endpoints.
 
 Research quality, evidence provenance, reproducibility, and analyst acceptance remain active development work. See the [professional quality criteria and evidence](docs/PROFESSIONAL_QUALITY.md).
@@ -103,7 +103,7 @@ Next.js UI
                                                         └─ market/news data providers
 ```
 
-Desktop settings and task metadata use a local SQLite database. Secret values are never returned by desktop snapshot APIs: Rust retrieves them from the operating-system credential store and injects them only into the sidecar process. Web-mode keys stay in memory for the current browser session and are not written to localStorage.
+Desktop settings and task metadata use a local SQLite database. Secret values are never returned by desktop snapshot APIs: Rust decrypts them from the application data directory and injects them only into the sidecar process. Web-mode keys stay in memory for the current browser session and are not written to localStorage.
 
 Prompts, tickers, dates, retrieved market context, and generated content may be sent to the model and data providers you configure. Provider billing, retention, geographic processing, and acceptable-use terms apply independently. Review [PRIVACY.md](PRIVACY.md) before using real portfolio information.
 
@@ -136,7 +136,7 @@ Build outputs and architecture-specific sidecars are generated locally and must 
 
 - **The desktop app reports a missing sidecar:** build the runner for the same Rust target as the app by following [frontend/SIDECAR.md](frontend/SIDECAR.md); never rename a runner built for another architecture.
 - **The runtime check fails or reports an outdated sidecar:** rebuild with a Python interpreter matching the app's target. The check requires actual research imports; a bootstrap `ready` response alone is insufficient. Packaged cold-import checks have a 90-second deadline, and full analysis startup latency remains under investigation.
-- **A provider is still shown as unconfigured:** save its key again and approve the macOS Keychain or Windows Credential Manager prompt. Evidence Loom deliberately does not fall back to plaintext storage.
+- **A provider is still shown as unconfigured:** save its API key again in Settings. To transfer a key saved by a previous version, use **Move previous API key** in Settings. The operating system may request authorization for that transfer.
 - **Port 31741 is already in use:** stop the conflicting process or set a different development port consistently in the frontend and Tauri development configuration.
 - **A clean install fails:** confirm the supported Python, Node, npm, and Rust versions above, then run the commands with `--locked`/`npm ci`; do not regenerate lockfiles as a workaround.
 - **Model or market-data requests fail:** verify the selected provider, endpoint, account quota, regional availability, and symbol format. See [SUPPORT.md](SUPPORT.md) before opening an issue.

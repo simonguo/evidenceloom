@@ -11,7 +11,9 @@ import pytest
 from tests.test_graph_runtime import offline  # noqa: F401
 
 from tradingagents.dataflows import market_data_validator as verifier
-from tradingagents.evidence import EvidenceLedger, analyst_evidence, capture_evidence
+from tradingagents.evidence import (
+    EvidenceLedger, analyst_evidence, capture_evidence, observe_attempt, observe_source,
+)
 from tradingagents.memory.schema import make_component
 from tradingagents.research.readiness import (
     assess_readiness,
@@ -28,7 +30,15 @@ FETCHED = "2026-01-09T10:00:00.000000Z"
 
 
 def fictional_bundle(
-    tmp_path, *, row_count=250, selected=("market",), historical=False, snapshot=True, invalid=False
+    tmp_path,
+    *,
+    row_count=250,
+    selected=("market",),
+    historical=False,
+    snapshot=True,
+    invalid=False,
+    policy_version="research-readiness-v1",
+    observations=(),
 ):
     policy = make_policy(
         selected_analysts=selected,
@@ -37,6 +47,7 @@ def fictional_bundle(
         research_calendar_date="2026-01-09",
         host_utc_offset="+00:00",
         max_tool_rounds=20,
+        policy_version=policy_version,
     )
     if historical:
         policy["research_started_at"] = "2026-01-10T09:00:00.000000Z"
@@ -88,6 +99,21 @@ def fictional_bundle(
                         "FICT", "2026-01-09", observed_at=OBSERVED
                     ),
                 )
+        for analyst, tool, available in observations:
+
+            def fetch():
+                if available:
+                    observe_source(
+                        "yfinance",
+                        url="https://example.com/research",
+                        normalized_data={"rows": [{"value": 12}]},
+                    )
+                # An equivalent source or reporting interval may fail during a useful request.
+                observe_attempt("yfinance", "empty", 0)
+                return "Company data returned." if available else "DATA_UNAVAILABLE: source failed."
+
+            with ledger.bind(), analyst_evidence(analyst):
+                capture_evidence(tool, {"ticker": "FICT", "curr_date": "2026-01-09"}, fetch)
     return ledger.bundle(), policy
 
 
@@ -103,6 +129,51 @@ def test_complete_inputs_ready_and_unknown_advisories_remain_visible(tmp_path):
         )
         == assessment
     )
+
+
+@pytest.mark.parametrize("with_fundamentals", [False, True])
+def test_v2_keeps_company_ratings_available_when_only_supplemental_sources_fail(
+    tmp_path, with_fundamentals
+):
+    selected = ("market", "news", "social")
+    observations = [("news", "get_global_news", True), ("social", "get_news", False)]
+    if with_fundamentals:
+        selected += ("fundamentals",)
+        observations += [
+            ("fundamentals", "get_income_statement", True),
+            ("fundamentals", "get_cashflow", False),
+        ]
+    evidence, policy = fictional_bundle(
+        tmp_path,
+        selected=selected,
+        observations=observations,
+        policy_version="research-readiness-v2",
+    )
+    assessment = assess_readiness(evidence, policy)
+    checks = {check["key"]: check for check in assessment["checks"]}
+    assert assessment["recommendation_allowed"] is with_fundamentals
+    assert checks["selected_sources.news"]["status"] == "missing"
+    assert checks["selected_sources.news"]["required"] is not with_fundamentals
+    assert not checks["selected_sources.social"]["required"]
+    if with_fundamentals:
+        assert checks["selected_sources.fundamentals"]["status"] == "passed"
+        assert checks["supplemental_source_coverage"]["status"] != "passed"
+
+
+@pytest.mark.parametrize("invalid", [False, True])
+def test_v2_still_blocks_missing_fundamentals_or_invalid_market(tmp_path, invalid):
+    evidence, policy = fictional_bundle(
+        tmp_path,
+        selected=("market", "fundamentals"),
+        invalid=invalid,
+        observations=[("fundamentals", "get_fundamentals", True)] if invalid else [],
+        policy_version="research-readiness-v2",
+    )
+    assessment = assess_readiness(evidence, policy)
+    checks = {check["key"]: check for check in assessment["checks"]}
+    assert not assessment["recommendation_allowed"]
+    key = "market_verification" if invalid else "selected_sources.fundamentals"
+    assert checks[key]["status"] == ("invalid" if invalid else "missing")
 
 
 @pytest.mark.parametrize(

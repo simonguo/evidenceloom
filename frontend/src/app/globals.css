@@ -89,49 +89,6 @@ body {
   .toggle-switch:focus-visible {
     @apply ring-2 ring-zinc-600 ring-offset-2 ring-offset-black;
   }
-
-  .agent-card-working {
-    isolation: isolate;
-  }
-
-  .agent-card-working::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    z-index: -1;
-    border-radius: inherit;
-    background: conic-gradient(
-      from var(--agent-card-working-angle),
-      transparent 0deg,
-      transparent 245deg,
-      rgba(56, 189, 248, 0.08) 285deg,
-      rgba(56, 189, 248, 0.9) 320deg,
-      rgba(125, 211, 252, 0.95) 340deg,
-      transparent 360deg
-    );
-    animation: agent-card-working-spin 2.2s linear infinite;
-  }
-
-  .agent-card-working::after {
-    content: "";
-    position: absolute;
-    inset: 1px;
-    z-index: -1;
-    border-radius: calc(0.75rem - 1px);
-    background: rgba(0, 0, 0, 0.88);
-  }
-}
-
-@property --agent-card-working-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes agent-card-working-spin {
-  to {
-    --agent-card-working-angle: 360deg;
-  }
 }
 
 @layer components {
@@ -149,14 +106,19 @@ body {
     white-space: pre-wrap;
   }
 
-  .report-markdown :where(table) {
-    display: block;
-    width: 100%;
+  .report-table-scroll {
+    max-width: 100%;
     overflow-x: auto;
+  }
+
+  .report-markdown :where(table) {
+    width: max-content;
+    min-width: 100%;
     border-collapse: collapse;
   }
 
   .report-markdown :where(th, td) {
+    max-width: 24rem;
     border: 1px solid rgb(39 39 42);
     padding: 0.5rem 0.75rem;
     vertical-align: top;

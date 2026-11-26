@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SameSessionConsumer } from "./consumer";
-import { RecoveryAdmissionRejectedError, RecoveryPendingError } from "./transport";
+import { RecoveryAdmissionRejectedError, RecoveryPendingError, TASK_DATA_ACK_MS } from "./transport";
 import { recoveryMessages } from "./protocol";
 import { captured, envelope } from "../test-support/fixtures";
 import { deferred, transportFixture } from "../test-support/transport-fixture";
@@ -182,7 +182,7 @@ describe("same-session journal consumer with fictional transport", () => {
     };
     try {
       const result = c.session.run(); const rejected = expect(result).rejects.toBeInstanceOf(RecoveryPendingError);
-      await invoked.promise; await vi.advanceTimersByTimeAsync(5000); await rejected;
+      await invoked.promise; await vi.advanceTimersByTimeAsync(TASK_DATA_ACK_MS); await rejected;
       expect(c.session.phase).toBe("result_pending"); expect(f.calls.some((call) => call.command === "start_analysis")).toBe(false);
       confirmed = true; acknowledged.resolve(originalReply); await acknowledged.promise;
       await c.session.retryResult(); expect(c.session.phase).toBe("ready");

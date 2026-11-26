@@ -24,6 +24,7 @@ type AnalyzePayload = {
   apiKey?: string;
   alphaVantageApiKey?: string;
   checkpointEnabled?: boolean;
+  refreshData?: true;
 };
 
 const repoRoot = path.resolve(process.cwd(), "..");

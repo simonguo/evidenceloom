@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOfficeScene } from "./office-scene";
-import type { OfficeSeat } from "./office-model";
+import { officeRooms, officeSeats, type OfficeSeat } from "./office-model";
+import { createFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 
 const controls = vi.hoisted(() => ({ construct: vi.fn(), failGeometry: false }));
 vi.mock("three", async original => {
@@ -44,4 +45,27 @@ it("continues cleanup after individual disposal errors and releases each scene o
   office.dispose();
   expect([geometry.mock.calls.length, material.mock.calls.length]).toEqual(released);
   expect(renderer.dispose).toHaveBeenCalledTimes(1);
+});
+
+it.each([704, 960, 1088])("keeps named rooms and all station labels inside the %d px floor", width => {
+  const task = createFictionalDemoTask("en");
+  const scene = createOfficeScene(document.createElement("canvas"), officeSeats(task, "completed"));
+  try {
+    const anchors = scene.resize(width, 460);
+    expect(anchors.filter(anchor => "team" in anchor)).toHaveLength(Object.keys(officeRooms).length);
+    const stations = anchors.filter(anchor => "agent" in anchor);
+    expect(stations).toHaveLength(12);
+    for (const anchor of stations) {
+      expect(anchor.left * width / 100 - anchor.width / 2).toBeGreaterThan(0);
+      expect(anchor.left * width / 100 + anchor.width / 2).toBeLessThan(width);
+      expect(anchor.top).toBeGreaterThan(0);
+      expect(anchor.top * 4.6 + 54).toBeLessThan(460);
+      const inSameRow = stations.filter(other => other !== anchor && other.top === anchor.top);
+      for (const other of inSameRow) {
+        expect(Math.abs(anchor.left - other.left) * width / 100).toBeGreaterThanOrEqual((anchor.width + other.width) / 2);
+      }
+    }
+  } finally {
+    scene.dispose();
+  }
 });

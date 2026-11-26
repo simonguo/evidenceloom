@@ -14,8 +14,10 @@ type Selection = {
   invalid: AnalysisTask["evidenceValidation"]; trigger: HTMLAnchorElement;
 };
 
-export function DecisionReportBody({ task, language }: { task: AnalysisTask; language: SystemLanguage }) {
-  const content = task.reportSections.final_trade_decision ?? "";
+export function DecisionReportBody({ task, language, reportKey = "final_trade_decision" }: {
+  task: AnalysisTask; language: SystemLanguage; reportKey?: string;
+}) {
+  const content = task.reportSections[reportKey] ?? "";
   const panelId = useId();
   const panel = useRef<HTMLElement>(null);
   const [selection, setSelection] = useState<Selection>();
@@ -37,7 +39,7 @@ export function DecisionReportBody({ task, language }: { task: AnalysisTask; lan
   };
   const markdown = useMemo(() => <DecisionReportReading content={content} language={language} identity={task.reportSections}
     onViewChange={() => setSelection(previous => previous ? { ...previous, open: false } : undefined)}
-    remarkPlugins={[...decisionReportPlugins(task.decision), [remarkReportCitations, citations]]} components={{
+    remarkPlugins={[...(reportKey === "final_trade_decision" ? decisionReportPlugins(task.decision) : []), [remarkReportCitations, citations]]} components={{
     a: ({ node, href, children, ...props }) => {
       const recordId = node?.properties["dataEvidenceId"] ?? node?.properties["data-evidence-id"];
       if (typeof recordId !== "string" || !citations.targets.has(recordId) || href !== reportEvidenceHref(panelId)) return <a {...props} href={href}>{children}</a>;
@@ -47,7 +49,7 @@ export function DecisionReportBody({ task, language }: { task: AnalysisTask; lan
           reports: task.reportSections, bundle: task.evidenceBundle, invalid: task.evidenceValidation, trigger: event.currentTarget });
       }}>{children}</a>;
     },
-  }} />, [content, citations, panelId, zh, language, task.id, task.ticker, task.analysisDate, task.decision, task.reportSections, task.evidenceBundle, task.evidenceValidation]);
+  }} />, [content, citations, panelId, zh, language, reportKey, task.id, task.ticker, task.analysisDate, task.decision, task.reportSections, task.evidenceBundle, task.evidenceValidation]);
   return <>
     {markdown}
     {current && <EvidenceVerificationScope bundle={task.evidenceBundle} invalid={task.evidenceValidation} reports={task.reportSections}>

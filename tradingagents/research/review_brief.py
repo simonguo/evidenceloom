@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from tradingagents.research.market_inputs import validate_market_observations
+from tradingagents.research.readiness import parse_json
 
 # Technical codes remain in the saved assessment, not in the decision brief.
 REASON_LABELS = {
@@ -93,7 +95,61 @@ def _market_source_unavailable(checks):
     )
 
 
-def render_review_brief(assessment=None, *, output_language="English", unsafe_requests=()):
+def _confirmed_market(assessment, evidence, *, zh):
+    passed = {check["key"]: check for check in assessment["checks"] if check["status"] == "passed"}
+    if (
+        not {"temporal_availability", "market_verification", "selected_sources.market"}
+        <= passed.keys()
+    ):
+        return ""
+    ids = passed["market_verification"]["evidence_ids"]
+    if len(ids) != 1:
+        return ""
+    record = next((item for item in evidence["records"] if item["id"] == ids[0]), None)
+    if record is None:
+        return ""
+    for source in record["sources"]:
+        if source["provider"] != "local_calculation" or not source["data_sha256"]:
+            continue
+        quality = parse_json(evidence["artifacts"][source["data_sha256"]]["payload"])
+        if isinstance(quality, dict) and quality.get("kind") == "market_verification_quality":
+            break
+    else:
+        return ""
+    close = validate_market_observations(quality, record, evidence)
+    if close is None:
+        return ""
+    day = quality["rows"]["latest_usable_date"]
+    basis = quality["price_basis"]["value"]
+    basis_label = {
+        "forward_adjusted_ohlcv": ("前复权", "forward-adjusted"),
+        "unadjusted_ohlcv": ("未复权", "unadjusted"),
+    }.get(basis)
+    convention = (f"（{basis_label[0]}）" if zh else f" ({basis_label[1]})") if basis_label else ""
+    text = (
+        f"最近一条通过完整性检查的日线为 {day}，收盘值 {close:.8g}{convention}。"
+        if zh
+        else f"The latest daily bar that passed the input checks was {day}, with a close of {close:.8g}{convention}."
+    )
+    average = quality["indicator_assessments"].get("close_50_sma")
+    if average and average["status"] == "available":
+        average_value = average["value"]
+        comparison = (
+            ("低于", "below")
+            if close < average_value
+            else (("高于", "above") if close > average_value else ("等于", "equal to"))
+        )
+        text += (
+            f"收盘值{comparison[0]}本轮计算的同日 50 日均线（{average_value:.8g}）。"
+            if zh
+            else f" The close was {comparison[1]} the 50-day moving average computed for that date ({average_value:.8g})."
+        )
+    return f"{text} [E:{record['id']}]"
+
+
+def render_review_brief(
+    assessment=None, *, output_language="English", unsafe_requests=(), evidence=None
+):
     """Explain unresolved requirements without changing the gate or saved assessment."""
     zh = output_language.strip().casefold() in {
         "zh",
@@ -182,6 +238,11 @@ def render_review_brief(assessment=None, *, output_language="English", unsafe_re
         )
     if not bullets:
         bullets.append("资料尚需核对。" if zh else "Research inputs still need review.")
+    confirmed = (
+        _confirmed_market(assessment, evidence, zh=zh)
+        if assessment and evidence and not unsafe_requests
+        else ""
+    )
     next_step = (
         "补齐并核对以上资料后重新分析。现有研究可供查阅，尚不能作为买卖建议。"
         if zh
@@ -210,6 +271,13 @@ def render_review_brief(assessment=None, *, output_language="English", unsafe_re
         )
     return (
         "Rating: REVIEW\n\n"
+        + (
+            ("## 已确认的行情观察\n\n" if zh else "## Confirmed market observation\n\n")
+            + confirmed
+            + "\n\n"
+            if confirmed
+            else ""
+        )
         + ("## 暂不形成买卖建议\n\n" if zh else "## Recommendation withheld\n\n")
         + "\n".join("- " + item for item in bullets)
         + ("\n\n## 下一步\n\n" if zh else "\n\n## Next step\n\n")

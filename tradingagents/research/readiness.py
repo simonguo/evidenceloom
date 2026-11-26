@@ -133,12 +133,17 @@ def _mode(analysis_date, calendar_date):
     )
 
 
-def _required(selected):
+def _required(selected, policy_version):
     return [
         "temporal_availability",
         "market_verification",
         "indicator_warmup",
-        *(f"selected_sources.{item}" for item in selected),
+        *(
+            f"selected_sources.{item}"
+            for item in selected
+            if policy_version == "research-readiness-v1"
+            or (item != "social" and (item != "news" or "fundamentals" not in selected))
+        ),
     ]
 
 
@@ -150,14 +155,15 @@ def make_policy(
     research_calendar_date,
     host_utc_offset,
     max_tool_rounds,
+    policy_version="research-readiness-v1",
 ):
     selected = list(dict.fromkeys(selected_analysts))
     result = make_component(
         {
             "schema_version": 1,
-            "policy_version": "research-readiness-v1",
+            "policy_version": policy_version,
             "selected_analysts": selected,
-            "required_checks": _required(selected),
+            "required_checks": _required(selected, policy_version),
             "research_started_at": research_started_at,
             "research_as_of": analysis_date + "T23:59:59.999999Z",
             "research_calendar_date": research_calendar_date,
@@ -177,7 +183,7 @@ def validate_policy(value, evidence=None):
         _keys(value, _POLICY_KEYS)
         if type(value["schema_version"]) is not int or value["schema_version"] != 1:
             _fail()
-        if value["policy_version"] != "research-readiness-v1":
+        if value["policy_version"] not in ("research-readiness-v1", "research-readiness-v2"):
             _fail()
         selected = value["selected_analysts"]
         if (
@@ -188,7 +194,7 @@ def validate_policy(value, evidence=None):
             or len(set(selected)) != len(selected)
         ):
             _fail()
-        if value["required_checks"] != _required(selected):
+        if value["required_checks"] != _required(selected, value["policy_version"]):
             _fail()
         start = _utc(value["research_started_at"])
         cutoff = _utc(value["research_as_of"])
@@ -458,6 +464,32 @@ def _receipt_findings(record):
     }[record["status"]]
 
 
+def _source_findings(records, evidence):
+    findings = [finding for record in records for finding in _receipt_findings(record)]
+    if not records:
+        return [("missing", "missing_selected_source")]
+    if not any(
+        record["status"] == "available" and _observed_sources(record, evidence)
+        for record in records
+    ) or any(
+        record["status"] == "available" and not _observed_sources(record, evidence)
+        for record in records
+    ):
+        findings.append(("unknown", "unknown_source_provenance"))
+    return findings
+
+
+def _usable_company_source(record, evidence, analyst):
+    if record["status"] not in {"available", "partial"}:
+        return False
+    sources = _observed_sources(record, evidence)
+    return (
+        any(source["publication_dates"] for source in sources)
+        if analyst == "news"
+        else bool(sources)
+    )
+
+
 def _derive(evidence, policy):
     records = sorted(evidence["records"], key=lambda item: item["id"])
     inputs = [
@@ -568,20 +600,59 @@ def _derive(evidence, policy):
         market_findings.append(("unknown", "price_basis_conflict"))
     checks.append(_check("market_verification", True, market, market_findings))
     checks.append(_check("indicator_warmup", True, market, [*market_findings, *indicator_findings]))
+    v2 = policy["policy_version"] == "research-readiness-v2"
+    supplemental = []
     for analyst in policy["selected_analysts"]:
         selected = [record for record in records if record["analyst"] == analyst]
-        findings = [finding for record in selected for finding in _receipt_findings(record)]
-        if not selected:
-            findings.append(("missing", "missing_selected_source"))
-        elif not any(
-            record["status"] == "available" and _observed_sources(record, evidence)
-            for record in selected
-        ):
-            findings.append(("unknown", "unknown_source_provenance"))
-        for record in selected:
-            if record["status"] == "available" and not _observed_sources(record, evidence):
+        candidates = selected
+        if v2 and analyst == "market":
+            candidates = market
+        elif v2 and analyst in {"news", "fundamentals"}:
+            tools = (
+                {"get_news"}
+                if analyst == "news"
+                else {
+                    "get_fundamentals",
+                    "get_income_statement",
+                    "get_balance_sheet",
+                    "get_cashflow",
+                }
+            )
+            candidates = [
+                record
+                for record in selected
+                if record["tool"] in tools
+                and record["parameters"].get("ticker") == evidence["instrument"]
+            ]
+        findings = _source_findings(candidates, evidence)
+        if v2 and analyst in {"news", "fundamentals"}:
+            usable = [
+                record for record in candidates if _usable_company_source(record, evidence, analyst)
+            ]
+            if usable:
+                supplemental.extend(
+                    record
+                    for record in selected
+                    if record["status"] != "available" or not _observed_sources(record, evidence)
+                )
+                candidates, findings = usable, []
+            elif candidates:
                 findings.append(("unknown", "unknown_source_provenance"))
-        checks.append(_check(f"selected_sources.{analyst}", True, selected, findings))
+        key = f"selected_sources.{analyst}"
+        checks.append(_check(key, key in policy["required_checks"], candidates, findings))
+    if v2:
+        checks.append(
+            _check(
+                "supplemental_source_coverage",
+                False,
+                supplemental,
+                [
+                    finding
+                    for record in supplemental
+                    for finding in _source_findings([record], evidence)
+                ],
+            )
+        )
     checks.extend(
         [
             _check("price_vintage", False, market, [("unknown", "unknown_price_vintage")]),
@@ -664,9 +735,12 @@ def validate_readiness(value, evidence, *, rating=None, final_text=None):
         _fail()
 
 
-def withheld_decision(assessment, *, output_language="English", unsafe_requests=()):
+def withheld_decision(assessment, *, output_language="English", unsafe_requests=(), evidence=None):
     from tradingagents.research.review_brief import render_review_brief
 
     return render_review_brief(
-        assessment, output_language=output_language, unsafe_requests=unsafe_requests
+        assessment,
+        output_language=output_language,
+        unsafe_requests=unsafe_requests,
+        evidence=evidence,
     )

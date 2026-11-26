@@ -1,10 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred, transportFixture } from "../test-support/transport-fixture";
-import { OutcomeRequest, RecoveryPendingError, waitForAcknowledgement } from "./transport";
+import { loadRecovery } from "./consumer";
+import { runtime } from "../test-support/fixtures";
+import { OutcomeRequest, RecoveryPendingError, TASK_DATA_ACK_MS, waitForAcknowledgement } from "./transport";
 import type { AdmissionReply, RecoveryApi } from "../types";
 
 describe("immutable recovery outcome requests", () => {
   afterEach(() => vi.useRealTimers());
+  it("allows report snapshots to finish after the short control acknowledgement window", async () => {
+    vi.useFakeTimers();
+    const fixture = transportFixture();
+    const current = fixture.current();
+    if (current.state !== "coherent") throw new Error("Expected a coherent fixture");
+    const pending = deferred<unknown>();
+    const result = loadRecovery({ ...fixture.api, invoke: () => pending.promise });
+    await vi.advanceTimersByTimeAsync(8_000);
+    pending.resolve({
+      recoveryProtocolVersion: 1, storage: { ...current.storage, legacyTaskImportAllowed: false },
+      tasks: [current.task], journals: [], clearBlockers: [], runtime: runtime(true), coherent: true,
+    });
+    await expect(result).resolves.toMatchObject({ tasks: [{ id: fixture.task().id }] });
+  });
   it("queries the exact original admission after lost ACK rather than issuing another reserve", async () => {
     const f = transportFixture(), calls: { command: string; requestJson: string }[] = []; let lost = true;
     const api: RecoveryApi = { ...f.api, invoke: async (command, args) => { calls.push({ command, requestJson: args.requestJson }); const reply = await f.api.invoke(command, args); if (command === "reserve_analysis" && lost) { lost = false; throw new Error("owned lost ACK"); } return reply; } };
@@ -26,7 +42,7 @@ describe("immutable recovery outcome requests", () => {
   it("bounds only the UI wait and reuses the same unresolved original request", async () => {
     vi.useFakeTimers(); const f = transportFixture(), pending = deferred<unknown>(), commands: string[] = [];
     const api = { ...f.api, invoke: async (command: string, args: Parameters<RecoveryApi["invoke"]>[1]) => { commands.push(command); if (command === "reserve_analysis") return pending.promise; const reply = await f.api.invoke(command, args) as AdmissionReply; return { ...reply, receipt: null, rejection: null, matchedReservation: null }; } };
-    const request = new OutcomeRequest(f.captured.packet, "analysis_admission", "reserve_analysis", "query_analysis_reservation", api), result = request.execute(); await vi.advanceTimersByTimeAsync(5001);
+    const request = new OutcomeRequest(f.captured.packet, "analysis_admission", "reserve_analysis", "query_analysis_reservation", api), result = request.execute(); await vi.advanceTimersByTimeAsync(TASK_DATA_ACK_MS + 1);
     expect((await result).receipt).toBeNull(); await request.query(); expect(commands).toEqual(["reserve_analysis", "query_analysis_reservation", "query_analysis_reservation"]);
     pending.resolve(await f.api.invoke("reserve_analysis", { requestJson: f.captured.packet.requestJson })); await Promise.resolve(); await Promise.resolve();
     expect((await request.query()).receipt).not.toBeNull(); expect(commands.filter((name) => name === "reserve_analysis")).toHaveLength(1);

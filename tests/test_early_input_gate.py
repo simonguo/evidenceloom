@@ -1,4 +1,4 @@
-"""A full compiled graph spends synthesis calls only on permitted inputs."""
+"""A compiled graph keeps the final recommendation gate during a full rerun."""
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -150,3 +150,42 @@ def test_saved_ready_assessment_without_original_inputs_cannot_start_synthesis(
     )
     assert result["final_rating"] == "REVIEW"
     assert not model.calls
+
+
+def test_full_rerun_completes_synthesis_with_incomplete_inputs(tmp_path, monkeypatch):
+    evidence, policy = fictional_bundle(tmp_path, row_count=2)
+    monkeypatch.setattr(
+        setup,
+        "create_market_analyst",
+        lambda _: lambda state: {
+            "market_report": "New market report",
+            "messages": [AIMessage(content="New research")],
+        },
+    )
+    model = ScriptedModel(structured=True)
+    workflow = (
+        setup.GraphSetup(model, model, {}, ConditionalLogic())
+        .setup_graph(["market"], full_research=True)
+        .compile()
+    )
+    state = Propagator().create_initial_state("FICT", "2026-01-09")
+    state.update(evidence_bundle=evidence, research_readiness_policy=policy)
+    started = []
+    for mode, chunk in workflow.stream(state, stream_mode=["custom", "values"]):
+        if mode == "custom" and chunk.get("agent_started"):
+            started.append(chunk["agent"])
+        if mode == "values":
+            result = chunk
+
+    assert started == [
+        "Bull Researcher", "Bear Researcher", "Research Manager", "Trader",
+        "Aggressive Analyst", "Conservative Analyst", "Neutral Analyst", "Portfolio Manager",
+    ]
+    assert len(model.calls) == 7
+    assert result["market_report"] == "New market report"
+    assert result["final_rating"] == "REVIEW"
+    assert not result["research_readiness"]["recommendation_allowed"]
+    validate_readiness(
+        result["research_readiness"], result["evidence_bundle"],
+        rating="REVIEW", final_text=result["final_trade_decision"],
+    )

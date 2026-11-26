@@ -13,7 +13,7 @@ describe("recoverable office graphics", () => {
   let element: HTMLDivElement, root: Root, frames: Map<number, FrameRequestCallback>, nextFrame: number;
   let renderers: ReturnType<typeof renderer>[], resizes: Array<{ callback: () => void; disconnect: ReturnType<typeof vi.fn> }>;
   const select = vi.fn();
-  const render = (state: OfficeSeat["state"] = "in_progress", language: "en" | "zh" = "en") => act(async () => root.render(createElement(OfficeScene, { seats: [{ ...seat, state }], selected: seat.agent, language, paused: false, onSelect: select })));
+  const render = (state: OfficeSeat["state"] = "in_progress", language: "en" | "zh" = "en") => act(async () => root.render(createElement(OfficeScene, { seats: [{ ...seat, state }], selected: seat.agent, language, onSelect: select })));
   const step = (time: number) => { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(callback => callback(time)); };
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -47,6 +47,11 @@ describe("recoverable office graphics", () => {
     }
     expect(element.querySelector('[role="status"]')?.textContent).toContain("3D view unavailable");
     expect(element.querySelector("canvas")).toBeNull(); expect(frames.size).toBe(0);
+    const floorRole = element.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+    expect(floorRole.getAttribute("data-working")).toBe("true");
+    expect(floorRole.getAttribute("aria-current")).toBe("true");
+    await act(async () => floorRole.click());
+    expect(select).toHaveBeenCalledWith(seat.agent);
     expect(renderers[0].dispose).toHaveBeenCalledTimes(1);
     expect(resizes[0].disconnect).toHaveBeenCalledTimes(1);
     const oldCanvas = create.mock.calls[0][0] as HTMLCanvasElement;
@@ -94,7 +99,7 @@ describe("recoverable office graphics", () => {
 
   it("clears a first-setup failure when Strict Mode's replacement setup succeeds", async () => {
     create.mockImplementationOnce(() => { throw new Error("First setup unavailable"); });
-    await act(async () => root.render(createElement(StrictMode, null, createElement(OfficeScene, { seats: [seat], selected: seat.agent, language: "en", paused: false, onSelect: select }))));
+    await act(async () => root.render(createElement(StrictMode, null, createElement(OfficeScene, { seats: [seat], selected: seat.agent, language: "en", onSelect: select }))));
     expect(create).toHaveBeenCalledTimes(2);
     expect(element.querySelectorAll("canvas")).toHaveLength(1);
     expect(element.querySelector('[role="status"]')).toBeNull();

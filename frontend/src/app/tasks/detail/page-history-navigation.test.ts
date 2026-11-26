@@ -2,6 +2,7 @@ import { act, createElement, lazy, useLayoutEffect, type ComponentType } from "r
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "./page";
+import { installNativeDialogDouble } from "@/components/task-center/test-support/native-dialog";
 import { defaultGlobalSettings } from "@/lib/analysis";
 import { createFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 import { loadReportHistory } from "@/features/report-export/lib/report-history-loader";
@@ -9,11 +10,12 @@ import { loadReportHistory } from "@/features/report-export/lib/report-history-l
 const control = vi.hoisted(() => ({ taskId: "history-a", center: vi.fn(), saveTextExport: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams({ id: control.taskId }) }));
 vi.mock("next/dynamic", () => ({ default: (load: () => Promise<ComponentType>) => lazy(async () => ({ default: await load() })) }));
+vi.mock("@/features/research-office/components/OfficeScene", () => ({ OfficeScene: () => null }));
 vi.mock("@/components/task-center/context", () => ({ useTaskCenter: control.center }));
 vi.mock("@/lib/runtime", () => ({ getRuntimeAdapter: () => ({ saveTextExport: control.saveTextExport }) }));
 
 describe("saved report navigation context", () => {
-  let container: HTMLDivElement, root: Root;
+  let container: HTMLDivElement, root: Root, native: ReturnType<typeof installNativeDialogDouble>;
   const tasks = ["a", "b"].map(name => {
     const task = createFictionalDemoTask("en");
     return { ...task, id: `history-${name}`, ticker: `FICT-${name}`, reportVersions: [1, 2].map(versionNumber => ({
@@ -33,6 +35,7 @@ describe("saved report navigation context", () => {
     await vi.waitFor(async () => { await act(async () => {}); expect(select()).not.toBeNull(); });
   }
   beforeEach(async () => {
+    native = installNativeDialogDouble();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     control.taskId = "history-a"; frames.length = 0;
     control.saveTextExport.mockReset().mockResolvedValue({ status: "saved" });
@@ -47,13 +50,13 @@ describe("saved report navigation context", () => {
     container = document.createElement("div"); document.body.append(container); root = createRoot(container);
     await act(async () => { await loadReportHistory(); });
   });
-  afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+  afterEach(async () => { await act(async () => root.unmount()); container.remove(); native.restore(); vi.unstubAllGlobals(); });
 
-  it("returns to the same selected report after reading the decision and exports that version", async () => {
+  it("returns to the same selected report after returning to research and exports that version", async () => {
     await render(); await history();
     await act(async () => { select().value = "a-1"; select().dispatchEvent(new Event("change", { bubbles: true })); });
     expect(container.textContent).toContain("FROZEN-a-1");
-    await click("Decision"); await history();
+    await click("Research"); await history();
     expect(select().value).toBe("a-1");
     expect(container.textContent).toContain("FROZEN-a-1");
     const button = [...container.querySelectorAll("button")].find(button => button.textContent === "Report JSON")!;
@@ -69,10 +72,13 @@ describe("saved report navigation context", () => {
     visible.set(task.id, task); identities.set(task, {});
     await render(); await history();
     await act(async () => { select().value = "a-1"; select().dispatchEvent(new Event("change", { bubbles: true })); });
-    await click("Decision");
-    expect(container.querySelector('[aria-label="Latest saved report"]')?.textContent).toContain("v2");
-    expect(container.textContent).not.toContain("FROZEN-a-2");
-    await click("Read this report");
+    await click("Research");
+    await click("View saved report");
+    const drawer = document.querySelector("dialog[open]")!;
+    expect(drawer.querySelector('[aria-label="Latest saved report"]')?.textContent).toContain("v2");
+    expect(drawer.textContent).not.toContain("FROZEN-a-2");
+    await act(async () => [...drawer.querySelectorAll("button")].find(button => button.textContent?.trim() === "Read this report")!.click());
+    expect(document.querySelector("dialog[open]")).toBeNull();
     expect(select().value).toBe("a-2");
     expect(container.textContent).toContain("FROZEN-a-2");
     expect(container.textContent).not.toContain("FROZEN-a-1");
@@ -93,20 +99,18 @@ describe("saved report navigation context", () => {
     await expand("Read full analysis"); await expand("Market Analysis"); await click("Read full reasoning and risks");
     const originalBody = container.querySelector("#selected-report-body")!;
     expect(container.textContent).toContain("END-OF-SAVED-REASONING");
-    for (const view of ["Decision", "Research"]) {
-      await click(view);
-      expect(originalBody.isConnected).toBe(false);
-      expect(container.querySelector("#selected-report-body")).toBeNull();
-      expect(container.textContent).not.toContain("SAVED-MARKET-a-2");
-      expect(container.textContent).not.toContain("END-OF-SAVED-REASONING");
-      await history();
-      expect(disclosure("Read full analysis").open).toBe(true);
-      expect(disclosure("Market Analysis").open).toBe(true);
-      expect(disclosure("News Analysis").open).toBe(false);
-      expect(container.textContent).toContain("SAVED-MARKET-a-2");
-      expect(container.textContent).toContain("END-OF-SAVED-REASONING");
-      expect(container.textContent).not.toContain("UNOPENED-NEWS");
-    }
+    await click("Research");
+    expect(originalBody.isConnected).toBe(false);
+    expect(container.querySelector("#selected-report-body")).toBeNull();
+    expect(container.textContent).not.toContain("SAVED-MARKET-a-2");
+    expect(container.textContent).not.toContain("END-OF-SAVED-REASONING");
+    await history();
+    expect(disclosure("Read full analysis").open).toBe(true);
+    expect(disclosure("Market Analysis").open).toBe(true);
+    expect(disclosure("News Analysis").open).toBe(false);
+    expect(container.textContent).toContain("SAVED-MARKET-a-2");
+    expect(container.textContent).toContain("END-OF-SAVED-REASONING");
+    expect(container.textContent).not.toContain("UNOPENED-NEWS");
     for (const id of ["a-1", "a-2"]) {
       await act(async () => { select().value = id; select().dispatchEvent(new Event("change", { bubbles: true })); });
       expect(disclosure("Read full analysis").open).toBe(false);
@@ -125,14 +129,14 @@ describe("saved report navigation context", () => {
     const expand = container.querySelector<HTMLDetailsElement>('details:has(> summary.text-sky-300)')!;
     await act(async () => { expand.open = true; expand.dispatchEvent(new Event("toggle")); });
     expect(container.querySelector('[aria-label="Market Analysis"]')).not.toBeNull();
-    await click("Decision");
+    await click("Research");
     const recreated = { ...task }; identities.set(recreated, {}); visible.set(task.id, recreated);
     await render(); await history();
     expect(container.querySelector('[aria-label="Market Analysis"]')).toBeNull();
     expect(container.querySelector<HTMLDetailsElement>('details:has(> summary.text-sky-300)')?.open).toBe(false);
   });
 
-  it("starts a different task in its own decision view on the first committed frame", async () => {
+  it("starts a different task in its own research view on the first committed frame", async () => {
     await render(); await history();
     await act(async () => { select().value = "a-1"; select().dispatchEvent(new Event("change", { bubbles: true })); });
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="More task actions"]')!.click());
@@ -153,11 +157,11 @@ describe("saved report navigation context", () => {
     const newest = { ...task.reportVersions[1], id: "a-3", versionNumber: 3, reportSections: { final_trade_decision: "FROZEN-a-3" } };
     const updated = { ...task, reportVersions: [...task.reportVersions, newest] };
     identities.set(updated, identities.get(task)!); visible.set(task.id, updated);
-    await render(); await click("Decision"); await history();
+    await render(); await click("Research"); await history();
     expect(select().value).toBe("a-1");
     const removed = { ...updated, reportVersions: [newest] };
     identities.set(removed, identities.get(task)!); visible.set(task.id, removed);
-    await render(); await click("Decision"); await history();
+    await render(); await click("Research"); await history();
     expect(select().value).toBe("a-3");
     expect(container.textContent).toContain("FROZEN-a-3");
   });

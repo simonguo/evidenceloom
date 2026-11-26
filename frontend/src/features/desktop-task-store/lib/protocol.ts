@@ -4,8 +4,8 @@ const MAX = BigInt("9223372036854775807");
 const operations = new Set(["create", "recreate", "update", "delete", "import", "clear", "reorder"]);
 const errorCodes = new Set(["storage_invalid_request", "storage_conflict", "storage_owned", "storage_unavailable", "storage_unknown_outcome", "storage_partial_clear"]);
 export const definitiveErrors = new Set(["storage_invalid_request", "storage_conflict", "storage_owned"]);
-export function detached<T>(value: T): T {
-  const captured = JSON.parse(JSON.stringify(value)) as T;
+export function detached<T>(value: T, replacer?: (this: unknown, key: string, value: unknown) => unknown): T {
+  const captured = JSON.parse(JSON.stringify(value, replacer)) as T;
   function freeze(item: unknown) { if (item && typeof item === "object") { Object.values(item).forEach(freeze); Object.freeze(item); } }
   freeze(captured); return captured;
 }
