@@ -31,6 +31,23 @@ jobs:
           node --check website/app.js
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.0-beta.10" > "$RUNNER_TEMP/release.json"
           RELEASE_METADATA="$RUNNER_TEMP/release.json" node --test scripts/tests/website.test.mjs
+      - name: Version cached assets in the published HTML
+        working-directory: website
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          from pathlib import Path
+
+          page = Path("index.html")
+          html = page.read_text(encoding="utf-8")
+          for name in ("app.js", "style.css"):
+              original = f'"{name}"'
+              if html.count(original) != 1:
+                  raise SystemExit(f"Expected one reference to {name}")
+              digest = hashlib.sha256(Path(name).read_bytes()).hexdigest()[:16]
+              html = html.replace(original, f'"{name}?v={digest}"')
+          page.write_text(html, encoding="utf-8")
+          PYTHON
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: website
