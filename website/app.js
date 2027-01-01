@@ -40,7 +40,8 @@ function setLanguage(en) {
     link.href = "https://github.com/simonguo/evidenceloom/blob/main/" + (en ? "README.md" : "README_zh.md");
   }
   $("#lang span").textContent = en ? "中文" : "EN";
-  $("#lang").setAttribute("aria-label", en ? "切换到中文" : "Switch to English");
+  $("#lang").lang = en ? "zh-CN" : "en";
+  $("#lang").setAttribute("aria-label", en ? "中文 · 切换到中文" : "EN · Switch to English");
   show(step);
   renderPlayback();
 }

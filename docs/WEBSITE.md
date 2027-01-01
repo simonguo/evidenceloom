@@ -1,6 +1,6 @@
 # Evidence Loom website
 
-The [product site](https://guoxiaoming.com/evidenceloom/) is a static, bilingual page. Only `website/` is published. It has no build step, API keys, analytics or external asset requests. The browser selects the initial language and stores a manual choice locally. The world clocks use the visitor's device time. The engraved bull and bear are original artwork created for this project. Manrope is bundled under the [SIL Open Font License](../website/media/manrope-OFL.txt).
+The [product site](https://guoxiaoming.com/evidenceloom/) is a static, bilingual page. Only `website/` is published. The site ships its own assets and needs no build step or API keys. The hosting provider may add a Cloudflare performance beacon to the served page. The browser selects the initial language and stores a manual choice locally. The world clocks use the visitor's device time. The engraved bull and bear are original artwork created for this project. Manrope is bundled under the [SIL Open Font License](../website/media/manrope-OFL.txt).
 
 ## Preview and test
 
