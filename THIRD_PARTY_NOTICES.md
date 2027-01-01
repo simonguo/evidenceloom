@@ -47,9 +47,9 @@ uv run python scripts/generate_third_party_notices.py
 | `langchain-google-genai` | `4.3.1` | MIT | [link](https://docs.langchain.com/oss/python/integrations/providers/google) |
 | `langchain-openai` | `1.4.0` | MIT | [link](https://docs.langchain.com/oss/python/integrations/providers/openai) |
 | `langchain-protocol` | `0.0.18` | MIT | [link](https://github.com/langchain-ai/agent-protocol/tree/main/streaming) |
-| `langgraph` | `1.2.9` | MIT | [link](https://docs.langchain.com/oss/python/langgraph/overview) |
-| `langgraph-checkpoint` | `4.1.1` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint) |
-| `langgraph-checkpoint-sqlite` | `3.1.1` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint-sqlite) |
+| `langgraph` | `1.2.14` | MIT | [link](https://docs.langchain.com/oss/python/langgraph/overview) |
+| `langgraph-checkpoint` | `4.4.2` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint) |
+| `langgraph-checkpoint-sqlite` | `3.1.2` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint-sqlite) |
 | `langgraph-prebuilt` | `1.1.0` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/prebuilt) |
 | `langgraph-sdk` | `0.4.17` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/sdk-py) |
 | `langsmith` | `0.18.5` | MIT | [link](https://github.com/langchain-ai/langsmith-python) |
@@ -87,7 +87,6 @@ uv run python scripts/generate_third_party_notices.py
 | `requests` | `2.34.2` | Apache-2.0 | [link](https://requests.readthedocs.io) |
 | `requests-toolbelt` | `1.0.0` | Apache-2.0 | [link](https://github.com/requests/toolbelt/blob/master/HISTORY.rst) |
 | `rich` | `15.0.0` | MIT | [link](https://rich.readthedocs.io/en/latest/) |
-| `setuptools` | `83.0.0` | MIT | [link](https://github.com/pypa/setuptools) |
 | `shellingham` | `1.5.4` | ISC | [link](https://github.com/sarugaku/shellingham) |
 | `six` | `1.17.0` | MIT | [link](https://github.com/benjaminp/six) |
 | `sniffio` | `1.3.1` | Apache-2.0 OR MIT | [link](https://github.com/python-trio/sniffio) |
@@ -846,7 +845,7 @@ uv run python scripts/generate_third_party_notices.py
 | `cipher` | `0.4.4` | MIT OR Apache-2.0 | [link](https://github.com/RustCrypto/traits) |
 | `combine` | `4.6.7` | MIT | [link](https://github.com/Marwes/combine) |
 | `concurrent-queue` | `2.5.0` | Apache-2.0 OR MIT | [link](https://github.com/smol-rs/concurrent-queue) |
-| `cookie` | `0.18.1` | MIT OR Apache-2.0 | [link](https://github.com/SergioBenitez/cookie-rs) |
+| `cookie` | `0.18.3` | MIT OR Apache-2.0 | [link](https://github.com/SergioBenitez/cookie-rs) |
 | `core-foundation` | `0.10.1` | MIT OR Apache-2.0 | [link](https://github.com/servo/core-foundation-rs) |
 | `core-foundation-sys` | `0.8.7` | MIT OR Apache-2.0 | [link](https://github.com/servo/core-foundation-rs) |
 | `core-graphics` | `0.25.0` | MIT OR Apache-2.0 | [link](https://github.com/servo/core-foundation-rs) |

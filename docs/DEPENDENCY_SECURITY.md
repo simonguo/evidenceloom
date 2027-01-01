@@ -6,6 +6,8 @@ Initial review on 2026-10-04; frontend follow-ups on 2026-10-06 and 2026-10-07. 
 
 The desktop release and Python audit jobs use Python 3.12. The refreshed lock selects LangGraph SDK and LangSmith builds that use MeteorJSON on this interpreter, together with updated certifi, pyasn1 and Soup Sieve. Reproduce the runtime audit using the frozen export and hashed requirements in [Security](../.github/workflows/security.yml).
 
+The dependency alert follow-up also upgrades LangGraph to 1.2.14, langgraph-checkpoint-sqlite to 3.1.2, setuptools to 84.1.0 and the Rust cookie crate to 0.18.3.
+
 Use Python 3.12 for new installations. The Python 3.10 test job checks backwards compatibility only. On CPython 3.10 the upstream SDKs still pull in [orjson](https://github.com/advisories/GHSA-x24x-6cph-g679), and Python versions below 3.11.5 cannot install the current Soup Sieve. The Python 3.12 audit result does not cover those legacy environments.
 
 The frontend now uses Next.js 15.5.31, Vitest 4.1.12 and postcss-selector-parser 7.1.8. Both the complete and production-only npm audits returned zero findings on the refreshed lock. The complete audit still validates report metadata against the locked graph. No audit exceptions were added. The desktop evidence check pins the same Next.js version used by the frontend.
