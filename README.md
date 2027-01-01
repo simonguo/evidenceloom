@@ -14,11 +14,28 @@ Evidence Loom is a local-first desktop workspace for multi-agent market research
 
 [中文说明](README_zh.md)
 
+## Explore the workspace
+
+Choose **English** in the top bar to switch from Chinese, or **中文** to switch back. On a small screen the English button reads **EN**. The app remembers your choice on this device. You can also choose **Settings → Interface → System Language** and select **Save Settings**.
+
+![English workspace with an illustrative chart, investment thesis, risks and monitoring conditions for the fictional EVDM.TEST](assets/desktop/workspace-en.png)
+
+1. **Try a sample.** Choose **Open sample report** on an empty workspace, or **New research → Load Fictional Demo Report** at any time. The example runs offline without an API key. You can keep the English and Chinese samples side by side.
+2. **Start research.** Configure a model in **Settings**, then search for a company or ticker in **New research**. Check the instrument, research date, depth and analyst team. **Output Language** follows the interface until you edit the field. Switching the interface leaves running tasks and saved reports in their original language.
+3. **Review the evidence.** Open a role in the **Research** tab to inspect its work. After completion, select **Read the reasoning** for the conclusion and supporting evidence. Use **Reports** to revisit a saved version, filter for **Needs review** or find **Rating changes**. Press `⌘ K` on Mac or `Ctrl K` on Windows to search research history.
+
+### Follow a live run
+
+![Simulated research run with the Research Manager working during the debate stage and six roles finished](assets/desktop/office-progress-en.png)
+
+The bottom bar shows **Setup** until the first analyst starts. It then follows confirmed role activity through **Analysis**, **Debate**, **Trading**, **Risk** and **Decision**. Analysts can work in parallel, and a run can skip stages when evidence is insufficient. The timer shows how long it has been since the last update and turns amber after 60 seconds. Open **Run details** to inspect events and model or tool calls. The timer alone cannot tell you whether the run has failed.
+
+<details>
+<summary>Earlier desktop walkthrough</summary>
+
 https://github.com/user-attachments/assets/3cc1cd5a-ddfe-4f01-99f7-02a1f7069bd8
 
-## Desktop workspace
-
-![Evidence Loom desktop task center showing the multi-agent research workflow](assets/desktop/desktop-tasks.png)
+</details>
 
 ## What it does
 

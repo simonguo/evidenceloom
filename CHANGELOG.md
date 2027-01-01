@@ -4,6 +4,11 @@ All notable Evidence Loom changes are documented here. The project follows [Sema
 
 ## [Unreleased]
 
+### Added
+
+- Switch between English and Chinese from the workspace header. New research follows the interface language until the user chooses a different output language. Both offline sample reports can be saved together.
+- Search the workspace by keyboard and browse saved versions in Reports, including rating changes and items that need review.
+- Follow confirmed analyst activity, parallel work and stage changes in the research office. A quiet run shows an amber reminder after 60 seconds and a shortcut to run details.
 - Freeze deterministic research input policies and save replayable readiness checks with every report version. Missing, invalid or unverified required inputs produce REVIEW and skip the final rating model call.
 - Preserve provider timestamps/timezones, reject impossible OHLCV and conflicting daily rows, exclude provisional rows from calculations, enforce indicator warm-up and load history relative to the requested research date.
 
@@ -34,6 +39,7 @@ All notable Evidence Loom changes are documented here. The project follows [Sema
 
 ### Fixed
 
+- Allow instrument search during startup and wait for local history to finish loading before creating a task. Reuse successful validation checks for repeated report content during restoration.
 - Patch three locked Python runtime packages and compatible frontend dependencies; audit frozen Python requirements and the complete npm tree on pull requests, main pushes and the weekly schedule. Record the unpatched braces chain and Next's separate vendored Browserslist limitation.
 - Bind browser development and local production npm scripts to IPv4 loopback by default.
 - Exclude date-only legacy Markdown from authoritative settlement and historical context selection; model-written delimiters cannot create decisions or evaluation facts.

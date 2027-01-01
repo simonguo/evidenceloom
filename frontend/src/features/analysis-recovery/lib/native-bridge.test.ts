@@ -7,8 +7,9 @@ import { expect, it, vi } from "vitest";
 import { TaskCenterProvider, useTaskCenter } from "@/components/task-center/context";
 import { tauriRuntimeAdapter } from "@/lib/runtime";
 import * as runtime from "@/lib/runtime";
-import { defaultGlobalSettings } from "@/lib/analysis";
+import { createEmptyTask, defaultGlobalSettings, defaultTaskDraft } from "@/lib/analysis";
 import { ensureLegacyReportVersion } from "@/features/report-export/lib/versioning";
+import { getOrCreateFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 import type { ReportVersion } from "@/lib/types";
 import type { SnapshotStorage } from "@/features/desktop-task-store/types";
 import { nativeCommandBridge } from "../test-support/native-command-bridge";
@@ -16,6 +17,60 @@ import { finished, gateReady, readCurrent, recoveryMessages } from "./protocol";
 import { DesktopTaskMutations } from "@/features/desktop-task-store/lib/mutations";
 
 const executable = process.env.EVIDENCELOOM_RECOVERY_BRIDGE_EXE;
+it.skipIf(!executable)("round-trips both demo languages with distinct decisions through desktop SQLite", async () => {
+  const bridge = await nativeCommandBridge(executable!, undefined, process.env.EVIDENCELOOM_RECOVERY_RUSTC_DIRECTORY);
+  vi.stubGlobal("crypto", webcrypto);
+  const store = new DesktopTaskMutations({
+    execute: (request, before) => { before(); return bridge.invoke("save_desktop_task", { request }); },
+    query: (request) => bridge.invoke("query_desktop_task_mutation", { request }),
+  });
+  try {
+    type Saved = Awaited<ReturnType<typeof tauriRuntimeAdapter.loadDesktopData>>;
+    const saved = await bridge.invoke("load_desktop_data") as Saved;
+    store.initialize(saved.storage, saved.tasks);
+    store.seal();
+    const en = getOrCreateFictionalDemoTask([], "en");
+    const zh = getOrCreateFictionalDemoTask([en], "zh");
+    for (const demo of [en, zh]) {
+      const create = store.prepareCreate(demo);
+      expect(store.publishable(create, await store.confirm(create))).toBe(true);
+    }
+    const after = await bridge.invoke("load_desktop_data") as Saved;
+    for (const demo of [en, zh]) {
+      const restored = after.tasks.find(task => task.id === demo.id)!;
+      expect(restored.outputLanguage).toBe(demo.outputLanguage);
+      expect(restored.reportVersions[0].memoryBundle?.run_id).toBe(demo.memoryBundle!.run_id);
+      expect(restored.reportSections.final_trade_decision).toBe(demo.reportSections.final_trade_decision);
+    }
+  } finally { store.dispose(); vi.unstubAllGlobals(); expect(await bridge.close()).toBe(0); }
+}, 30_000);
+
+it.skipIf(!executable)("creates and queues a Shanghai stock once against SQLite without starting an analysis", async () => {
+  const bridge = await nativeCommandBridge(executable!, undefined, process.env.EVIDENCELOOM_RECOVERY_RUSTC_DIRECTORY);
+  vi.stubGlobal("crypto", webcrypto);
+  try {
+    type Saved = Awaited<ReturnType<typeof tauriRuntimeAdapter.loadDesktopData>>;
+    const saved = await bridge.invoke("load_desktop_data") as Saved;
+    const store = new DesktopTaskMutations({
+      execute: (request, before) => { before(); return bridge.invoke("save_desktop_task", { request }); },
+      query: (request) => bridge.invoke("query_desktop_task_mutation", { request }),
+    });
+    const task = createEmptyTask({ ...defaultTaskDraft(), ticker: "699999.SS", analysisDate: "2025-02-14", instrumentName: "测试标的", outputLanguage: "中文" });
+    expect(() => store.prepareCreate(task)).toThrow();
+    store.initialize(saved.storage, saved.tasks);
+    expect(() => store.prepareCreate(task)).toThrow();
+    store.seal();
+    const create = store.prepareCreate(task);
+    expect(store.publishable(create, await store.confirm(create))).toBe(true);
+    const enqueue = store.prepareUpdate(create, (row) => ({ ...row, status: "queued", queuedAt: row.createdAt, queueOrder: 1 }));
+    expect(store.publishable(enqueue, await store.confirm(enqueue))).toBe(true);
+    const after = await bridge.invoke("load_desktop_data") as Saved;
+    expect(after.tasks.filter(t => t.id === task.id)).toMatchObject([{ status: "queued", ticker: "699999.SS", analysisDate: "2025-02-14" }]);
+    expect(bridge.requests.map(line => JSON.parse(line).command)).toEqual(["load_desktop_data", "save_desktop_task", "save_desktop_task", "load_desktop_data"]);
+    store.dispose();
+  } finally { vi.unstubAllGlobals(); expect(await bridge.close()).toBe(0); }
+}, 30_000);
+
 it.skipIf(!executable)("confirms one atomic queue batch through actual SQLite after losing its acknowledgement", async () => {
   const bridge = await nativeCommandBridge(executable!, undefined, process.env.EVIDENCELOOM_RECOVERY_RUSTC_DIRECTORY);
   vi.stubGlobal("crypto", webcrypto);

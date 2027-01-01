@@ -1,16 +1,21 @@
 "use client";
 
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { ArrowUpRight, FileCheck2, FileClock, FileSearch, X } from "lucide-react";
 import type { AnalysisTask, SystemLanguage } from "@/lib/types";
-import { TaskDecisionReport } from "@/components/task-center/components/TaskDecisionReport";
+import { TaskPanelLoading } from "@/components/task-center/components/TaskPanelLoading";
 import { useModalDialog } from "@/components/task-center/components/useModalDialog";
 import { taskConclusion } from "@/components/task-center/decision-report/conclusion";
 import type { TaskDisplayStatus } from "@/components/task-center/queue/task-display-status";
 import { formatDuration } from "@/components/task-center/utils";
 import { ResearchOffice } from "@/features/research-office/components/ResearchOffice";
+import { LiveAnalysisProgress } from "./LiveAnalysisProgress";
+
+const TaskDecisionReport = lazy(async () => ({
+  default: (await import("@/components/task-center/components/TaskDecisionReport")).TaskDecisionReport,
+}));
 
 type WorkspaceProps = {
   task: AnalysisTask;
@@ -18,14 +23,16 @@ type WorkspaceProps = {
   language: SystemLanguage;
   identity?: object | string;
   onHistory: (versionId?: string) => void;
+  onDetails: () => void;
 };
 
-export function TaskResearchWorkspace({ task, status, language, identity, onHistory }: WorkspaceProps) {
+export function TaskResearchWorkspace({ task, status, language, identity, onHistory, onDetails }: WorkspaceProps) {
   const [reader, setReader] = useState<{ identity: WorkspaceProps["identity"] } | null>(null);
   const readerOpen = reader !== null && reader.identity === identity;
   const closeReader = () => setReader(null);
   const zh = language === "zh";
   const label = zh ? "投资结论" : "Investment conclusion";
+  const live = status === "starting" || status === "running";
   const { complete, review, incomplete, title } = taskConclusion(task, status, language);
   const duration = formatDuration(task.stats.elapsedSeconds);
   const detail = complete
@@ -37,8 +44,10 @@ export function TaskResearchWorkspace({ task, status, language, identity, onHist
 
   return <div className="flex min-w-0 flex-1 flex-col">
     <ResearchOffice task={task} status={status} language={language} identity={identity} />
-    <section aria-label={label} className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-t border-[#31414f] bg-[#111b24] px-4 py-3 lg:px-6">
-      <div className="flex min-w-0 flex-1 items-start gap-3">
+    <section aria-label={live ? (zh ? "分析进度" : "Analysis progress") : label}
+      className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-t border-[#31414f] bg-[#111b24] px-4 py-3 lg:px-6">
+      {live ? <LiveAnalysisProgress task={task} starting={status === "starting"} language={language} onDetails={onDetails} />
+      : <div className="flex min-w-0 flex-1 items-start gap-3">
         <span className={clsx("grid size-10 shrink-0 place-items-center rounded-lg border",
           review ? "border-amber-200/20 bg-amber-200/10 text-amber-200" : complete
             ? "border-sky-300/20 bg-sky-300/10 text-sky-200" : "border-slate-400/20 bg-slate-400/10 text-slate-300")}>
@@ -54,13 +63,13 @@ export function TaskResearchWorkspace({ task, status, language, identity, onHist
             {complete && task.stats.elapsedSeconds > 0 && <span className="ml-2 whitespace-nowrap tabular-nums text-slate-400">· {zh ? `本轮耗时 ${duration}` : `Run time ${duration}`}</span>}
           </p>
         </div>
-      </div>
+      </div>}
       {(complete || task.reportVersions.length > 0) && <button type="button" aria-haspopup="dialog"
         onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           setReader({ identity });
         }}
-        className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md border border-sky-200/20 bg-[#203548] px-3 text-xs font-semibold text-sky-50 transition hover:border-sky-200/40 hover:bg-[#29455b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+        className="vercel-button min-h-9 shrink-0 text-xs">
         {complete ? (zh ? "查看依据" : "Read the reasoning") : (zh ? "查看已有报告" : "View saved report")}
         <ArrowUpRight className="size-4" aria-hidden="true" />
       </button>}
@@ -72,7 +81,7 @@ export function TaskResearchWorkspace({ task, status, language, identity, onHist
   </div>;
 }
 
-function ConclusionDrawer({ task, status, language, label, onClose, onHistory }: Omit<WorkspaceProps, "identity"> & {
+function ConclusionDrawer({ task, status, language, label, onClose, onHistory }: Omit<WorkspaceProps, "identity" | "onDetails"> & {
   label: string;
   onClose: () => void;
 }) {
@@ -95,7 +104,9 @@ function ConclusionDrawer({ task, status, language, label, onClose, onHistory }:
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-          <TaskDecisionReport task={task} status={status} language={language} onHistory={onHistory} onResearch={onClose} />
+          <Suspense fallback={<TaskPanelLoading label={language === "zh" ? "正在加载依据…" : "Loading the reasoning…"} />}>
+            <TaskDecisionReport task={task} status={status} language={language} onHistory={onHistory} onResearch={onClose} />
+          </Suspense>
         </div>
       </div>
     </dialog>,

@@ -21,7 +21,7 @@ export function TaskReportHeading({ task, language, queuePosition, children }: {
           <StatusPill status={task.status} taskId={task.id} />
           {queuePosition !== null && Number.isSafeInteger(queuePosition) && queuePosition > 0 && <span className="text-xs text-amber-200">{t("queuePosition", { position: queuePosition })}</span>}
         </div>
-        <p className="mt-2 text-xs text-zinc-400" title={`${t("createdAt")} ${formatDateTime(task.createdAt)}`}>
+        <p className="mt-2 text-xs text-zinc-400" title={`${t("createdAt")} ${formatDateTime(task.createdAt, language)}`}>
           <time dateTime={task.analysisDate}>{task.analysisDate}</time> · {assetTypeLabel(task.assetType, language)}
         </p>
       </div>

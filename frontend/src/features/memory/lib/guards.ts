@@ -1,4 +1,5 @@
 import { canonicalJson, isPublicSourceUrl, sha256 } from "@/features/evidence/lib/validation";
+import { payloadCheck } from "@/features/persistence/payload-checks";
 import type { MemoryInvalidReason } from "../types";
 
 export class MemoryError extends Error {
@@ -59,8 +60,11 @@ export async function verifyHash(value: Record<string, unknown>, ownKey: string)
 
 // JSON.parse alone accepts duplicate keys. Scan grammar while retaining the
 // original opaque string; numeric values are never serialized for a hash.
-export function parsePayload(payload: string): unknown {
+export const parsePayload = payloadCheck(scanPayload, (payload): unknown => JSON.parse(payload));
+
+function scanPayload(payload: string): unknown {
   let index = 0;
+  const scalar = /(?:null|true|false|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;
   const whitespace = () => { while (/\s/.test(payload[index] ?? "") && index < payload.length) index++; };
   const string = () => { const start = index++; while (index < payload.length) { const character = payload[index++]; if (character === "\\") index++; else if (character === '"') return JSON.parse(payload.slice(start, index)) as string; } throw new MemoryError(); };
   function value(depth: number): void {
@@ -75,7 +79,9 @@ export function parsePayload(payload: string): unknown {
       }
       throw new MemoryError();
     }
-    const match = /^(?:null|true|false|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(payload.slice(index)); assert(match); index += match[0].length;
+    scalar.lastIndex = index;
+    assert(scalar.test(payload));
+    index = scalar.lastIndex;
   }
   try { value(0); whitespace(); assert(index === payload.length); const parsed: unknown = JSON.parse(payload); safe(parsed, 0, true); return parsed; }
   catch (error) { if (error instanceof MemoryError) throw error; throw new MemoryError(); }

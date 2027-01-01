@@ -112,8 +112,15 @@ export function getOrCreateFictionalDemoTask(
   tasks: AnalysisTask[],
   language: SystemLanguage,
 ): AnalysisTask {
-  return tasks.find((task) => task.id === FICTIONAL_DEMO_TASK_ID)
-    ?? attachFictionalMemory(createFictionalDemoTask(language), language);
+  // Existing installations have one unqualified ID in either language. Keep
+  // its saved evidence intact when opening the sample in the other language.
+  const original = tasks.find(task => task.id === FICTIONAL_DEMO_TASK_ID);
+  if (original && (original.origin !== "demo" || original.outputLanguage === content[language].outputLanguage)) return original;
+  const translatedId = `${FICTIONAL_DEMO_TASK_ID}-${language}`;
+  const translated = tasks.find(task => task.id === translatedId);
+  if (translated) return translated;
+  const demo = createFictionalDemoTask(language);
+  return attachFictionalMemory(original ? { ...demo, id: translatedId } : demo, language);
 }
 
 export function createFictionalDemoTask(language: SystemLanguage, includeMemory = false): AnalysisTask {

@@ -59,4 +59,21 @@ describe("fictional demo task", () => {
     expect(zh.reportSections.market_report).toContain("虚构");
     expect(en.reportSections.market_report).toContain("fictional");
   });
+
+  it.each(["zh", "en"] as const)("keeps both localizations verifiable when %s was opened first", async first => {
+    vi.stubGlobal("crypto", webcrypto);
+    const second = first === "zh" ? "en" : "zh";
+    const initial = getOrCreateFictionalDemoTask([], first);
+    const other = getOrCreateFictionalDemoTask([initial], second);
+    expect(other.id).not.toBe(initial.id);
+    expect(other.reportVersions[0].runId).not.toBe(initial.reportVersions[0].runId);
+    const saved = await verifyResearchTasks([initial, other]);
+    expect(getOrCreateFictionalDemoTask(saved, first)).toBe(saved[0]);
+    expect(getOrCreateFictionalDemoTask(saved, second)).toBe(saved[1]);
+    for (const task of saved) {
+      expect(task.memoryBundle).toBeDefined();
+      expect(task.evidenceBundle).toBeDefined();
+      expect(task.reportVersions[0].memoryBundle?.run_id).toBe(task.evidenceBundle?.run_id);
+    }
+  });
 });

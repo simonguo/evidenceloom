@@ -30,17 +30,18 @@ export default function Page() {
 function TaskDetailRouteContent() {
   const searchParams = useSearchParams();
   const taskId = searchParams.get("id") ?? "";
-  return <TaskDetailPage key={taskId} taskId={taskId} />;
+  const versionId = searchParams.get("version") || undefined;
+  return <TaskDetailPage key={JSON.stringify([taskId, versionId])} taskId={taskId} requestedVersion={versionId} />;
 }
 
-function TaskDetailPage({ taskId }: { taskId: string }) {
+function TaskDetailPage({ taskId, requestedVersion }: { taskId: string; requestedVersion?: string }) {
   const router = useRouter();
   const { getTask, queueTask, cancelQueuedTask, getQueuePosition, stopRunningTask, runningTask, startingTask, cleanupFailedTask, retryCleanup, resultPendingTask, retryResult, nativeAnalysis, watchNativeAnalysis, retryNativeResult, stopNativeAnalysis, retryNativeCleanup, deleteTask, settings, hydrated, setActiveTaskId, saveEvaluationReviews, saveNumericReviews, beginReview, getTaskIdentity, getTaskDisplayStatus } = useTaskCenter();
   const t = createTranslator(settings.systemLanguage);
   const task = getTask(taskId);
-  useReportHistoryWarmup(hydrated && Boolean(task));
+  useReportHistoryWarmup(hydrated && Boolean(task?.reportVersions.length) && !requestedVersion);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeTopTab, setActiveTopTab] = useState("research");
+  const [activeTopTab, setActiveTopTab] = useState(requestedVersion ? "history" : "research");
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const technicalHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -55,7 +56,9 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   const chart = useTaskChart({ enabled: hydrated && Boolean(task) && task?.origin !== "demo" && activeTopTab === "chart",
     symbol: task?.ticker ?? "", date: task?.analysisDate ?? "", settings, identity });
   const [reportSelection, setReportSelection] = useState<{ scope: typeof currentSelection; versionId: string }>();
-  const selectedReport = useMemo(() => selectedReportVersion(task?.reportVersions ?? [], reportSelection?.scope === currentSelection ? reportSelection.versionId : undefined), [task?.reportVersions, reportSelection, currentSelection]);
+  const versionId = reportSelection?.scope === currentSelection ? reportSelection.versionId : requestedVersion;
+  const selectedReport = useMemo(() => selectedReportVersion(task?.reportVersions ?? [], versionId), [task?.reportVersions, versionId]);
+  const missingVersion = requestedVersion && versionId === requestedVersion && selectedReport?.id !== versionId;
 
   useEffect(() => {
     pageMountedRef.current = true;
@@ -80,8 +83,8 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
   useEffect(() => {
     historyNavigationRef.current = null;
     setMenuOpen(false);
-    setActiveTopTab(window.location.hash === "#report-history" ? "history" : "research");
-  }, [taskId]);
+    setActiveTopTab(requestedVersion || window.location.hash === "#report-history" ? "history" : "research");
+  }, [taskId, requestedVersion]);
 
   useEffect(() => {
     if (activeTopTab === "details") technicalHeadingRef.current?.focus();
@@ -92,8 +95,8 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
       <section className="flex min-h-[30rem] items-center justify-center rounded-xl border border-zinc-900 bg-black p-8 text-center">
         <div>
           <Loader2 className="mx-auto size-10 animate-spin text-zinc-500" />
-          <h2 className="mt-4 text-xl font-semibold text-white">正在加载任务…</h2>
-          <p className="mt-2 text-sm text-zinc-500">正在从本地数据库恢复任务详情。</p>
+          <h2 className="mt-4 text-xl font-semibold text-white">{settings.systemLanguage === "zh" ? "正在加载任务…" : "Loading task…"}</h2>
+          <p className="mt-2 text-sm text-zinc-500">{settings.systemLanguage === "zh" ? "正在从本地数据库恢复任务详情。" : "Restoring local task details."}</p>
         </div>
       </section>
     );
@@ -130,7 +133,7 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
 
   return (
     <section className="flex min-w-0 flex-1 flex-col">
-      <div className="px-4 pb-2 pt-4 lg:px-6">
+      <div className="workspace-container pb-2 pt-4">
         <TaskReportHeading task={task} language={settings.systemLanguage} queuePosition={queuePosition}>
             {task.origin === "demo" ? null : cleanupFailedTask?.id === task.id ? (
               <button type="button" onClick={() => { void retryCleanup(); }} className="vercel-button">{t("retryAnalysisCleanup")}</button>
@@ -193,13 +196,19 @@ function TaskDetailPage({ taskId }: { taskId: string }) {
           <ReportReadingSession identity={selectedReport} scope={currentSelection}>
           <TaskViewTabs items={topTabs} value={activeTopTab} label={zh ? "研究视图" : "Research views"} onChange={changeTab}>
           {activeTopTab === "research" ? (
-            <TaskResearchWorkspace task={task} status={displayStatus} language={settings.systemLanguage} identity={identity} onHistory={openHistory} />
+            <TaskResearchWorkspace task={task} status={displayStatus} language={settings.systemLanguage} identity={identity}
+              onHistory={openHistory} onDetails={() => changeTab("details")} />
+          ) : activeTopTab === "history" && missingVersion ? (
+            <div role="alert" className="surface mx-auto my-8 w-11/12 max-w-3xl p-6 text-center">
+              <p>{zh ? "未找到指定的报告版本。" : "The requested report version is unavailable."}</p>
+              <Link href="/reports" className="vercel-button-secondary mt-4">{zh ? "返回报告库" : "Back to reports"}</Link>
+            </div>
           ) : activeTopTab === "history" ? (
             <div id="report-history" aria-label={zh ? "报告历史" : "Report history"} tabIndex={-1} ref={(node) => {
               if (node && historyNavigationRef.current === selectionRef.current) {
                 historyNavigationRef.current = null; node.focus(); node.scrollIntoView?.({ block: "start" });
               }
-            }} className="mx-auto my-5 w-full max-w-6xl scroll-mt-24 px-4 lg:px-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Suspense fallback={<TaskPanelLoading label={zh ? "正在加载报告…" : "Loading reports…"} />}><ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} selection={{ versionId: reportSelection?.scope === currentSelection ? reportSelection.versionId : undefined, onSelect: versionId => setReportSelection({ scope: currentSelection, versionId }) }} /></Suspense></div>
+            }} className="workspace-container my-5 scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Suspense fallback={<TaskPanelLoading label={zh ? "正在加载报告…" : "Loading reports…"} />}><ReportVersionsPanel task={task} language={settings.systemLanguage} settings={settings} onReviews={saveEvaluationReviews} onNumericReviews={saveNumericReviews} beginReview={beginReview} selection={{ versionId, onSelect: versionId => setReportSelection({ scope: currentSelection, versionId }) }} /></Suspense></div>
           ) : activeTopTab === "details" ? (
             <section className="mx-auto my-5 w-full max-w-6xl space-y-5 px-4 lg:px-6" aria-labelledby="task-technical-heading">
               <div className="flex flex-wrap items-center justify-between gap-3">

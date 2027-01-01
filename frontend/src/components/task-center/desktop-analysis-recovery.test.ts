@@ -73,6 +73,28 @@ describe("desktop analysis recovery through the actual Provider and queue", () =
   });
   afterEach(async () => { await act(async () => root.unmount()); element.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(window, "__TAURI_INTERNALS__"); });
 
+  it("switches languages only after saving the preference without writing credentials or starting research", async () => {
+    rows.clear(); heads.clear();
+    await mount();
+    expect(document.documentElement.lang).toBe("en");
+    const toggle = () => element.querySelector<HTMLButtonElement>('button[lang="zh-CN"]')!;
+    ipc.invoke.mockRejectedValueOnce(new Error("Save failed"));
+    await act(async () => toggle().click());
+    expect(document.documentElement.lang).toBe("en");
+    expect(element.textContent).toContain("Could not save your language preference");
+    ipc.invoke.mockResolvedValueOnce(undefined);
+    await act(async () => toggle().click());
+    expect(document.documentElement.lang).toBe("zh-CN");
+    expect(element.querySelector('button[lang="en"]')?.textContent).toContain("English");
+    const writes = calls("save_desktop_settings");
+    expect(writes).toHaveLength(2);
+    expect(writes[1][1].settings.systemLanguage).toBe("zh");
+    expect(writes[1][1].settings).not.toHaveProperty("apiKey");
+    expect(writes[1][1].settings).not.toHaveProperty("alphaVantageApiKey");
+    expect(calls("set_provider_secret")).toHaveLength(0);
+    expect(calls("reserve_analysis")).toHaveLength(0);
+  });
+
   it("keeps ordinary native task restoration behind the worker boundary before admitting the queue", async () => {
     const stored = { ...task(), id: "owned-A", status: "running" as const, agentStatuses: { "Market Analyst": "in_progress" as const } };
     rows = new Map([[stored.id, stored]]); heads.delete("owned-B");

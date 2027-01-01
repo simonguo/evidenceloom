@@ -16,8 +16,8 @@ export function TaskViewTabs({ items, value, label, onChange, children }: {
   const [focus, setFocus] = useState({ selection: value, key: value });
   const focusKey = focus.selection === value && items.some(item => item.key === focus.key) ? focus.key : value;
   return <>
-    <div className="overflow-x-auto border-b border-zinc-800 px-4 lg:px-6">
-      <div role="tablist" aria-label={label} className="inline-flex min-w-max gap-5"
+    <div className="border-b border-zinc-800">
+      <div role="tablist" aria-label={label} className="workspace-container flex gap-5 overflow-x-auto"
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocus({ selection: value, key: value });
         }}>
@@ -41,7 +41,7 @@ export function TaskViewTabs({ items, value, label, onChange, children }: {
             event.preventDefault(); controls.current.get(items[target].key)?.focus();
           }}
           className={clsx("whitespace-nowrap border-b-2 px-0.5 pb-2.5 pt-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400",
-            item.key === value ? "border-sky-300 text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-100")}>
+            item.key === value ? "border-gold text-gold" : "border-transparent text-zinc-400 hover:text-zinc-100")}>
           {item.label}
         </button>)}
       </div>

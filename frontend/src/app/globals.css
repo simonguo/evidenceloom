@@ -11,12 +11,27 @@
 }
 
 html {
-  scroll-behavior: smooth;
+  scroll-padding-top: 7rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+:where(a, button, input, select, [tabindex]):focus-visible {
+  outline: 2px solid #efc17b;
+  outline-offset: 3px;
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
 }
 
 body {
   min-height: 100vh;
-  background: #000;
+  background: #0c0e11;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
   color: #ededed;
 }
 
@@ -25,6 +40,35 @@ body {
 }
 
 @layer components {
+  .workspace-container {
+    width: min(100% - 2rem, 78rem);
+    margin-inline: auto;
+  }
+
+  @media (min-width: 768px) {
+    .workspace-container { width: min(92%, 78rem); }
+  }
+
+  .surface {
+    @apply rounded-2xl border border-white/[0.09] bg-[#14171b];
+  }
+
+  .office-banner {
+    background:
+      linear-gradient(90deg, #101317 0%, #101317ef 18%, #101317ad 38%, #10131708 69%),
+      url('/office/shanghai-research-office.webp') 50% 55% / cover,
+      #14171b;
+  }
+
+  @media (max-width: 767px) {
+    .office-banner {
+      background-position: center, 66% center;
+      background-image:
+        linear-gradient(90deg, #0f1216f7, #0f1216b0 57%, #0f121661),
+        url('/office/shanghai-research-office.webp');
+    }
+  }
+
   .glass-card {
     @apply rounded-xl border border-zinc-800 bg-zinc-950/85 shadow-none;
   }
@@ -34,7 +78,7 @@ body {
   }
 
   .field-input {
-    @apply mt-2 h-12 w-full rounded-md border border-zinc-800 bg-black px-3 text-sm leading-none text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-zinc-500 focus:ring-2 focus:ring-zinc-700/40;
+    @apply mt-2 h-11 w-full rounded-lg border border-white/[0.13] bg-[#0e1013] px-3 text-sm leading-none text-zinc-100 outline-none transition placeholder:text-zinc-500 focus:border-gold/70 focus:ring-2 focus:ring-gold/10;
   }
 
   .pill {
@@ -42,11 +86,11 @@ body {
   }
 
   .vercel-button {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-zinc-700 bg-zinc-50 px-3 py-2 text-sm font-medium text-zinc-950 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gold bg-gold px-4 py-2 text-sm font-semibold text-[#211a12] transition-colors hover:border-[#f8d39a] hover:bg-[#f8d39a] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .vercel-button-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-zinc-800 bg-transparent px-3 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/[0.035] px-4 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .vercel-button-danger {
@@ -77,7 +121,7 @@ body {
     @apply relative h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full border border-zinc-700 bg-zinc-800 transition-colors duration-200;
   }
   .toggle-switch:checked {
-    @apply border-zinc-500 bg-zinc-100;
+    @apply border-gold bg-gold;
   }
   .toggle-switch::before {
     content: "";

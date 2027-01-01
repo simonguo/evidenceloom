@@ -1,0 +1,104 @@
+.progress {
+  container-type: inline-size;
+  display: flex;
+  flex: 1 1 24rem;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.signal {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 40px;
+  height: 40px;
+  color: #68d3ff;
+  border: 1px solid #54cbff40;
+  border-radius: 10px;
+  background: #54cbff12;
+}
+
+.signal i {
+  width: 3px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.signal i:nth-child(even) { height: 16px; animation-delay: -0.65s; }
+.signal i:nth-child(3) { height: 22px; animation-delay: -0.3s; }
+.signal i:nth-child(4) { animation-delay: -0.9s; }
+.signal i:nth-child(5) { animation-delay: -0.5s; }
+
+.stages {
+  display: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  width: min(48%, 40rem);
+  margin-right: 4%;
+  color: #99abbc;
+  font-size: 12px;
+}
+
+.stages li {
+  position: relative;
+  padding-bottom: 12px;
+  overflow: hidden;
+}
+
+.stages li::before,
+.stages li[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  border-radius: 4px;
+  background: #304252;
+}
+
+.stages li[data-done="true"] { color: #62deb2; }
+.stages li[data-done="true"]::before { background: #62deb2; }
+.stages li[aria-current] { color: #75d6ff; font-weight: 600; }
+.stages li[aria-current]::before { background: #249bcf; }
+.stages li[aria-current]::after { background: linear-gradient(90deg, transparent, #bceeff, transparent); }
+
+@container (min-width: 55rem) {
+  .stages { display: grid; }
+}
+
+@container (max-width: 24rem) {
+  .signal { width: 26px; border: none; background: transparent; }
+  .progress h3 { font-size: 14px; line-height: 20px; }
+}
+
+@container (max-width: 20rem) {
+  .signal { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .signal i { animation-name: wave; animation-duration: 1.1s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+  .stages li[aria-current]::after { animation: scan 1.8s ease-in-out infinite; }
+}
+
+.progress:has([data-waiting="true"]) .signal {
+  color: #fbd47b;
+  background: #fbd47b0d;
+  border-color: #fbd47b40;
+}
+
+.progress:has([data-waiting="true"]) .signal i { animation-duration: 2.5s; }
+.progress:has([data-waiting="true"]) .stages li[aria-current]::after { display: none; }
+
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.4); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes scan {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}

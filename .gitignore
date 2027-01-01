@@ -225,6 +225,7 @@ __marimo__/
 # Enterprise env file (secrets) and generated run reports
 .env.enterprise
 reports/
+!frontend/src/app/reports/
 
 # Next.js frontend
 frontend/node_modules/

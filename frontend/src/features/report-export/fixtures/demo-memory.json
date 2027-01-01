@@ -1,12 +1,14 @@
 {
   "zh": {
+    "run_id": "38c733ed-de8c-510f-8ef0-e3216049f6c3",
+    "evidence_bundle_sha256": "7965609e3d3286afa3a42ec0f495f4e706739f917828d33de092ed1d174d6f9e",
     "decision_snapshot": {
       "schema_version": 1,
-      "run_id": "11111111-1111-4111-8111-111111111111",
+      "run_id": "38c733ed-de8c-510f-8ef0-e3216049f6c3",
       "decision": {
         "schema_version": 1,
-        "decision_id": "11111111-1111-4111-8111-111111111111",
-        "run_id": "11111111-1111-4111-8111-111111111111",
+        "decision_id": "38c733ed-de8c-510f-8ef0-e3216049f6c3",
+        "run_id": "38c733ed-de8c-510f-8ef0-e3216049f6c3",
         "instrument": "EVDM.TEST",
         "asset_type": "stock",
         "analysis_date": "2025-02-14",
@@ -18,8 +20,8 @@
         "rating": "Hold",
         "decision_text_sha256": "b8151ebedbf2a7d6e49e5c8ef9b2b953e108197c22fdb226129b5b1cf01e2e34",
         "contract_sha256": "335c4c7a0a9a52077090a5450472dd23f247e5f57ae7eb717e4833855ea42232",
-        "evidence_bundle_sha256": "b9a1f561d85816ec6944d67313705db48df8fe11dc50066b39b0327dded1d60e",
-        "decision_sha256": "21cb554b795acbf0d7da206eebfd4e94becfe2dd57833caecf5a82af2bab7291"
+        "evidence_bundle_sha256": "7965609e3d3286afa3a42ec0f495f4e706739f917828d33de092ed1d174d6f9e",
+        "decision_sha256": "ecf7f58aba6fd7f858d8c5dd06619aa162ff0ed81ded5e6bf015eebc20c345b6"
       },
       "contract": {
         "schema_version": 1,
@@ -63,18 +65,20 @@
           "sha256": "b8151ebedbf2a7d6e49e5c8ef9b2b953e108197c22fdb226129b5b1cf01e2e34"
         }
       },
-      "snapshot_sha256": "3a02c878a63b07130d843cae464572258fb0c2c41ac9eadcc598a9b2618b6dd5"
+      "snapshot_sha256": "d462c2b07fd9c4ae38343e4e8a1bb1f878766e381d94efe4183e1ae7e9205b25"
     },
-    "bundle_sha256": "22e77bef98e2d372921f40763ee4cb222ac88697bdabe69c5ed838641cdc74aa"
+    "bundle_sha256": "3f7b3eea03cad88265171ffde218ad6893c73ba30ae163c6b939a65876a699bf"
   },
   "en": {
+    "run_id": "16bfcc9d-3bf7-5fbf-a1af-c477e5893e52",
+    "evidence_bundle_sha256": "c530b4c3ddd5b6fd527e85325dd258545660589e633c0876b447b9a18e2a3e32",
     "decision_snapshot": {
       "schema_version": 1,
-      "run_id": "11111111-1111-4111-8111-111111111111",
+      "run_id": "16bfcc9d-3bf7-5fbf-a1af-c477e5893e52",
       "decision": {
         "schema_version": 1,
-        "decision_id": "11111111-1111-4111-8111-111111111111",
-        "run_id": "11111111-1111-4111-8111-111111111111",
+        "decision_id": "16bfcc9d-3bf7-5fbf-a1af-c477e5893e52",
+        "run_id": "16bfcc9d-3bf7-5fbf-a1af-c477e5893e52",
         "instrument": "EVDM.TEST",
         "asset_type": "stock",
         "analysis_date": "2025-02-14",
@@ -86,8 +90,8 @@
         "rating": "Hold",
         "decision_text_sha256": "18d482aa14c5b44061345fed217199c00378f64f94be1d05f7530a524a25580d",
         "contract_sha256": "5643719469a243d68fa6ff699c79630426efe894b546ebbfc90df451cac5cd5e",
-        "evidence_bundle_sha256": "b9a1f561d85816ec6944d67313705db48df8fe11dc50066b39b0327dded1d60e",
-        "decision_sha256": "cf0ed8851f2fe41396339185876dcdc27137c7f04f38c19e6f83b0e6a3378b65"
+        "evidence_bundle_sha256": "c530b4c3ddd5b6fd527e85325dd258545660589e633c0876b447b9a18e2a3e32",
+        "decision_sha256": "2049e910cc7932001a44f85c091fac5d5caddedbd1f1d104cf63b312c21fb442"
       },
       "contract": {
         "schema_version": 1,
@@ -131,8 +135,8 @@
           "sha256": "18d482aa14c5b44061345fed217199c00378f64f94be1d05f7530a524a25580d"
         }
       },
-      "snapshot_sha256": "f8b5f252036e3a9ed0b36568c78130fa1e4102f8f8c9a16868b145cd17160ed4"
+      "snapshot_sha256": "ee9f97aa8e1551165c2630bbd72ee9ce01cb2834a1088ef74ca2b96089aafb8e"
     },
-    "bundle_sha256": "d3aece8e5fd09f4cff8b76e92dd59cdaa66b2059e37f08f0af13d8fa741435cf"
+    "bundle_sha256": "dd3785ec6248a142176304f27bf1d30377e1cd9ece1dac882bf7cec877b0a7b0"
   }
 }

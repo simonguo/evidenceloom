@@ -53,9 +53,9 @@ export function SavedReportHeader({ version, versions, language, exporting, onSe
         {actions}
       </div>
     </div>
-    <p className="mt-6 text-xs font-medium tracking-wide text-sky-300">{zh ? "当时的研究判断" : "Research judgment at the time"}</p>
+    <p className="mt-6 text-xs font-medium tracking-wide text-gold">{zh ? "当时的研究判断" : "Research judgment at the time"}</p>
     <h3 className="mt-2 text-3xl font-semibold tracking-tight text-white">{conclusion}</h3>
-    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
+    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-400">
       <span>{zh ? "研究范围：" : "Research scope: "}{savedReportScopeLabel(version, language)}</span>
       <span>{zh ? "研究日期" : "Research date"} <time dateTime={version.task.analysisDate}>{version.task.analysisDate}</time></span>
       <span>{zh ? "生成于" : "Generated"} <time dateTime={version.createdAt}>{formatTimestamp(version.createdAt, language)}</time></span>

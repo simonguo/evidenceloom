@@ -170,6 +170,25 @@ describe("desktop task mutation boundaries through the actual provider", () => {
     expect(commands("reserve_analysis")).toHaveLength(0); expect(commands("save_desktop_task")).toHaveLength(0);
     expect(center.notice).not.toBe("");
   });
+  it("does not send or replay a create while the local task snapshot is still loading", async () => {
+    const loading = deferred();
+    vi.mocked(runtime.getRuntimeAdapter).mockReturnValue({
+      ...runtime.getRuntimeAdapter(),
+      loadDesktopData: async () => { await loading.promise; return store.snapshot(); },
+    });
+    await act(async () => root.render(createElement(TaskCenterProvider, null, createElement(Consumer))));
+    expect(center.taskCreationState).toBe("loading");
+    const draft = { ...defaultTaskDraft(), ticker: "699999.SS", analysisDate: "2025-02-14" };
+    const early = await center.createAndQueueTask(draft);
+    expect(early.errors).toEqual([createTranslator(center.settings.systemLanguage)("workspaceLoading")]);
+    expect(center.tasks).toEqual([]);
+    await act(async () => loading.resolve());
+    await vi.waitFor(async () => { await act(async () => {}); expect(center.taskCreationState).toBe("ready"); });
+    expect(commands("save_desktop_task")).toHaveLength(0);
+    expect(commands("reserve_analysis")).toHaveLength(0);
+    await act(async () => { expect((await center.createAndQueueTask(draft)).errors).toEqual([]); });
+    expect(commands("save_desktop_task").filter(([, args]) => args.request.operation === "create")).toHaveLength(1);
+  });
   function legacyQueue(): AnalysisTask[] {
     return ["first", "second"].map((name, index) => ({
       ...createEmptyTask({ ...defaultTaskDraft(), ticker: "FICT", instrumentName: "Owned queue fixture", analysisDate: "2026-08-01" }, `legacy-${name}`),

@@ -23,9 +23,28 @@
   min-width: 704px;
 }
 
+/* Leave space for two-line English names above the next team's heading. */
+.scene:lang(en) {
+  min-width: 768px;
+  min-height: 408px;
+}
+
 .seat {
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+.seat[data-compact="true"] {
+  margin-top: -4px;
+  padding: 3px 1px;
+  font-size: 10.5px;
+  letter-spacing: -0.015em;
+}
+
+.seat[data-compact="true"] > span:last-child {
+  gap: 3px;
+  margin-top: 2px;
+  padding-inline: 1px;
 }
 
 .seat[data-working="true"] {

@@ -20,3 +20,8 @@ export function workspaceOpenLabel(task: AnalysisTask, status: TaskDisplayStatus
   if (status === "running" || status === "queued") return "workspaceViewProgress";
   return "workspaceOpenResearch";
 }
+
+export function matchesInstrument(task: Pick<AnalysisTask, "ticker" | "instrumentName" | "analysisDate">, query: string) {
+  return !query || task.ticker.toLowerCase().includes(query)
+    || task.instrumentName.toLowerCase().includes(query) || task.analysisDate.includes(query);
+}

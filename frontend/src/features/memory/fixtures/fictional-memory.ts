@@ -8,7 +8,9 @@ import type { MemoryBundle } from "../types";
 /** An offline, dated example. Its opaque numeric payloads are Python-generated. */
 export function attachFictionalMemory(task: AnalysisTask, language?: SystemLanguage): AnalysisTask {
   const memory = structuredClone(language ? { ...memoryFixture, ...demoMemory[language] } : memoryFixture) as MemoryBundle;
-  const evidence = structuredClone(evidenceFixture) as EvidenceBundle;
+  const evidence = structuredClone({
+    ...evidenceFixture, run_id: memory.run_id, bundle_sha256: memory.evidence_bundle_sha256,
+  }) as EvidenceBundle;
   const text = memory.decision_snapshot.artifacts[memory.decision_snapshot.decision.decision_text_sha256].payload;
   const reportSections = { ...task.reportSections, final_trade_decision: text };
   const version = { ...task.reportVersions[0], runId: memory.run_id, createdAt: memory.decision_snapshot.decision.recorded_at,

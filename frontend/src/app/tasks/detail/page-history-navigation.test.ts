@@ -7,8 +7,8 @@ import { defaultGlobalSettings } from "@/lib/analysis";
 import { createFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 import { loadReportHistory } from "@/features/report-export/lib/report-history-loader";
 
-const control = vi.hoisted(() => ({ taskId: "history-a", center: vi.fn(), saveTextExport: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams({ id: control.taskId }) }));
+const control = vi.hoisted(() => ({ taskId: "history-a", versionId: "", center: vi.fn(), saveTextExport: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams({ id: control.taskId, version: control.versionId }) }));
 vi.mock("next/dynamic", () => ({ default: (load: () => Promise<ComponentType>) => lazy(async () => ({ default: await load() })) }));
 vi.mock("@/features/research-office/components/OfficeScene", () => ({ OfficeScene: () => null }));
 vi.mock("@/components/task-center/context", () => ({ useTaskCenter: control.center }));
@@ -37,7 +37,7 @@ describe("saved report navigation context", () => {
   beforeEach(async () => {
     native = installNativeDialogDouble();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    control.taskId = "history-a"; frames.length = 0;
+    control.taskId = "history-a"; control.versionId = ""; frames.length = 0;
     control.saveTextExport.mockReset().mockResolvedValue({ status: "saved" });
     visible.clear();
     tasks.forEach(task => { visible.set(task.id, task); identities.set(task, {}); });
@@ -51,6 +51,22 @@ describe("saved report navigation context", () => {
     await act(async () => { await loadReportHistory(); });
   });
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); native.restore(); vi.unstubAllGlobals(); });
+
+  it("opens an exact archive link on the first frame and never substitutes another report if it is missing", async () => {
+    control.versionId = "a-1";
+    await render();
+    expect(select().value).toBe("a-1");
+    expect(container.textContent).toContain("FROZEN-a-1");
+    expect(frames.join("")).not.toContain("FROZEN-a-2");
+    control.versionId = "a-2";
+    await render();
+    expect(select().value).toBe("a-2");
+    control.versionId = "missing";
+    await render();
+    expect(select()).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("unavailable");
+    expect(container.textContent).not.toContain("FROZEN");
+  });
 
   it("returns to the same selected report after returning to research and exports that version", async () => {
     await render(); await history();
@@ -74,6 +90,7 @@ describe("saved report navigation context", () => {
     await act(async () => { select().value = "a-1"; select().dispatchEvent(new Event("change", { bubbles: true })); });
     await click("Research");
     await click("View saved report");
+    await act(async () => { await vi.dynamicImportSettled(); });
     const drawer = document.querySelector("dialog[open]")!;
     expect(drawer.querySelector('[aria-label="Latest saved report"]')?.textContent).toContain("v2");
     expect(drawer.textContent).not.toContain("FROZEN-a-2");

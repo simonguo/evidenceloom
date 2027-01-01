@@ -31,10 +31,10 @@ export function formatDuration(seconds: number) {
   return `${minutes}:${secs}`;
 }
 
-export function formatDateTime(value: string) {
+export function formatDateTime(value: string, language: SystemLanguage) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "--";
-  return date.toLocaleString(undefined, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString(language === "zh" ? "zh-CN" : "en-US", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 export function agentLabel(agent: string, language: SystemLanguage) {
@@ -110,4 +110,8 @@ export function pageTitle(pathname: string, language: SystemLanguage) {
 
 export function draftLanguage(language: SystemLanguage): SystemLanguage {
   return language === "en" ? "en" : "zh";
+}
+
+export function reportHref(taskId: string, versionId: string) {
+  return `${taskDetailHref(taskId)}&version=${encodeURIComponent(versionId)}`;
 }

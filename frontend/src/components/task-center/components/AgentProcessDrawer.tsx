@@ -1,8 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useId } from "react";
-import dynamic from "next/dynamic";
+import { lazy, Suspense, useId } from "react";
 import { X } from "lucide-react";
 import clsx from "clsx";
 import { createTranslator } from "@/lib/i18n";
@@ -12,13 +11,7 @@ import { agentLabel, agentRole, reportTitle } from "../utils";
 import { agentDisplayStatus, type TaskDisplayStatus } from "../queue/task-display-status";
 import { useModalDialog } from "./useModalDialog";
 
-const ReportMarkdown = dynamic(
-  () => import("./ReportMarkdown").then((module) => module.ReportMarkdown),
-  {
-    ssr: false,
-    loading: () => <div className="text-sm text-zinc-500">正在加载内容...</div>,
-  },
-);
+const ReportMarkdown = lazy(async () => ({ default: (await import("./ReportMarkdown")).ReportMarkdown }));
 
 export function AgentProcessDrawer({
   task,
@@ -57,7 +50,7 @@ export function AgentProcessDrawer({
       onCancel={event => { event.preventDefault(); onClose(); }}
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}
       className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-transparent p-0 text-inherit backdrop:bg-black/70 backdrop:backdrop-blur-sm">
-      <aside className="absolute bottom-0 right-0 top-0 flex w-full max-w-3xl flex-col border-l border-zinc-800 bg-black shadow-2xl">
+      <aside className="absolute bottom-0 right-0 top-0 flex w-full max-w-3xl flex-col border-l border-zinc-800 bg-[#101215] shadow-2xl">
         <div className="border-b border-zinc-900 px-5 py-4">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -81,7 +74,7 @@ export function AgentProcessDrawer({
                     onClick={() => reportAgent && onSelectAgent(reportAgent)}
                     className={clsx(
                       "shrink-0 rounded-full border px-3 py-1.5 text-xs transition",
-                      key === reportKey ? "border-zinc-100 bg-zinc-100 text-black" : "border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:text-white",
+                      key === reportKey ? "border-gold/20 bg-gold/10 text-gold" : "border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:text-white",
                     )}
                   >
                     {index + 1}. {reportTitle(key, language)}
@@ -93,25 +86,29 @@ export function AgentProcessDrawer({
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-5">
           {mainContent ? (
-            <article className="min-w-0 rounded-xl border border-zinc-900 bg-zinc-950/50 p-5 md:p-6">
-              <div className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-zinc-600">
+            <article className="min-w-0 surface p-5 md:p-6">
+              <div className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-zinc-400">
                 {progressUnconfirmed ? t("lastConfirmedProgress") : showingProcess ? t("visibleProcess") : reportKey ? reportTitle(reportKey, language) : t("currentReport")}
               </div>
-              <ReportMarkdown content={mainContent} />
+              <Suspense fallback={<p role="status" className="text-sm text-zinc-400">{language === "zh" ? "正在加载内容…" : "Loading content…"}</p>}>
+                <ReportMarkdown content={mainContent} />
+              </Suspense>
             </article>
           ) : (
-            <div className="rounded-xl border border-zinc-900 bg-zinc-950/50 p-5 text-sm leading-6 text-zinc-400">
+            <div className="surface p-5 text-sm leading-6 text-zinc-400">
               <div className="font-medium text-zinc-200">{t("processEmpty")}</div>
               <div className="mt-1 text-zinc-500">{t("processEmptyHint")}</div>
             </div>
           )}
 
           {agentLogs.length > 0 && (
-            <section className="mt-5 rounded-xl border border-zinc-900 bg-zinc-950/30 p-5">
-              <div className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-zinc-600">{t(progressUnconfirmed ? "lastConfirmedProgress" : "liveEvents")}</div>
-              <div className="space-y-3">
-                {agentLogs.map((log) => <AgentLogItem key={log.id} log={log} />)}
-              </div>
+            <section className="mt-5 surface p-5">
+              <div className="mb-4 text-xs font-medium uppercase tracking-[0.18em] text-zinc-400">{t(progressUnconfirmed ? "lastConfirmedProgress" : "liveEvents")}</div>
+              <Suspense fallback={<p role="status" className="text-sm text-zinc-400">{language === "zh" ? "正在加载事件…" : "Loading events…"}</p>}>
+                <div className="space-y-3">
+                  {agentLogs.map((log) => <AgentLogItem key={log.id} log={log} />)}
+                </div>
+              </Suspense>
             </section>
           )}
         </div>
@@ -123,8 +120,8 @@ export function AgentProcessDrawer({
 
 function AgentLogItem({ log }: { log: LogEntry }) {
   return (
-    <div className="rounded-lg border border-zinc-900 bg-black/50 p-3">
-      <div className="flex items-center justify-between gap-3 text-xs text-zinc-600">
+    <div className="rounded-lg border border-zinc-900 bg-[#0c0e11] p-3">
+      <div className="flex items-center justify-between gap-3 text-xs text-zinc-400">
         <span>{log.type}</span>
         <span>{log.timestamp}</span>
       </div>

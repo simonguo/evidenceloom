@@ -1,4 +1,5 @@
 import type { AnalysisEvent, AnalysisTask, ReportVersion } from "@/lib/types";
+import { payloadCheck } from "@/features/persistence/payload-checks";
 import type { EvidenceBundle, EvidenceInvalidReason, EvidenceValidation, JsonValue } from "../types";
 
 const hashPattern = /^[a-f0-9]{64}$/;
@@ -62,6 +63,9 @@ function safeJson(value: unknown, depth = 0, integerOnly = true): asserts value 
   }
 }
 
+const checkText = payloadCheck((payload) => safeJson(payload), () => {});
+const checkNormalizedData = payloadCheck((payload) => safeJson(JSON.parse(payload), 0, false), () => {});
+
 export function copyEvidenceBundle(value: unknown): EvidenceBundle {
   exact(value, bundleKeys);
   assert(value.schema_version === 1 && typeof value.run_id === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value.run_id));
@@ -122,8 +126,8 @@ export function copyEvidenceBundle(value: unknown): EvidenceBundle {
   for (const [key, artifact] of Object.entries(value.artifacts)) {
     assert(hash(key)); exact(artifact, ["kind", "payload"]);
     assert(["tool_text", "normalized_data"].includes(String(artifact.kind)) && text(artifact.payload));
-    safeJson(artifact.payload);
-    if (artifact.kind === "normalized_data") safeJson(JSON.parse(artifact.payload as string), 0, false);
+    checkText(artifact.payload);
+    if (artifact.kind === "normalized_data") checkNormalizedData(artifact.payload);
   }
   for (const [key, audit] of Object.entries(value.citation_audit)) {
     assert(reportKeys.includes(key)); exact(audit, ["referenced_ids", "unresolved_ids", "status"]);

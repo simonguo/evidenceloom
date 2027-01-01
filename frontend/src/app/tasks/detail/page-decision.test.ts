@@ -50,6 +50,7 @@ describe("merged task research and conclusion", () => {
     expect(drawer()).toBeNull();
     expect(element.textContent).not.toContain("虚构的决策依据与风险");
     await click("查看依据");
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(drawer()?.contains(document.activeElement)).toBe(true);
     expect(reasoning()?.textContent).toContain("虚构的决策依据与风险");
     await act(async () => drawer()!.dispatchEvent(new Event("cancel", { cancelable: true })));
@@ -100,6 +101,7 @@ describe("merged task research and conclusion", () => {
     task.analysts = ["market"];
     await act(async () => root.render(createElement(Page)));
     await click("查看依据");
+    await act(async () => { await vi.dynamicImportSettled(); });
     const conclusion = drawer()!;
     expect(conclusion.textContent).toContain("研究范围：仅技术面");
     expect(conclusion.textContent).not.toContain("基本面");
@@ -117,6 +119,7 @@ describe("merged task research and conclusion", () => {
     await act(async () => root.render(createElement(Page)));
     expect(title()).toBe("暂不判断");
     await click("查看依据");
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(reasoning()?.textContent).toContain("补齐资料后重新分析");
     expect(reasoning()?.textContent).not.toContain("Rating: REVIEW");
     expect(control.details).not.toHaveBeenCalled();

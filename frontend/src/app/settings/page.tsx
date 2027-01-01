@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, LockKeyhole } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { getRuntimeAdapter, isTauriRuntime, type LegacyCredentialKind, type LlmConnectionCheck } from "@/lib/runtime";
 import type { GlobalSettings, SystemLanguage } from "@/lib/types";
@@ -111,10 +111,15 @@ export default function Page() {
   ];
 
   return (
-    <section className="space-y-6">
-      <form onSubmit={submit} className="space-y-6 pb-24">
+    <section className="mx-auto max-w-5xl space-y-6">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">{t("globalSettings")}</h1>
+        <p className="mt-2 text-sm leading-6 text-zinc-400">{t("settingsHint")}</p>
+      </div>
+      <form onSubmit={submit} className="space-y-5">
         <SegmentedControl items={tabs} value={activeTab} onChange={(value) => setActiveTab(value as SettingsTab)} />
-        <div className="rounded-lg border border-zinc-900 bg-zinc-950/50 px-4 py-3 text-sm leading-6 text-zinc-400">
+        <div className="flex items-start gap-2 text-[13px] leading-5 text-zinc-400">
+          <LockKeyhole className="mt-0.5 size-4 shrink-0 text-gold" />
           {label.localPrivacyNotice}
         </div>
 
@@ -233,7 +238,7 @@ export default function Page() {
           </SettingsPanel>
         )}
 
-        <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap justify-end gap-3 border-t border-zinc-900 bg-black/85 px-4 py-4 backdrop-blur-xl sm:-mx-6 sm:px-6">
+        <div className="sticky bottom-0 z-20 flex flex-wrap justify-end gap-3 border-t border-white/10 bg-[#0c0e11] py-4">
           {saveError && <div className="mr-auto text-sm text-rose-300">{saveError}</div>}
           <button type="submit" disabled={saving || !!migrating} className="vercel-button disabled:opacity-50">
             {saving ? label.saving : t("saveSettings")}
@@ -246,11 +251,11 @@ export default function Page() {
 
 function SettingsPanel({ title, hint, action, children }: { title: string; hint: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-zinc-900 bg-black p-6">
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <section className="surface p-5 sm:p-6">
+      <div className="mb-5 flex flex-col gap-3 border-b border-white/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-2">
-          <h3 className="text-sm font-semibold text-white">{title}</h3>
-          <span className="text-xs text-zinc-500">{hint}</span>
+          <h3 className="text-base font-semibold text-white">{title}</h3>
+          <span className="text-xs text-zinc-400">{hint}</span>
         </div>
         {action}
       </div>
@@ -305,7 +310,7 @@ function ToggleCard({ checked, onChange, title, hint }: { checked: boolean; onCh
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="toggle-switch mt-0.5" />
       <span>
         <span className="block">{title}</span>
-        <span className="mt-1 block text-xs text-zinc-500">{hint}</span>
+        <span className="mt-1 block text-xs text-zinc-400">{hint}</span>
       </span>
     </label>
   );

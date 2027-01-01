@@ -13,14 +13,9 @@ export function TickerFormatGuide() {
   ];
 
   return (
-    <div className="md:col-span-2 rounded-xl border border-zinc-900 bg-zinc-950/40 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="text-sm font-semibold text-zinc-100">{t("tickerFormatTitle")}</div>
-          <p className="mt-1 text-sm leading-6 text-zinc-500">{t("tickerFormatHint")}</p>
-        </div>
-        <span className="rounded-full border border-zinc-800 px-2.5 py-1 text-xs text-zinc-500">Yahoo Finance</span>
-      </div>
+    <details className="rounded-lg border border-white/10 bg-white/[0.02] p-4 md:col-span-2">
+      <summary className="cursor-pointer text-sm font-medium text-zinc-200">{t("tickerFormatTitle")} · Yahoo Finance</summary>
+      <p className="mt-2 text-sm leading-6 text-zinc-400">{t("tickerFormatHint")}</p>
       <div className="mt-4 grid gap-2 md:grid-cols-2">
         {examples.map((example) => (
           <div key={example} className="rounded-lg border border-zinc-900 bg-black/40 px-3 py-2 text-sm leading-6 text-zinc-400">
@@ -28,6 +23,6 @@ export function TickerFormatGuide() {
           </div>
         ))}
       </div>
-    </div>
+    </details>
   );
 }

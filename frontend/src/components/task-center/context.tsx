@@ -38,7 +38,6 @@ import {
 import {
   appendCompletedReportVersion,
 } from "@/features/report-export/lib/versioning";
-import { FICTIONAL_DEMO_TASK_ID, getOrCreateFictionalDemoTask } from "@/features/report-export/fixtures/fictional-demo";
 import { finalizeAgentStatuses, normalizeTaskRuntimeState } from "@/features/persistence/restore-task-runtime";
 import { verifyResearchInBackground } from "@/features/persistence/verify-research-in-background";
 import { normalizeSettingsForSave } from "@/features/settings/lib/normalize-settings";
@@ -85,6 +84,7 @@ type TaskCenterContextValue = {
   notice: string;
   setNotice: (notice: string) => void;
   saveSettings: (settings: GlobalSettings) => Promise<GlobalSettings>;
+  saveLanguage: (language: GlobalSettings["systemLanguage"]) => Promise<void>;
   migrateLegacySecret: (kind: LegacyCredentialKind) => Promise<LegacyCredentialMigration>;
   deleteProviderSecret: () => Promise<void>;
   deleteAlphaVantageSecret: () => Promise<void>;
@@ -107,6 +107,7 @@ type TaskCenterContextValue = {
   saveNumericReviews: (taskId: string, versionId: string, reviews: NumericReview[], action?: unknown) => Promise<void>;
   saveEvaluationReviews: (taskId: string, versionId: string, reviews: ReviewAttachment[], action?: unknown) => Promise<void>;
   storageState: TaskStoreState;
+  taskCreationState: "loading" | "ready" | "saving" | "blocked";
   retryTaskStorage: () => Promise<void>;
   nativeAnalysis: NativeAnalysisView | null;
   nativeAnalysisPanelOpen: boolean;
@@ -126,6 +127,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
   const [notice, setNotice] = useState("");
+  const dataGeneration = useRef(0);
   const [activeTaskId, setActiveTaskId] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const resolvingInstrumentNamesRef = useRef<Set<string>>(new Set());
@@ -249,7 +251,9 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         // Native canonical parent is never the display/legacy normalization of an active run.
         const ordinary = snapshot.tasks.filter((task) => !canonicalOwner(task));
         const { tasks: verified } = await verifyResearchInBackground(ordinary, hydration.signal, { restoreRuntime: true });
-        const normalizedTasks = snapshot.tasks.map((task) => canonicalOwner(task) ? task : verified[ordinary.indexOf(task)]);
+        // Verification preserves input order. Reinsert the canonical owner in one pass.
+        let verifiedIndex = 0;
+        const normalizedTasks = snapshot.tasks.map((task) => canonicalOwner(task) ? task : verified[verifiedIndex++]);
         if (mutationsRef.current !== mutations || !mutations.initialized) return;
         normalizedTasks.forEach((task, index) => mutations.bind(task, repairs[index]));
         setTasks(normalizedTasks);
@@ -618,6 +622,23 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     : ["global", nativeObservation?.runtimeEpoch ?? null]) : null;
   const nativeAnalysisPanelOpen = !!nativeAnalysis && dismissedNativeAnalysisScope !== nativeAnalysisScope;
 
+  async function saveLanguage(language: GlobalSettings["systemLanguage"]) {
+    if (!hydrated || settings.systemLanguage === language) return;
+    const next = { ...settings, systemLanguage: language };
+    // Language changes never write credentials, resubmit a run or modify saved reports.
+    if (isTauriRuntime()) {
+      await (runtimeAdapterRef.current ?? getRuntimeAdapter()).saveDesktopSettings(next);
+    } else {
+      saveGlobalSettings(next);
+    }
+    setSettings(current => ({ ...current, systemLanguage: language }));
+    setNotice(current => {
+      if (current === t("languageSaveFailed")) return "";
+      const key = (["demoTaskCreated", "settingsSaved", "settingsSavedQueuedTasks"] as const).find(key => current === t(key));
+      return key ? createTranslator(language)(key) : current;
+    });
+  }
+
   async function saveSettingsAction(nextSettings: GlobalSettings) {
     const normalizedSettings = normalizeSettingsForSave(nextSettings);
     if (isTauriRuntime()) {
@@ -723,6 +744,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         clearGlobalSettings();
         clearTasks();
       }
+      dataGeneration.current++;
       setSettings(defaultGlobalSettings());
       tasksRef.current = [];
       setTasks([]);
@@ -735,7 +757,22 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  // Search and editing can run during startup. A write must wait until the
+  // canonical tasks are restored, otherwise hydration can replace the new row.
+  const taskCreationState = !hydrated ? "loading"
+    : !isTauriRuntime() || storageState === "ready" ? "ready"
+    : storageState === "pending" ? "saving" : "blocked";
+
+  function creationBlockReason() {
+    if (!hydrated) return t("workspaceLoading");
+    if (isTauriRuntime() && !mutationsRef.current?.ready) {
+      return t(storageState === "pending" ? "taskSaving" : "taskStorageUnconfirmed");
+    }
+  }
+
   async function createTaskAction(draft: NewTaskDraft) {
+    const blocked = creationBlockReason();
+    if (blocked) return { errors: [blocked] };
     const assetType = detectAssetType(draft.ticker, draft.assetType);
     const normalizedDraft: NewTaskDraft = {
       ...draft,
@@ -771,8 +808,15 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
   }
 
   async function createDemoTaskAction() {
+    const blocked = creationBlockReason();
+    if (blocked) { setNotice(blocked); return undefined; }
+    const generation = dataGeneration.current;
+    const fixtures = await import("@/features/report-export/fixtures/fictional-demo").catch(() => undefined);
+    if (generation !== dataGeneration.current) return undefined;
+    if (!fixtures) { setNotice(t("demoCreationUnconfirmed")); return undefined; }
+    const { getOrCreateFictionalDemoTask } = fixtures;
     const demo = getOrCreateFictionalDemoTask(tasksRef.current, settings.systemLanguage);
-    const existing = tasksRef.current.find((task) => task.id === FICTIONAL_DEMO_TASK_ID);
+    const existing = tasksRef.current.find((task) => task.id === demo.id);
     if (existing) {
       if (!isTauriRuntime()) return demo;
       try {
@@ -982,6 +1026,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     notice,
     setNotice,
     saveSettings: saveSettingsAction,
+    saveLanguage,
     migrateLegacySecret: migrateLegacySecretAction,
     deleteProviderSecret: deleteProviderSecretAction,
     deleteAlphaVantageSecret: deleteAlphaVantageSecretAction,
@@ -1011,6 +1056,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
     saveNumericReviews,
     beginReview,
     storageState,
+    taskCreationState,
     nativeAnalysis, nativeAnalysisPanelOpen,
     dismissNativeAnalysis: () => { if (nativeAnalysisScope !== null) setDismissedNativeAnalysisScope(nativeAnalysisScope); },
     showNativeAnalysis: () => setDismissedNativeAnalysisScope(null),

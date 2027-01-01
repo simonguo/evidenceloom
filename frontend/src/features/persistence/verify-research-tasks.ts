@@ -6,9 +6,14 @@ import { verifyReadinessTasks } from "@/features/research-readiness/lib/validati
 import { verifyNumericTasks } from "@/features/numeric-review/lib/tasks";
 import { verifyIdentityTasks } from "@/features/source-identity/lib/tasks";
 import { normalizeTaskRuntimeState } from "./restore-task-runtime";
+import { withPayloadChecks } from "./payload-checks";
 
 /** Capture once before any await; logs are not inputs to research verification. */
 export async function verifyResearchTasks(tasks: AnalysisTask[], restoredAt?: string): Promise<AnalysisTask[]> {
+  return withPayloadChecks(() => verifyBatch(tasks, restoredAt));
+}
+
+async function verifyBatch(tasks: AnalysisTask[], restoredAt?: string): Promise<AnalysisTask[]> {
   const captured = clone(tasks);
   const research = captured.map(task => {
     const input = { ...task, logs: [] };

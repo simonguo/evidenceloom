@@ -28,5 +28,9 @@ export const ReportMarkdown = memo(function ReportMarkdown({ content, remarkPlug
 });
 
 export function ResearchInputMarkdown({ content }: { content: string }) {
+  // Preserve exact whitespace in plain tool output without building a Markdown tree.
+  if (!/(?:^ {0,3}(?:#{1,6}\s|>|[-+]\s|\d+[.)]\s|[-=]{3,})|[|`*~]|__|\]\(|https?:\/\/)/m.test(content)) {
+    return <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-6 [overflow-wrap:anywhere]">{content}</pre>;
+  }
   return <ReportMarkdown content={content} components={researchInputComponents} />;
 }

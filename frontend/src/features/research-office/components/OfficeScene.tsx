@@ -96,7 +96,7 @@ export function OfficeScene({ seats, selected, language, onSelect }: {
     ...Object.entries(officeRooms).map(([team, room]) => ({ team, ...floorPosition(room.x - room.width / 2 + 0.28, room.z - 2.48) })),
   ] : labels;
   return <div ref={viewport} className={styles.viewport}>
-    <div ref={host} role="group" aria-label={zh ? "3D 投研作战室" : "3D research office"} tabIndex={-1}
+    <div ref={host} role="group" lang={zh ? "zh-CN" : "en"} aria-label={zh ? "3D 投研作战室" : "3D research office"} tabIndex={-1}
       className={`${styles.scene} relative isolate overflow-hidden bg-[radial-gradient(ellipse_at_top,#273b48_0%,#151f29_52%,#0d131b_100%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300`}>
     <div ref={canvasHost} aria-hidden="true" className="absolute inset-0" />
     {failed && <>
@@ -128,6 +128,7 @@ export function OfficeScene({ seats, selected, language, onSelect }: {
         const active = seat.state === "in_progress", focused = selected === seat.agent;
         return <button key={label.agent} ref={focused ? followedSeat : undefined} type="button" disabled={seat.state === "not_selected"} onClick={() => onSelect(label.agent)}
           aria-label={`${seat.number}. ${agentLabel(label.agent, language)} · ${state}`} aria-current={focused || undefined} aria-haspopup="dialog" title={zh ? "查看研究与进展" : "View research and progress"}
+          data-compact={!zh && (typeof label.width !== "number" || label.width < 100)}
           data-working={active} style={{ ...position, width: label.width, borderColor: active || focused ? officeColors[seat.state] : undefined }}
           className={`${styles.seat} absolute -translate-x-1/2 rounded-lg border border-white/15 bg-[#111a24] px-0.5 py-1.5 text-center text-[11px] shadow-md outline-none transition enabled:hover:border-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-100`}>
           <span className={`block [text-wrap:balance] ${active ? "font-bold text-white" : seat.state === "not_selected" ? "font-medium text-slate-400" : "font-medium text-slate-100"}`}>{agentLabel(label.agent, language)}</span>

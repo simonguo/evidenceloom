@@ -79,3 +79,37 @@ it("filters by the visible confirmed judgment and reacts to runtime overrides wi
   await filter("sell"); expect(ids()).toEqual([]);
   await filter("all"); expect(ids()).toEqual(control.tasks.map(task => task.id));
 });
+
+it("combines display status with rating and clears both filters from the empty result", async () => {
+  await render();
+  const selectStatus = async (value: string) => act(async () => {
+    const select = element.querySelectorAll("select")[1];
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await selectStatus("result_pending");
+  expect(ids()).toEqual(["pending", "unconfirmed", "review", "partial"]);
+  await filter("sell");
+  expect(ids()).toEqual(["pending"]);
+  await selectStatus("completed");
+  expect(ids()).toEqual([]);
+  const clear = [...element.querySelectorAll("button")].find(button => button.textContent === "Clear filters");
+  await act(async () => clear!.click());
+  expect(ids()).toEqual(control.tasks.map(task => task.id));
+  await act(async () => element.querySelectorAll<HTMLButtonElement>("dl button")[1].click());
+  expect(ids()).toEqual(["current", "unknown", "missing"]);
+});
+
+it("keeps the illustrative chart outside the research history and updates the selected period", async () => {
+  control.tasks = [];
+  await render();
+  expect(element.textContent).toContain("Fictional example");
+  expect(element.textContent).toContain("Simulated chart");
+  expect(element.querySelector('input[type="range"]')?.getAttribute("max")).toBe("99");
+  const five = [...element.querySelectorAll("button")].find(button => button.textContent === "5D")!;
+  await act(async () => five.click());
+  expect(five.getAttribute("aria-pressed")).toBe("true");
+  expect(element.querySelector('input[type="range"]')?.getAttribute("max")).toBe("24");
+  expect(ids()).toEqual([]);
+  expect(control.tasks).toEqual([]);
+});

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Loader2, Search } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errors";
 import { defaultTaskDraft, detectAssetType, normalizeAnalystsForAssetType } from "@/lib/analysis";
@@ -15,20 +15,29 @@ import { AnalystSelector } from "@/components/task-center/components/AnalystSele
 import { ErrorList } from "@/components/task-center/components/ErrorList";
 import { TickerFormatGuide } from "@/components/task-center/components/TickerFormatGuide";
 
+import { InstrumentSearch } from "./InstrumentSearch";
 import { InstrumentMatch } from "./InstrumentMatch";
 
 type Step = "search" | "resolving" | "configure" | "error";
 
 export function NewTaskFlow() {
   const router = useRouter();
-  const { settings, runningTask, queuedTasks, createAndQueueTask, createDemoTask } = useTaskCenter();
+  const { settings, runningTask, queuedTasks, createAndQueueTask, createDemoTask, taskCreationState } = useTaskCenter();
   const t = createTranslator(settings.systemLanguage);
   const [step, setStep] = useState<Step>("search");
   const [query, setQuery] = useState("");
   const [resolved, setResolved] = useState<ResolvedInstrument | null>(null);
   const [draft, setDraft] = useState<NewTaskDraft>(() => defaultTaskDraft());
+  const [customLanguage, setCustomLanguage] = useState<string>();
+  const outputLanguage = customLanguage ?? (settings.systemLanguage === "en" ? "English" : "中文");
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const waiting = submitting || taskCreationState === "loading" || taskCreationState === "saving";
+  const canSubmit = !submitting && taskCreationState === "ready";
+  const submitLabel = submitting || taskCreationState === "saving" ? t("taskSaving")
+    : taskCreationState === "loading" ? t("workspaceLoading")
+    : taskCreationState === "blocked" ? t("taskStorageBlocked")
+    : runningTask || queuedTasks.length > 0 ? t("addToQueue") : t("startAnalysis");
   const submittingRef = useRef(false), mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const [tickerEdited, setTickerEdited] = useState(false);
@@ -57,9 +66,10 @@ export function NewTaskFlow() {
     try {
       const result = await runtime.resolveInstrument(trimmed, settings);
       if (!mountedRef.current) return;
-      const nextDraft = draftFromResolvedInstrument(result, settings.systemLanguage);
+      const nextDraft = draftFromResolvedInstrument(result);
       setResolved(result);
       setDraft(nextDraft);
+      setCustomLanguage(undefined);
       setTickerEdited(false);
       setStep("configure");
     } catch (error) {
@@ -74,7 +84,7 @@ export function NewTaskFlow() {
     const { query: originalQuery, alternatives, ...primary } = resolved;
     const next = { ...candidate, query: originalQuery, alternatives: [primary, ...alternatives].filter(item => item.ticker !== candidate.ticker) };
     setResolved(next);
-    const selectedDraft = draftFromResolvedInstrument(next, settings.systemLanguage);
+    const selectedDraft = draftFromResolvedInstrument(next);
     setDraft(current => ({ ...current, ticker: selectedDraft.ticker, instrumentName: selectedDraft.instrumentName, assetType: selectedDraft.assetType, analysts: selectedDraft.analysts }));
     setTickerEdited(false);
   }
@@ -88,12 +98,12 @@ export function NewTaskFlow() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (submittingRef.current) return;
+    if (!canSubmit || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     setErrors([]);
     try {
-      const result = await createAndQueueTask(draft);
+      const result = await createAndQueueTask({ ...draft, outputLanguage });
       if (!mountedRef.current) return;
       setErrors(result.errors);
       if (result.task) {
@@ -109,7 +119,7 @@ export function NewTaskFlow() {
   }
 
   async function openFictionalDemo() {
-    if (submittingRef.current) return;
+    if (!canSubmit || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     try { const task = await createDemoTask(); if (task && mountedRef.current) router.push(taskDetailHref(task.id)); }
@@ -117,61 +127,18 @@ export function NewTaskFlow() {
   }
 
   if (step === "search" || step === "resolving" || step === "error") {
-    return (
-      <section className="flex min-h-[34rem] items-center justify-center px-2 py-10">
-        <div className="w-full max-w-3xl">
-          <div className="mb-8 text-center">
-            <h2 className="text-3xl font-semibold text-white md:text-5xl">{t("instrumentSearchTitle")}</h2>
-            <p className="mt-4 text-sm text-zinc-500 md:text-base">{t("instrumentSearchHint")}</p>
-          </div>
-          <form onSubmit={resolveQuery} className="rounded-xl border border-zinc-800 bg-black shadow-[0_24px_90px_rgba(0,0,0,0.45)] focus-within:border-zinc-600">
-            <div className="flex flex-col gap-1 p-1 sm:flex-row">
-              <label className="sr-only" htmlFor="instrument-query">{t("instrumentQuery")}</label>
-              <input
-                id="instrument-query"
-                autoFocus
-                disabled={step === "resolving"}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("instrumentSearchPlaceholder")}
-                className="h-14 flex-1 rounded-lg border-0 bg-transparent px-4 text-base text-zinc-100 outline-none placeholder:text-zinc-600 disabled:cursor-wait disabled:text-zinc-500"
-              />
-              <button type="submit" disabled={step === "resolving"} className="inline-flex h-14 items-center justify-center gap-2 rounded-lg border border-zinc-700 bg-zinc-50 px-6 text-sm font-semibold text-zinc-950 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60">
-                {step === "resolving" ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
-                {step === "resolving" ? t("resolvingInstrument") : "GO"}
-              </button>
-            </div>
-          </form>
-          <div className="mt-5">
-            <ErrorList errors={errors} />
-          </div>
-          <button
-            type="button"
-            onClick={openFictionalDemo}
-            disabled={step === "resolving"}
-            className="mx-auto mt-7 flex max-w-lg items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/40 px-4 py-3 text-left transition hover:border-zinc-600 hover:bg-zinc-950 disabled:opacity-50"
-          >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-amber-900/70 bg-amber-950/30 text-amber-300">
-              <FileText className="size-5" />
-            </span>
-            <span>
-              <span className="block text-sm font-medium text-zinc-200">{t("loadFictionalDemo")}</span>
-              <span className="mt-1 block text-xs leading-5 text-zinc-500">{t("fictionalDemoHint")}</span>
-            </span>
-          </button>
-        </div>
-      </section>
-    );
+    return <InstrumentSearch language={settings.systemLanguage} query={query} setQuery={setQuery} resolving={step === "resolving"}
+      submitting={submitting} demoDisabled={!canSubmit} errors={errors} onSearch={resolveQuery} onDemo={openFictionalDemo} />;
   }
 
   return (
     <section className="space-y-5">
       {resolved && <InstrumentMatch instrument={resolved} language={settings.systemLanguage} onBack={backToSearch} onSelect={selectInstrument} />}
 
-      <section className="rounded-xl border border-zinc-900 bg-black p-6">
+      <section className="surface p-5 sm:p-6">
         <div className="mb-6">
-          <h2 className="text-2xl font-semibold text-white">{t("confirmTask")}</h2>
-          <p className="mt-2 text-sm text-zinc-500">{t("confirmTaskHint")}</p>
+          <h2 className="text-xl font-semibold text-white">{t("confirmTask")}</h2>
+          <p className="mt-2 text-sm text-zinc-400">{t("confirmTaskHint")}</p>
         </div>
         <form onSubmit={submit} className="grid gap-5 md:grid-cols-2">
           <label className="field-label">{t("ticker")}
@@ -189,13 +156,13 @@ export function NewTaskFlow() {
           </label>
           <label className="field-label">{t("researchDepth")}
             <select className="field-input" value={draft.researchDepth} onChange={(event) => patchDraft({ researchDepth: Number(event.target.value) })}>
-              <option value={1}>{t("shallow")} · {t("round", { count: 1 })}</option>
+              <option value={1}>{t("shallow")} · {settings.systemLanguage === "en" ? "1 round" : t("round", { count: 1 })}</option>
               <option value={3}>{t("medium")} · {t("round", { count: 3 })}</option>
               <option value={5}>{t("deep")} · {t("round", { count: 5 })}</option>
             </select>
           </label>
           <label className="field-label">{t("outputLanguage")}
-            <input className="field-input" value={draft.outputLanguage} onChange={(event) => patchDraft({ outputLanguage: event.target.value })} placeholder={t("outputLanguagePlaceholder")} />
+            <input className="field-input" value={outputLanguage} onChange={(event) => setCustomLanguage(event.target.value)} placeholder={t("outputLanguagePlaceholder")} />
           </label>
           <TickerFormatGuide />
           {resolved && shouldWarnNonCompany(resolved) && (
@@ -207,9 +174,9 @@ export function NewTaskFlow() {
           <ErrorList errors={errors} />
           <div className="flex justify-end gap-3 md:col-span-2">
             <Link href="/" className="vercel-button-secondary" aria-disabled={submitting}>{t("cancel")}</Link>
-            <button type="submit" disabled={submitting} className="vercel-button disabled:cursor-not-allowed disabled:opacity-60">
-              {submitting && <Loader2 className="size-4 animate-spin" />}
-              {runningTask || queuedTasks.length > 0 ? t("addToQueue") : t("startAnalysis")}
+            <button type="submit" disabled={!canSubmit} aria-busy={waiting} className="vercel-button disabled:cursor-not-allowed disabled:opacity-70">
+              {waiting && <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />}
+              <span aria-live="polite">{submitLabel}</span>
             </button>
           </div>
         </form>
@@ -218,7 +185,7 @@ export function NewTaskFlow() {
   );
 }
 
-function draftFromResolvedInstrument(instrument: ResolvedInstrument, language: "zh" | "en"): NewTaskDraft {
+function draftFromResolvedInstrument(instrument: ResolvedInstrument): NewTaskDraft {
   const assetType = detectAssetType(instrument.ticker, instrument.assetType);
   const analysts = defaultAnalystsForInstrument(instrument);
   return {
@@ -227,7 +194,6 @@ function draftFromResolvedInstrument(instrument: ResolvedInstrument, language: "
     instrumentName: instrument.displayName,
     assetType,
     analysts: normalizeAnalystsForAssetType(analysts, assetType),
-    outputLanguage: language === "en" ? "English" : "中文",
   };
 }
 
