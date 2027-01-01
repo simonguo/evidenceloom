@@ -12,9 +12,11 @@ Evidence Loom is a local-first desktop workspace for multi-agent market research
 
 > Evidence Loom is an independent community project and is not affiliated with or endorsed by TauricResearch. Outputs are generated from probabilistic models and third-party data. They are not financial, investment, legal, or trading advice.
 
-[中文说明](README_zh.md)
+[Website](https://guoxiaoming.com/evidenceloom/) · [Download the desktop app](https://guoxiaoming.com/evidenceloom/#download) · [中文说明](README_zh.md)
 
 ## Explore the workspace
+
+The screenshots show the development version on `main`. The published macOS beta.10 installers predate the new workspace and its language shortcut.
 
 Choose **English** in the top bar to switch from Chinese, or **中文** to switch back. On a small screen the English button reads **EN**. The app remembers your choice on this device. You can also choose **Settings → Interface → System Language** and select **Save Settings**.
 
@@ -55,22 +57,22 @@ Saved citation IDs identify captured sources; they do not prove factual support.
 
 | Platform | Installer | Source build |
 | --- | --- | --- |
-| macOS Apple Silicon | Signed and notarized DMG | Supported |
-| macOS Intel | Signed and notarized DMG | Supported |
-| Windows x64 | Authenticode-signed installer | Supported |
+| macOS Apple Silicon | [beta.10 DMG](https://guoxiaoming.com/evidenceloom/#download) | Supported |
+| macOS Intel | [beta.10 DMG](https://guoxiaoming.com/evidenceloom/#download) | Supported |
+| Windows x64 | Unsigned beta.6 test build only | Supported |
 | Linux | Not published for the first release | Supported for technical users |
 
-Only download installers from this repository's [GitHub Releases](https://github.com/simonguo/evidenceloom/releases). A release is withheld when platform signing or notarization cannot be completed.
+Only download installers from this repository's [GitHub Releases](https://github.com/simonguo/evidenceloom/releases). The Windows beta.6 test installer is unsigned. Review the release warning before downloading.
 
 ## Run from source
 
-Prerequisites: Python 3.10–3.13, [uv](https://docs.astral.sh/uv/), Node.js 22 with npm, and Rust 1.95.
+Use Python 3.12 for new installations. Python 3.10–3.13 are tested for compatibility. [Legacy dependency limitations](docs/DEPENDENCY_SECURITY.md) apply before Python 3.11.5. You also need [uv](https://docs.astral.sh/uv/), Node.js 22 with npm, and Rust 1.95.
 
 ```bash
 git clone https://github.com/simonguo/evidenceloom.git
 cd evidenceloom
 cp .env.example .env
-uv sync --locked --group dev
+uv sync --python 3.12 --locked --group dev
 npm --prefix frontend ci
 ```
 

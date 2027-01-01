@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Evidence Loom · 开源 AI 投研工作台</title>
+    <meta
+      name="description"
+      content="用 Evidence Loom 在桌面上组织多智能体投研。查看多空辩论、核对原始证据、管理历史报告，下载 macOS 客户端。"
+    />
+    <meta name="theme-color" content="#f7f6ef" />
+    <meta property="og:title" content="Evidence Loom · Open-source AI market research" />
+    <meta
+      property="og:description"
+      content="Follow a market thesis from the first signal to a research report you can verify."
+    />
+    <link rel="canonical" href="https://guoxiaoming.com/evidenceloom/" />
+    <link rel="icon" href="media/icon.png" />
+    <link rel="preload" as="font" href="media/manrope.woff2" type="font/woff2" crossorigin />
+    <link rel="preload" as="image" href="media/duel.webp" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body id="top">
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="loom" viewBox="0 0 40 40">
+        <path
+          stroke-width="4.5"
+          stroke="currentColor"
+          d="M0 8h7m5 0h28M0 20h28m5 0h7M0 32h7m5 0h28M10 0v15m0 10v15M30 0v3m0 10v14m0 10v3M20 0v3m0 10v14m0 10v3"
+        />
+      </symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5" /></symbol>
+      <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12h20m-8-8 8 8-8 8" /></symbol>
+      <symbol id="globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+        <path d="M2 12h20" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="4" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 13 8-13 8Z" stroke-linejoin="round" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 10V3h7M14 3h7v7M3 14v7h7m4 0h7v-7" /></symbol>
+      <symbol id="cross" viewBox="0 0 24 24"><path d="m4 4 16 16m0-16L4 20" /></symbol>
+      <symbol id="github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 .8A11.5 11.5 0 0 0 8.36 23.2c.58.1.79-.25.79-.55v-2.13c-3.23.7-3.91-1.36-3.91-1.36-.53-1.35-1.3-1.71-1.3-1.71-1.05-.72.08-.7.08-.7 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.72 1.27 3.39.97.1-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.3 1.2-3.12-.12-.29-.52-1.48.11-3.08 0 0 .98-.31 3.2 1.19a11.1 11.1 0 0 1 5.82 0c2.22-1.5 3.2-1.19 3.2-1.19.63 1.6.23 2.79.11 3.08.75.82 1.2 1.85 1.2 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.14c0 .3.21.66.8.55A11.5 11.5 0 0 0 12 .8Z"
+        />
+      </symbol>
+    </svg>
+    <header class="mast">
+      <a class="brand" href="#top"
+        ><svg aria-hidden="true"><use href="#loom" /></svg>Evidence Loom</a
+      >
+      <nav id="navigation" aria-label="主导航" data-label="Main navigation">
+        <a href="#top" data-en="Overview" aria-current="location">概览</a>
+        <a href="#tour" data-en="Product tour">产品演示</a>
+        <a href="#faq" data-en="FAQ">常见问题</a>
+        <a href="https://github.com/simonguo/evidenceloom/blob/main/README_zh.md" data-doc
+          ><span data-en="Docs">文档</span><svg><use href="#out" /></svg
+        ></a>
+      </nav>
+      <div class="tools">
+        <a class="github" aria-label="GitHub" href="https://github.com/simonguo/evidenceloom"
+          ><svg><use href="#github" /></svg><span>GitHub</span></a
+        >
+        <button id="lang" type="button">
+          <svg><use href="#globe" /></svg><span>EN</span>
+        </button>
+        <a class="ink" href="#download" aria-label="下载客户端" data-label="Download"
+          ><span data-en="Download">下载客户端</span><svg><use href="#down" /></svg
+        ></a>
+        <button
+          id="menu"
+          aria-controls="navigation"
+          aria-expanded="false"
+          aria-label="菜单"
+          data-label="Menu"
+        >
+          <svg viewBox="0 0 24 24"><path d="M2 8h20M2 16h20" /></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="title">
+        <div class="art" aria-hidden="true">
+          <div class="orbits">
+            <div class="ring r1"><i></i><i></i></div>
+            <div class="ring r2"><i></i><i></i></div>
+            <div class="ring r3"><i></i><i></i></div>
+            <div class="ring r4"></div>
+          </div>
+          <svg class="market" viewBox="0 0 1440 760" preserveAspectRatio="none"></svg>
+          <div class="animal bull"></div>
+          <div class="animal bear"></div>
+          <span class="corner l">+ &nbsp; FIG. 01 &nbsp; / &nbsp; BULL</span>
+          <span class="corner r">BEAR &nbsp; / &nbsp; FIG. 02 &nbsp; +</span>
+        </div>
+        <div class="intro">
+          <div class="eyebrow">
+            <b></b><span data-en="Open source · Local first">开源软件 · 本地优先</span>
+          </div>
+          <h1 id="title">Evidence Loom</h1>
+          <h2 data-en="Your AI research team, on your desktop.">你的桌面 AI 投研团队</h2>
+          <p
+            data-en="Twelve AI roles study the market, debate both sides of a trade and deliver a report you can check against the evidence."
+          >
+            12 个 AI 角色协作分析行情、新闻与财报，通过多空辩论，形成可追溯的研究结论。
+          </p>
+          <div class="actions">
+            <a class="btn hot" href="#download"
+              ><svg><use href="#down" /></svg><span data-en="Download for Mac">下载 macOS 版</span></a
+            >
+            <a class="btn" id="tour-link" href="#tour"
+              ><svg><use href="#play" /></svg><span data-en="See it in action">观看演示</span></a
+            >
+          </div>
+          <div class="edition">v0.1.0-beta.10 <span>/</span> Apple Silicon &amp; Intel</div>
+        </div>
+        <a class="scroll" href="#tour" aria-label="探索工作台" data-label="Explore the workspace"
+          ><svg><use href="#arrow" /></svg
+        ></a>
+      </section>
+      <div class="clocks" aria-label="世界时钟" data-label="World clocks">
+        <div><i></i> NEW YORK <time data-zone="America/New_York">--:--:--</time></div>
+        <div><i></i> LONDON <time data-zone="Europe/London">--:--:--</time></div>
+        <div><i></i> SHANGHAI <time data-zone="Asia/Shanghai">--:--:--</time></div>
+        <div><i></i> HONG KONG <time data-zone="Asia/Hong_Kong">--:--:--</time></div>
+        <div><i></i> TOKYO <time data-zone="Asia/Tokyo">--:--:--</time></div>
+      </div>
+      <section class="panel tour" id="tour" aria-labelledby="tour-title">
+        <div class="index">01 / <span data-en="Product tour">产品演示</span></div>
+        <h2 id="tour-title" data-en="Follow the evidence.">看一次研究如何完成</h2>
+        <div class="walk">
+          <div class="steps">
+            <button type="button" aria-pressed="true" data-image="workspace">
+              <small>01</small><strong data-en="Start with a question">提出研究问题</strong>
+              <span
+                data-en="Choose a ticker and a date. Decide which analysts to invite and which language to use for the report."
+                >选择标的和研究日期，指定参与分析的角色和报告语言。</span
+              >
+            </button>
+            <button type="button" aria-pressed="false" data-image="office-progress">
+              <small>02</small><strong data-en="Watch both sides debate">旁听多空辩论</strong>
+              <span
+                data-en="Follow the analysts as they hand off evidence. Inspect the bull and bear cases before the risk team weighs in."
+                >跟踪每位分析师的进度，听取看多与看空的理由，再由风险团队评估。</span
+              >
+            </button>
+            <button type="button" aria-pressed="false" data-image="report">
+              <small>03</small><strong data-en="Check the conclusion">复核投资结论</strong>
+              <span
+                data-en="Open a saved report, trace its sources and revisit risks. Export a copy as HTML, Markdown or JSON."
+                >打开历史报告，核对引用来源和主要风险，导出 HTML、Markdown 或 JSON。</span
+              >
+            </button>
+            <button class="playback" type="button" id="auto">
+              <svg><use href="#play" /></svg><span data-en="Play tour">自动演示</span>
+            </button>
+          </div>
+          <figure>
+            <button class="screen" type="button" aria-label="放大预览" data-label="Enlarge preview">
+              <img id="preview" src="media/workspace-zh.webp" alt="投研工作台" loading="lazy" />
+              <svg><use href="#expand" /></svg>
+            </button>
+            <figcaption>
+              <span data-en="Development preview · Fictional data">开发版界面预览 · 虚构示例数据</span
+              ><span id="number">01 / 03</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section class="panel download" id="download" aria-labelledby="download-title">
+        <div class="index">02 / <span data-en="Downloads">客户端下载</span></div>
+        <div class="release">
+          <div>
+            <h2 id="download-title" data-en="Get Evidence Loom.">下载 Evidence Loom</h2>
+            <p
+              data-en="Open the Apple menu and choose About This Mac. For an Apple M-series chip, choose Apple Silicon. For an Intel processor, choose Intel."
+            >
+              打开苹果菜单，点击「关于本机」。如果芯片为 Apple M 系列，选择 Apple Silicon。如果处理器为
+              Intel，选择 Intel 版。
+            </p>
+            <p
+              data-en="These installers are for beta.10. The development preview above includes changes that have not yet shipped."
+            >
+              当前安装包为 beta.10，以上开发版演示包含尚未发布的功能。
+            </p>
+            <a class="inline" href="https://github.com/simonguo/evidenceloom/releases/tag/v0.1.0-beta.10"
+              ><span data-en="Release notes &amp; checksums">发布说明与文件校验</span
+              ><svg><use href="#out" /></svg
+            ></a>
+          </div>
+          <div class="packages">
+            <a
+              href="https://github.com/simonguo/evidenceloom/releases/download/v0.1.0-beta.10/Evidence.Loom_0.1.0-beta.10_aarch64.dmg"
+            >
+              <strong>macOS · Apple Silicon</strong><small>v0.1.0-beta.10 · DMG · 67.4 MB</small
+              ><svg><use href="#down" /></svg>
+            </a>
+            <a
+              href="https://github.com/simonguo/evidenceloom/releases/download/v0.1.0-beta.10/Evidence.Loom_0.1.0-beta.10_x64.dmg"
+            >
+              <strong>macOS · Intel</strong><small>v0.1.0-beta.10 · DMG · 69.3 MB</small
+              ><svg><use href="#down" /></svg>
+            </a>
+            <a href="https://github.com/simonguo/evidenceloom/releases/tag/windows-test-v0.1.0-beta.6">
+              <strong>Windows · x64</strong
+              ><small data-en="beta.6 · Unsigned test build · Read warnings"
+                >beta.6 · 未签名测试版 · 查看风险说明</small
+              ><svg><use href="#out" /></svg>
+            </a>
+            <a href="https://github.com/simonguo/evidenceloom/blob/main/README_zh.md" data-doc>
+              <strong>Linux</strong
+              ><small data-en="Build from source · View instructions">从源码构建 · 查看开发文档</small
+              ><svg><use href="#out" /></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+      <section class="panel faq" id="faq" aria-labelledby="faq-title">
+        <div class="index">03 / FAQ</div>
+        <h2 id="faq-title" data-en="Common questions.">常见问题</h2>
+        <details>
+          <summary data-en="What stays on my computer?">研究数据会保存在本地吗？</summary>
+          <p
+            data-en="Task history and reports stay on your device. Live research sends requests to your configured model and data providers. Check their policies before sharing sensitive information."
+          >
+            任务记录和研究报告保存在本机。运行真实研究时，应用会向你配置的模型和数据服务发送请求。处理敏感信息前，请先检查服务商的数据政策。
+          </p>
+        </details>
+        <details>
+          <summary data-en="Does research require a subscription?">使用工具需要付费吗？</summary>
+          <p
+            data-en="Evidence Loom is open source under Apache 2.0. You can try the fictional sample without a key in the development version. Live research may incur model or data provider fees."
+          >
+            Evidence Loom 采用 Apache 2.0
+            开源许可。开发版的虚构示例无需密钥。运行真实研究时，模型或数据服务商可能收取费用。
+          </p>
+        </details>
+        <details>
+          <summary data-en="Where do I switch languages?">如何切换中英文？</summary>
+          <p
+            data-en="Change System Language under Settings. In the development version, use the workspace header shortcut. Saved reports retain their original text."
+          >
+            可在设置中更改系统语言。开发版还支持在工作台顶栏快捷切换，历史报告保留原文。
+          </p>
+        </details>
+        <details>
+          <summary data-en="Can Evidence Loom place trades?">会自动下单吗？</summary>
+          <p
+            data-en="No. The research team produces reports for review. AI can make mistakes. Verify sources, dates and assumptions before making your own decisions."
+          >
+            不会。研究团队只生成供你复核的报告。AI 可能出错，请核实数据来源、日期和假设，自行作出决策。
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="#top"
+        ><svg><use href="#loom" /></svg>Evidence Loom</a
+      >
+      <p data-en="For research only. This is not investment advice.">仅供研究参考，不构成投资建议。</p>
+      <a href="https://github.com/simonguo/evidenceloom/blob/main/PRIVACY.md" data-en="Privacy">隐私说明</a>
+      <a href="https://github.com/simonguo/evidenceloom">GitHub</a>
+      <a class="up" href="#top" aria-label="回到顶部" data-label="Back to top"
+        ><svg><use href="#arrow" /></svg
+      ></a>
+    </footer>
+    <dialog id="zoom">
+      <button type="button" aria-label="关闭预览" data-label="Close preview">
+        <svg><use href="#cross" /></svg></button
+      ><img alt="" />
+    </dialog>
+  </body>
+</html>

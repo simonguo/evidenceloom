@@ -6,6 +6,7 @@ All notable Evidence Loom changes are documented here. The project follows [Sema
 
 ### Added
 
+- Explore the bilingual [product website](https://guoxiaoming.com/evidenceloom/) with a guided desktop tour and downloads for both Mac architectures.
 - Switch between English and Chinese from the workspace header. New research follows the interface language until the user chooses a different output language. Both offline sample reports can be saved together.
 - Search the workspace by keyboard and browse saved versions in Reports, including rating changes and items that need review.
 - Follow confirmed analyst activity, parallel work and stage changes in the research office. A quiet run shows an amber reminder after 60 seconds and a shortcut to run details.
@@ -39,6 +40,7 @@ All notable Evidence Loom changes are documented here. The project follows [Sema
 
 ### Fixed
 
+- Refresh the Python 3.12 and frontend dependency locks, align the desktop compiler check and verify saved market prices and provider metadata in the offline tests.
 - Allow instrument search during startup and wait for local history to finish loading before creating a task. Reuse successful validation checks for repeated report content during restoration.
 - Patch three locked Python runtime packages and compatible frontend dependencies; audit frozen Python requirements and the complete npm tree on pull requests, main pushes and the weekly schedule. Record the unpatched braces chain and Next's separate vendored Browserslist limitation.
 - Bind browser development and local production npm scripts to IPv4 loopback by default.

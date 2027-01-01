@@ -12,9 +12,11 @@ Evidence Loom 是一个本地优先的多智能体市场研究桌面工作区。
 
 > Evidence Loom 是独立的社区项目，与 TauricResearch 不存在隶属或官方背书关系。输出来自概率模型与第三方数据，不构成金融、投资、法律或交易建议。
 
-[English](README.md)
+[产品官网](https://guoxiaoming.com/evidenceloom/) · [下载客户端](https://guoxiaoming.com/evidenceloom/#download) · [English](README.md)
 
 ## 使用工作台
+
+下方截图展示 `main` 分支的开发版。已发布的 macOS beta.10 安装包早于新版工作台和顶栏语言切换功能。
 
 点击顶栏的 **English** 即可切换到英文，点击 **中文** 可切回。窄屏下英文按钮显示为 **EN**。应用会在本机记住选择。也可以在 **设置 → 界面设置 → 系统语言** 中选择语言并保存设置。
 
@@ -57,22 +59,22 @@ https://github.com/user-attachments/assets/3cc1cd5a-ddfe-4f01-99f7-02a1f7069bd8
 
 | 平台 | 安装包 | 源码构建 |
 | --- | --- | --- |
-| macOS Apple Silicon | 签名并公证的 DMG | 支持 |
-| macOS Intel | 签名并公证的 DMG | 支持 |
-| Windows x64 | Authenticode 签名安装包 | 支持 |
+| macOS Apple Silicon | [beta.10 DMG](https://guoxiaoming.com/evidenceloom/#download) | 支持 |
+| macOS Intel | [beta.10 DMG](https://guoxiaoming.com/evidenceloom/#download) | 支持 |
+| Windows x64 | 仅有 beta.6 未签名测试版 | 支持 |
 | Linux | 首发不提供安装包 | 技术用户可从源码运行 |
 
-安装包只从本仓库的 [GitHub Releases](https://github.com/simonguo/evidenceloom/releases) 下载。如果平台签名或公证未完成，该平台安装包不会发布。
+安装包只从本仓库的 [GitHub Releases](https://github.com/simonguo/evidenceloom/releases) 下载。Windows 测试版未签名，下载前请阅读发布说明中的风险提示。
 
 ## 从源码运行
 
-需要 Python 3.10–3.13、[uv](https://docs.astral.sh/uv/)、Node.js 22/npm 和 Rust 1.95。
+新安装建议使用 Python 3.12。项目在 Python 3.10–3.13 上进行兼容性测试，低于 3.11.5 的环境存在[依赖安全限制](docs/DEPENDENCY_SECURITY.md)。还需要[uv](https://docs.astral.sh/uv/)、Node.js 22/npm 和 Rust 1.95。
 
 ```bash
 git clone https://github.com/simonguo/evidenceloom.git
 cd evidenceloom
 cp .env.example .env
-uv sync --locked --group dev
+uv sync --python 3.12 --locked --group dev
 npm --prefix frontend ci
 ```
 
