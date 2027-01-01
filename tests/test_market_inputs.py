@@ -80,7 +80,8 @@ def test_actual_saved_verifier_inputs_prove_quality_offline(tmp_path):
     evidence, _ = fictional_bundle(tmp_path)
     quality, record = _quality(evidence)
     before = deepcopy(evidence)
-    assert validate_market_observations(quality, record, evidence) is None
+    assert quality["rows"]["latest_usable_date"] == "2026-01-08"
+    assert validate_market_observations(quality, record, evidence) == _frame()["Close"].iat[-1]
     assert evidence == before
     assert quality["indicator_assessments"]["close_10_ema"]["value"] != round(
         quality["indicator_assessments"]["close_10_ema"]["value"], 2
