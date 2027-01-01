@@ -12,7 +12,11 @@ from tests.test_graph_runtime import offline  # noqa: F401
 
 from tradingagents.dataflows import market_data_validator as verifier
 from tradingagents.evidence import (
-    EvidenceLedger, analyst_evidence, capture_evidence, observe_attempt, observe_source,
+    EvidenceLedger,
+    analyst_evidence,
+    capture_evidence,
+    observe_attempt,
+    observe_source,
 )
 from tradingagents.memory.schema import make_component
 from tradingagents.research.readiness import (

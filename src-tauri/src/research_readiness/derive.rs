@@ -231,19 +231,19 @@ pub(super) fn derive_checks(policy: &Value, evidence: &Value) -> Result<Value> {
                 .copied()
                 .filter(|record| {
                     record["parameters"]["ticker"] == evidence["instrument"]
-                        && match (analyst, record["tool"].as_str()) {
-                            ("news", Some("get_news")) => true,
-                            (
-                                "fundamentals",
-                                Some(
-                                    "get_fundamentals"
-                                    | "get_income_statement"
-                                    | "get_balance_sheet"
-                                    | "get_cashflow",
-                                ),
-                            ) => true,
-                            _ => false,
-                        }
+                        && matches!(
+                            (analyst, record["tool"].as_str()),
+                            ("news", Some("get_news"))
+                                | (
+                                    "fundamentals",
+                                    Some(
+                                        "get_fundamentals"
+                                            | "get_income_statement"
+                                            | "get_balance_sheet"
+                                            | "get_cashflow",
+                                    ),
+                                )
+                        )
                 })
                 .collect(),
             _ => selected.clone(),

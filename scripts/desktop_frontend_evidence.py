@@ -22,7 +22,7 @@ import check_desktop_acceptance_boundary as boundary
 
 SELECTOR = "EVIDENCELOOM_DESKTOP_FRONTEND_ENTRY"
 METADATA = "EVIDENCELOOM_DESKTOP_FRONTEND_EVIDENCE_DIR"
-NEXT_VERSION = "15.5.27"
+NEXT_VERSION = "15.5.31"
 WEBPACK_VERSION = "5.98.0"
 REGISTRY_SCHEMA = "evidenceloom-desktop-frontend-compiler-evidence-v1"
 MARKER = "evidenceloom-private-ui-driver-v1"
@@ -349,7 +349,7 @@ def validate_registry(registry, frontend, mode, child_pid, backend):
             boundary.require(
                 any(MARKER in row["privateMarkerHits"] for row in record["assets"]["rows"])
             )
-    # Pinned Next 15.5.27 impl.js creates all three configurations via Promise.all
+    # Pinned Next 15.5.31 impl.js creates all three configurations via Promise.all
     # and runs server, edge server and client in this direct process. Missing a
     # callback is not excused by an apparently successful client or export.
     boundary.require(

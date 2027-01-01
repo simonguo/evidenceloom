@@ -541,7 +541,7 @@ export function scanDesktopFrontendExportInventory({ outputDirectory, inventory,
 const nextConfig = {
   output: isTauri ? "export" : "standalone",
   // The external collector retains one direct Next CLI process and its whole registry.
-  // Next 15.5.27 already defaults this off when webpack is customized; pin it.
+  // Next 15.5.31 already defaults this off when webpack is customized; pin it.
   experimental: { webpackBuildWorker: false, parallelServerCompiles: false, parallelServerBuildTraces: false },
   outputFileTracingRoot: path.join(__dirname, ".."),
   ...(isTauri ? { images: { unoptimized: true } } : {}),

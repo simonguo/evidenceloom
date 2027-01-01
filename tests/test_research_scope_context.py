@@ -61,11 +61,19 @@ def test_unexpected_existing_report_is_preserved_for_review_not_hidden():
     assert selected_research(value) == {"market"}
 
 
-@pytest.mark.parametrize("factory", [
-    create_bull_researcher, create_bear_researcher, create_research_manager,
-    create_trader, create_aggressive_debator, create_conservative_debator,
-    create_neutral_debator, create_portfolio_manager,
-])
+@pytest.mark.parametrize(
+    "factory",
+    [
+        create_bull_researcher,
+        create_bear_researcher,
+        create_research_manager,
+        create_trader,
+        create_aggressive_debator,
+        create_conservative_debator,
+        create_neutral_debator,
+        create_portfolio_manager,
+    ],
+)
 def test_all_synthesis_roles_receive_the_actual_scope_in_their_existing_call(factory):
     value = state(["market"])
     original = deepcopy(value)
@@ -77,7 +85,10 @@ def test_all_synthesis_roles_receive_the_actual_scope_in_their_existing_call(fac
     if isinstance(prompt, list):
         prompt = "\n".join(message["content"] for message in prompt)
     assert "Requested research scope: Technical market research." in prompt
-    assert "Outside requested scope: Fundamentals research, News research, Sentiment research." in prompt
+    assert (
+        "Outside requested scope: Fundamentals research, News research, Sentiment research."
+        in prompt
+    )
     assert "Based on a comprehensive analysis" not in prompt
     assert "News report was not produced" not in prompt
     assert "News brief was not produced" not in prompt

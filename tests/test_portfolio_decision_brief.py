@@ -111,5 +111,9 @@ def test_next_steps_survive_serialization_with_citations_and_optional_valuation(
     assert "## Next Steps\n\n- " + original.next_steps[0] in rendered
     assert "**Price Target**: 120" in rendered
     assert "**Time Horizon**: Two quarters" in rendered
-    assert rendered.index("Main Risks") < rendered.index("Next Steps") < rendered.index("Review Conditions")
+    assert (
+        rendered.index("Main Risks")
+        < rendered.index("Next Steps")
+        < rendered.index("Review Conditions")
+    )
     assert parse_rating(rendered) == "Hold"

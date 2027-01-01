@@ -2,9 +2,17 @@
 
 Initial review on 2026-10-04; frontend follow-ups on 2026-10-06 and 2026-10-07. This record distinguishes registry audits, bundled code, and actual build observations. A clear registry audit does not establish that every bundled library or operating-system component is free of vulnerabilities.
 
-## Current frontend follow-up
+## January 2027 dependency update
 
-The [2026-10-07 validation](validation/2026-10-07-selector-parser-security.md) records the exact selector-parser 7.1.6 override, independent installation and unchanged generated CSS. Lint, types, 893 frontend tests, 52 focused audit tests and the normal desktop frontend build pass. The current production audit reports zero findings; the explicitly complete audit retains seven high development package names for the single braces advisory. The old selector-parser exception is retired. Earlier audit counts below are historical observations.
+The desktop release and Python audit jobs use Python 3.12. The refreshed lock selects LangGraph SDK and LangSmith builds that use MeteorJSON on this interpreter, together with updated certifi, pyasn1 and Soup Sieve. Reproduce the runtime audit using the frozen export and hashed requirements in [Security](../.github/workflows/security.yml).
+
+Use Python 3.12 for new installations. The Python 3.10 test job checks backwards compatibility only. On CPython 3.10 the upstream SDKs still pull in [orjson](https://github.com/advisories/GHSA-x24x-6cph-g679), and Python versions below 3.11.5 cannot install the current Soup Sieve. The Python 3.12 audit result does not cover those legacy environments.
+
+The frontend now uses Next.js 15.5.31, Vitest 4.1.12 and postcss-selector-parser 7.1.8. Both the complete and production-only npm audits returned zero findings on the refreshed lock. The complete audit still validates report metadata against the locked graph. No audit exceptions were added. The desktop evidence check pins the same Next.js version used by the frontend.
+
+## October 2026 frontend follow-up
+
+The [2026-10-07 validation](validation/2026-10-07-selector-parser-security.md) records the exact selector-parser 7.1.6 override, independent installation and unchanged generated CSS. Lint, types, 893 frontend tests, 52 focused audit tests and the normal desktop frontend build pass. At that point the production audit reported zero findings and the complete audit retained seven high development package names for the single braces advisory. The old selector-parser exception is retired. Earlier audit counts below are historical observations.
 
 The [2026-10-06 validation](validation/2026-10-06-source-map-security.md) retains the source-map-js 1.2.1 → 1.2.2 update and its original build/audit observations.
 

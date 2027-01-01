@@ -26,7 +26,8 @@ def create_bear_researcher(llm):
             else "Asset fundamentals report (may be unavailable for crypto)"
         )
 
-        prompt = f"""You are a Bear Analyst making the case against investing in the {target_label}. Your goal is to present a well-reasoned argument emphasizing risks, challenges, and negative indicators. Leverage the provided research and data to highlight potential downsides and counter bullish arguments effectively.
+        prompt = (
+            f"""You are a Bear Analyst making the case against investing in the {target_label}. Your goal is to present a well-reasoned argument emphasizing risks, challenges, and negative indicators. Leverage the provided research and data to highlight potential downsides and counter bullish arguments effectively.
 
 Key points to focus on:
 
@@ -48,7 +49,10 @@ Conversation history of the debate: {history}
 Last bull argument: {current_response}
 Use this information to deliver a compelling bear argument, refute the bull's claims, and engage in a dynamic debate that demonstrates the risks and weaknesses of investing in the {target_label}.
 If the other analyst has not spoken yet, open with your own case from the provided evidence. Do not invent, quote or rebut an argument that is absent from the debate history.
-""" + DEBATE_BRIEF + get_language_instruction()
+"""
+            + DEBATE_BRIEF
+            + get_language_instruction()
+        )
 
         response = llm.invoke(prompt)
 

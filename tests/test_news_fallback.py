@@ -152,7 +152,13 @@ def test_fundamentals_skip_mainland_only_vendor_for_hong_kong_but_keep_beijing(m
     )
     day = "2024-01-02"
     with run_config({"data_vendors": {"fundamental_data": "akshare,yfinance"}}):
-        assert interface.route_to_vendor("get_fundamentals", "1810.HK", day) == "Hong Kong fundamentals"
-        assert interface.route_to_vendor("get_fundamentals", "430047.BJ", day) == "Mainland fundamentals"
+        assert (
+            interface.route_to_vendor("get_fundamentals", "1810.HK", day)
+            == "Hong Kong fundamentals"
+        )
+        assert (
+            interface.route_to_vendor("get_fundamentals", "430047.BJ", day)
+            == "Mainland fundamentals"
+        )
     akshare.assert_called_once_with("430047.BJ", day)
     yahoo.assert_called_once_with("1810.HK", day)

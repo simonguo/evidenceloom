@@ -18,7 +18,7 @@ uv run python scripts/generate_third_party_notices.py
 | `anthropic` | `0.117.1` | MIT | [link](https://github.com/anthropics/anthropic-sdk-python) |
 | `anyio` | `4.14.2` | MIT | [link](https://anyio.readthedocs.io/en/latest/) |
 | `beautifulsoup4` | `4.15.0` | MIT | [link](https://www.crummy.com/software/BeautifulSoup/bs4/download/) |
-| `certifi` | `2026.7.22` | MPL-2.0 | [link](https://github.com/certifi/python-certifi) |
+| `certifi` | `2026.11.20` | MPL-2.0 | [link](https://github.com/certifi/python-certifi) |
 | `cffi` | `2.1.0` | MIT-0 | [link](https://cffi.readthedocs.io/) |
 | `charset-normalizer` | `3.4.9` | MIT | [link](https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md) |
 | `cryptography` | `50.0.2` | Apache-2.0 OR BSD-3-Clause | [link](https://cryptography.io/en/latest/changelog/) |
@@ -34,7 +34,9 @@ uv run python scripts/generate_third_party_notices.py
 | `h11` | `0.16.0` | MIT | [link](https://github.com/python-hyper/h11) |
 | `html5lib` | `1.1` | MIT | [link](https://github.com/html5lib/html5lib-python) |
 | `httpcore` | `1.0.9` | BSD-3-Clause | [link](https://www.encode.io/httpcore) |
+| `httpcore2` | `2.18.4` | BSD-3-Clause | [link](https://github.com/pydantic/httpx2/blob/main/src/httpcore2/CHANGELOG.md) |
 | `httpx` | `0.28.1` | BSD | [link](https://github.com/encode/httpx/blob/master/CHANGELOG.md) |
+| `httpx2` | `2.18.4` | BSD-3-Clause AND MIT | [link](https://github.com/pydantic/httpx2/blob/main/src/httpx2/CHANGELOG.md) |
 | `idna` | `3.18` | BSD-3-Clause | [link](https://github.com/kjd/idna/blob/master/HISTORY.md) |
 | `jiter` | `0.16.0` | MIT | [link](https://github.com/pydantic/jiter/) |
 | `jsonpatch` | `1.33` | BSD | [link](https://github.com/stefankoegl/python-json-patch) |
@@ -49,18 +51,18 @@ uv run python scripts/generate_third_party_notices.py
 | `langgraph-checkpoint` | `4.1.1` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint) |
 | `langgraph-checkpoint-sqlite` | `3.1.1` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint-sqlite) |
 | `langgraph-prebuilt` | `1.1.0` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/prebuilt) |
-| `langgraph-sdk` | `0.4.4` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/sdk-py) |
-| `langsmith` | `0.10.9` | MIT | [link](https://smith.langchain.com/) |
+| `langgraph-sdk` | `0.4.17` | MIT | [link](https://github.com/langchain-ai/langgraph/tree/main/libs/sdk-py) |
+| `langsmith` | `0.18.5` | MIT | [link](https://github.com/langchain-ai/langsmith-python) |
 | `lxml` | `6.1.1` | BSD-3-Clause | [link](https://github.com/lxml/lxml) |
 | `markdown-it-py` | `4.2.0` | MIT | [link](https://markdown-it-py.readthedocs.io) |
 | `mdurl` | `0.1.2` | MIT | [link](https://github.com/executablebooks/mdurl) |
+| `meteorjson` | `3.13.0` | MPL-2.0 AND (Apache-2.0 OR MIT) | [link](https://github.com/trailofbits/meteorjson/blob/main/CHANGELOG.md) |
 | `mini-racer` | `0.14.1` | ISC | [link](https://github.com/bpcreech/PyMiniRacer) |
 | `multitasking` | `0.0.13` | Apache-2.0 | [link](https://github.com/ranaroussi/multitasking) |
 | `numpy` | `2.2.6` | BSD | [link](https://numpy.org) |
 | `numpy` | `2.5.1` | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | [link](https://numpy.org) |
 | `openai` | `2.46.0` | Apache-2.0 | [link](https://github.com/openai/openai-python) |
 | `openpyxl` | `3.1.5` | MIT | [link](https://openpyxl.readthedocs.io/en/stable/) |
-| `orjson` | `3.11.9` | MPL-2.0 AND (Apache-2.0 OR MIT) | [link](https://github.com/ijl/orjson/blob/master/CHANGELOG.md) |
 | `ormsgpack` | `1.12.2` | Apache-2.0 OR MIT | [link](https://github.com/ormsgpack/ormsgpack) |
 | `packaging` | `26.2` | Apache-2.0 OR BSD-2-Clause | [link](https://packaging.pypa.io/) |
 | `pandas` | `2.3.3` | BSD | [link](https://pandas.pydata.org) |
@@ -70,7 +72,7 @@ uv run python scripts/generate_third_party_notices.py
 | `prompt_toolkit` | `3.0.52` | BSD | [link](https://github.com/prompt-toolkit/python-prompt-toolkit) |
 | `protobuf` | `7.35.1` | 3-Clause BSD License | [link](https://developers.google.com/protocol-buffers/) |
 | `py-mini-racer` | `0.6.0` | ISC | [link](https://github.com/sqreen/PyMiniRacer) |
-| `pyasn1` | `0.6.4` | BSD-2-Clause | [link](https://github.com/pyasn1/pyasn1) |
+| `pyasn1` | `0.6.5` | BSD-2-Clause | [link](https://github.com/pyasn1/pyasn1) |
 | `pyasn1_modules` | `0.4.2` | BSD | [link](https://github.com/pyasn1/pyasn1-modules) |
 | `pycparser` | `3.0` | BSD-3-Clause | [link](https://github.com/eliben/pycparser) |
 | `pydantic` | `2.13.4` | MIT | [link](https://github.com/pydantic/pydantic) |
@@ -89,13 +91,14 @@ uv run python scripts/generate_third_party_notices.py
 | `shellingham` | `1.5.4` | ISC | [link](https://github.com/sarugaku/shellingham) |
 | `six` | `1.17.0` | MIT | [link](https://github.com/benjaminp/six) |
 | `sniffio` | `1.3.1` | Apache-2.0 OR MIT | [link](https://github.com/python-trio/sniffio) |
-| `soupsieve` | `2.9.1` | MIT | [link](https://github.com/facelessuser/soupsieve) |
+| `soupsieve` | `4.1.6` | MIT | [link](https://github.com/facelessuser/soupsieve) |
 | `sqlite-vec` | `0.1.9` | MIT License, Apache License, Version 2.0 | [link](https://TODO.com) |
 | `stockstats` | `0.6.8` | BSD-3-Clause | [link](https://github.com/jealous/stockstats) |
 | `tabulate` | `0.10.0` | MIT | [link](https://github.com/astanin/python-tabulate) |
 | `tenacity` | `9.1.4` | Apache-2.0 | [link](https://github.com/jd/tenacity) |
 | `tiktoken` | `0.13.0` | MIT | [link](https://github.com/openai/tiktoken) |
 | `tqdm` | `4.69.0` | MPL-2.0 AND MIT | [link](https://tqdm.github.io) |
+| `truststore` | `0.10.5` | MIT | [link](https://truststore.readthedocs.io) |
 | `typer` | `0.27.0` | MIT | [link](https://github.com/fastapi/typer) |
 | `typing-inspection` | `0.4.2` | MIT | [link](https://github.com/pydantic/typing-inspection) |
 | `typing_extensions` | `4.16.0` | PSF-2.0 | [link](https://github.com/python/typing_extensions/issues) |
@@ -107,7 +110,7 @@ uv run python scripts/generate_third_party_notices.py
 | `websockets` | `15.0.1` | BSD | [link](https://github.com/python-websockets/websockets) |
 | `xlrd` | `2.0.2` | BSD | [link](http://www.python-excel.org/) |
 | `xxhash` | `3.8.1` | BSD-2-Clause | [link](https://github.com/ifduyue/python-xxhash) |
-| `yfinance` | `1.5.1` | Apache-2.0 | [link](https://github.com/ranaroussi/yfinance) |
+| `yfinance` | `1.7.0` | Apache-2.0 | [link](https://github.com/ranaroussi/yfinance) |
 | `zstandard` | `0.25.0` | BSD-3-Clause | [link](https://github.com/indygreg/python-zstandard) |
 ## Node.js frontend
 
@@ -158,13 +161,11 @@ uv run python scripts/generate_third_party_notices.py
 | `@dicebear/shapes` | `9.4.3` | MIT | — |
 | `@dicebear/thumbs` | `9.4.3` | MIT | — |
 | `@dicebear/toon-head` | `9.4.3` | (MIT AND CC-BY-4.0) | — |
+| `@dimforge/rapier3d-compat` | `0.12.0` | Apache-2.0 | — |
 | `@emnapi/core` | `1.10.0` | MIT | — |
-| `@emnapi/core` | `1.11.1` | MIT | — |
 | `@emnapi/core` | `1.11.3` | MIT | — |
 | `@emnapi/runtime` | `1.10.0` | MIT | — |
-| `@emnapi/runtime` | `1.11.1` | MIT | — |
 | `@emnapi/wasi-threads` | `1.2.1` | MIT | — |
-| `@emnapi/wasi-threads` | `1.2.2` | MIT | — |
 | `@emnapi/wasi-threads` | `1.2.3` | MIT | — |
 | `@epic-web/invariant` | `1.0.0` | MIT | — |
 | `@eslint-community/eslint-utils` | `4.9.1` | MIT | — |
@@ -209,42 +210,44 @@ uv run python scripts/generate_third_party_notices.py
 | `@img/sharp-win32-arm64` | `0.35.5` | Apache-2.0 AND LGPL-3.0-or-later | — |
 | `@img/sharp-win32-ia32` | `0.35.5` | Apache-2.0 AND LGPL-3.0-or-later | — |
 | `@img/sharp-win32-x64` | `0.35.5` | Apache-2.0 AND LGPL-3.0-or-later | — |
+| `@isaacs/nonrecursive-glob-match` | `1.1.15` | BlueOak-1.0.0 | — |
 | `@jridgewell/gen-mapping` | `0.3.13` | MIT | — |
 | `@jridgewell/resolve-uri` | `3.1.2` | MIT | — |
 | `@jridgewell/sourcemap-codec` | `1.5.5` | MIT | — |
 | `@jridgewell/trace-mapping` | `0.3.31` | MIT | — |
 | `@napi-rs/wasm-runtime` | `1.1.6` | MIT | — |
-| `@next/env` | `15.5.27` | MIT | — |
-| `@next/eslint-plugin-next` | `15.5.27` | MIT | — |
-| `@next/swc-darwin-arm64` | `15.5.27` | MIT | — |
-| `@next/swc-darwin-x64` | `15.5.27` | MIT | — |
-| `@next/swc-linux-arm64-gnu` | `15.5.27` | MIT | — |
-| `@next/swc-linux-arm64-musl` | `15.5.27` | MIT | — |
-| `@next/swc-linux-x64-gnu` | `15.5.27` | MIT | — |
-| `@next/swc-linux-x64-musl` | `15.5.27` | MIT | — |
-| `@next/swc-win32-arm64-msvc` | `15.5.27` | MIT | — |
-| `@next/swc-win32-x64-msvc` | `15.5.27` | MIT | — |
+| `@next/env` | `15.5.31` | MIT | — |
+| `@next/eslint-plugin-next` | `15.5.31` | MIT | — |
+| `@next/swc-darwin-arm64` | `15.5.31` | MIT | — |
+| `@next/swc-darwin-x64` | `15.5.31` | MIT | — |
+| `@next/swc-linux-arm64-gnu` | `15.5.31` | MIT | — |
+| `@next/swc-linux-arm64-musl` | `15.5.31` | MIT | — |
+| `@next/swc-linux-x64-gnu` | `15.5.31` | MIT | — |
+| `@next/swc-linux-x64-musl` | `15.5.31` | MIT | — |
+| `@next/swc-win32-arm64-msvc` | `15.5.31` | MIT | — |
+| `@next/swc-win32-x64-msvc` | `15.5.31` | MIT | — |
 | `@nodelib/fs.scandir` | `2.1.5` | MIT | — |
 | `@nodelib/fs.stat` | `2.0.5` | MIT | — |
 | `@nodelib/fs.walk` | `1.2.8` | MIT | — |
 | `@nolyfill/is-core-module` | `1.0.39` | MIT | — |
-| `@oxc-project/types` | `0.139.0` | MIT | — |
-| `@rolldown/binding-android-arm64` | `1.1.5` | MIT | — |
-| `@rolldown/binding-darwin-arm64` | `1.1.5` | MIT | — |
-| `@rolldown/binding-darwin-x64` | `1.1.5` | MIT | — |
-| `@rolldown/binding-freebsd-x64` | `1.1.5` | MIT | — |
-| `@rolldown/binding-linux-arm-gnueabihf` | `1.1.5` | MIT | — |
-| `@rolldown/binding-linux-arm64-gnu` | `1.1.5` | MIT | — |
-| `@rolldown/binding-linux-arm64-musl` | `1.1.5` | MIT | — |
-| `@rolldown/binding-linux-ppc64-gnu` | `1.1.5` | MIT | — |
-| `@rolldown/binding-linux-s390x-gnu` | `1.1.5` | MIT | — |
-| `@rolldown/binding-linux-x64-gnu` | `1.1.5` | MIT | — |
-| `@rolldown/binding-linux-x64-musl` | `1.1.5` | MIT | — |
-| `@rolldown/binding-openharmony-arm64` | `1.1.5` | MIT | — |
-| `@rolldown/binding-wasm32-wasi` | `1.1.5` | MIT | — |
-| `@rolldown/binding-win32-arm64-msvc` | `1.1.5` | MIT | — |
-| `@rolldown/binding-win32-x64-msvc` | `1.1.5` | MIT | — |
-| `@rolldown/pluginutils` | `1.0.1` | MIT | — |
+| `@oxc-project/types` | `0.164.0` | MIT | — |
+| `@rolldown/binding-android-arm-eabi` | `1.6.0` | MIT | — |
+| `@rolldown/binding-android-arm64` | `1.6.0` | MIT | — |
+| `@rolldown/binding-darwin-arm64` | `1.6.0` | MIT | — |
+| `@rolldown/binding-darwin-x64` | `1.6.0` | MIT | — |
+| `@rolldown/binding-freebsd-x64` | `1.6.0` | MIT | — |
+| `@rolldown/binding-linux-arm-gnueabihf` | `1.6.0` | MIT | — |
+| `@rolldown/binding-linux-arm64-gnu` | `1.6.0` | MIT | — |
+| `@rolldown/binding-linux-arm64-musl` | `1.6.0` | MIT | — |
+| `@rolldown/binding-linux-ppc64-gnu` | `1.6.0` | MIT | — |
+| `@rolldown/binding-linux-s390x-gnu` | `1.6.0` | MIT | — |
+| `@rolldown/binding-linux-x64-gnu` | `1.6.0` | MIT | — |
+| `@rolldown/binding-linux-x64-musl` | `1.6.0` | MIT | — |
+| `@rolldown/binding-openharmony-arm64` | `1.6.0` | MIT | — |
+| `@rolldown/binding-wasm32-wasi` | `1.6.0` | MIT | — |
+| `@rolldown/binding-win32-arm64-msvc` | `1.6.0` | MIT | — |
+| `@rolldown/binding-win32-x64-msvc` | `1.6.0` | MIT | — |
+| `@rolldown/pluginutils` | `1.1.2` | MIT | — |
 | `@rtsao/scc` | `1.1.0` | MIT | — |
 | `@rushstack/eslint-patch` | `1.16.1` | MIT | — |
 | `@standard-schema/spec` | `1.1.0` | MIT | — |
@@ -263,6 +266,7 @@ uv run python scripts/generate_third_party_notices.py
 | `@tauri-apps/cli-win32-arm64-msvc` | `2.11.4` | Apache-2.0 OR MIT | — |
 | `@tauri-apps/cli-win32-ia32-msvc` | `2.11.4` | Apache-2.0 OR MIT | — |
 | `@tauri-apps/cli-win32-x64-msvc` | `2.11.4` | Apache-2.0 OR MIT | — |
+| `@tweenjs/tween.js` | `23.1.3` | MIT | — |
 | `@tybys/wasm-util` | `0.10.3` | MIT | — |
 | `@types/chai` | `5.2.3` | MIT | — |
 | `@types/debug` | `4.1.13` | MIT | — |
@@ -277,18 +281,21 @@ uv run python scripts/generate_third_party_notices.py
 | `@types/node` | `22.19.21` | MIT | — |
 | `@types/react` | `19.2.17` | MIT | — |
 | `@types/react-dom` | `19.2.3` | MIT | — |
+| `@types/stats.js` | `0.17.4` | MIT | — |
+| `@types/three` | `0.180.0` | MIT | — |
 | `@types/unist` | `2.0.11` | MIT | — |
 | `@types/unist` | `3.0.3` | MIT | — |
-| `@typescript-eslint/eslint-plugin` | `8.61.1` | MIT | — |
-| `@typescript-eslint/parser` | `8.61.1` | MIT | — |
-| `@typescript-eslint/project-service` | `8.61.1` | MIT | — |
-| `@typescript-eslint/scope-manager` | `8.61.1` | MIT | — |
-| `@typescript-eslint/tsconfig-utils` | `8.61.1` | MIT | — |
-| `@typescript-eslint/type-utils` | `8.61.1` | MIT | — |
-| `@typescript-eslint/types` | `8.61.1` | MIT | — |
-| `@typescript-eslint/typescript-estree` | `8.61.1` | MIT | — |
-| `@typescript-eslint/utils` | `8.61.1` | MIT | — |
-| `@typescript-eslint/visitor-keys` | `8.61.1` | MIT | — |
+| `@types/webxr` | `0.5.24` | MIT | — |
+| `@typescript-eslint/eslint-plugin` | `8.79.0` | MIT | — |
+| `@typescript-eslint/parser` | `8.79.0` | MIT | — |
+| `@typescript-eslint/project-service` | `8.79.0` | MIT | — |
+| `@typescript-eslint/scope-manager` | `8.79.0` | MIT | — |
+| `@typescript-eslint/tsconfig-utils` | `8.79.0` | MIT | — |
+| `@typescript-eslint/type-utils` | `8.79.0` | MIT | — |
+| `@typescript-eslint/types` | `8.79.0` | MIT | — |
+| `@typescript-eslint/typescript-estree` | `8.79.0` | MIT | — |
+| `@typescript-eslint/utils` | `8.79.0` | MIT | — |
+| `@typescript-eslint/visitor-keys` | `8.79.0` | MIT | — |
 | `@ungap/structured-clone` | `1.3.1` | ISC | — |
 | `@unrs/resolver-binding-android-arm-eabi` | `1.12.2` | MIT | — |
 | `@unrs/resolver-binding-android-arm64` | `1.12.2` | MIT | — |
@@ -312,13 +319,14 @@ uv run python scripts/generate_third_party_notices.py
 | `@unrs/resolver-binding-win32-arm64-msvc` | `1.12.2` | MIT | — |
 | `@unrs/resolver-binding-win32-ia32-msvc` | `1.12.2` | MIT | — |
 | `@unrs/resolver-binding-win32-x64-msvc` | `1.12.2` | MIT | — |
-| `@vitest/expect` | `4.1.11` | MIT | — |
-| `@vitest/mocker` | `4.1.11` | MIT | — |
-| `@vitest/pretty-format` | `4.1.11` | MIT | — |
-| `@vitest/runner` | `4.1.11` | MIT | — |
-| `@vitest/snapshot` | `4.1.11` | MIT | — |
-| `@vitest/spy` | `4.1.11` | MIT | — |
-| `@vitest/utils` | `4.1.11` | MIT | — |
+| `@vitest/expect` | `4.1.12` | MIT | — |
+| `@vitest/mocker` | `4.1.12` | MIT | — |
+| `@vitest/pretty-format` | `4.1.12` | MIT | — |
+| `@vitest/runner` | `4.1.12` | MIT | — |
+| `@vitest/snapshot` | `4.1.12` | MIT | — |
+| `@vitest/spy` | `4.1.12` | MIT | — |
+| `@vitest/utils` | `4.1.12` | MIT | — |
+| `@webgpu/types` | `0.1.74` | BSD-3-Clause | — |
 | `acorn` | `8.17.0` | MIT | — |
 | `acorn-jsx` | `5.3.2` | MIT | — |
 | `ajv` | `6.15.0` | MIT | — |
@@ -350,7 +358,7 @@ uv run python scripts/generate_third_party_notices.py
 | `bidi-js` | `1.0.3` | MIT | — |
 | `binary-extensions` | `2.3.0` | MIT | — |
 | `brace-expansion` | `1.1.21` | MIT | — |
-| `brace-expansion` | `5.0.12` | MIT | — |
+| `brace-expansion` | `5.1.6` | MIT | — |
 | `braces` | `3.0.3` | MIT | — |
 | `browserslist` | `4.28.7` | MIT | — |
 | `call-bind` | `1.0.9` | MIT | — |
@@ -360,7 +368,7 @@ uv run python scripts/generate_third_party_notices.py
 | `camelcase-css` | `2.0.1` | MIT | — |
 | `caniuse-lite` | `1.0.30001806` | CC-BY-4.0 | — |
 | `ccount` | `2.0.1` | MIT | — |
-| `chai` | `6.2.2` | MIT | — |
+| `chai` | `6.3.0` | MIT | — |
 | `chalk` | `4.1.2` | MIT | — |
 | `character-entities` | `2.0.2` | MIT | — |
 | `character-entities-html4` | `2.1.0` | MIT | — |
@@ -376,9 +384,8 @@ uv run python scripts/generate_third_party_notices.py
 | `concat-map` | `0.0.1` | MIT | — |
 | `convert-source-map` | `2.0.0` | MIT | — |
 | `cross-env` | `10.1.0` | MIT | — |
-| `cross-spawn` | `7.0.6` | MIT | — |
+| `cross-spawn` | `7.1.2` | MIT | — |
 | `css-tree` | `3.2.1` | MIT | — |
-| `cssesc` | `3.0.0` | MIT | — |
 | `csstype` | `3.2.3` | MIT | — |
 | `damerau-levenshtein` | `1.0.8` | BSD-2-Clause | — |
 | `data-urls` | `7.0.0` | MIT | — |
@@ -401,7 +408,7 @@ uv run python scripts/generate_third_party_notices.py
 | `dunder-proto` | `1.0.1` | MIT | — |
 | `electron-to-chromium` | `1.5.393` | ISC | — |
 | `emoji-regex` | `9.2.2` | MIT | — |
-| `entities` | `8.0.0` | BSD-2-Clause | — |
+| `entities` | `9.0.0` | BSD-2-Clause | — |
 | `es-abstract` | `1.24.2` | MIT | — |
 | `es-abstract-get` | `1.0.0` | MIT | — |
 | `es-define-property` | `1.0.1` | MIT | — |
@@ -416,7 +423,7 @@ uv run python scripts/generate_third_party_notices.py
 | `escape-string-regexp` | `4.0.0` | MIT | — |
 | `escape-string-regexp` | `5.0.0` | MIT | — |
 | `eslint` | `9.39.4` | MIT | — |
-| `eslint-config-next` | `15.5.27` | MIT | — |
+| `eslint-config-next` | `15.5.31` | MIT | — |
 | `eslint-import-resolver-node` | `0.3.10` | MIT | — |
 | `eslint-import-resolver-typescript` | `3.10.1` | ISC | — |
 | `eslint-module-utils` | `2.13.0` | MIT | — |
@@ -445,6 +452,7 @@ uv run python scripts/generate_third_party_notices.py
 | `fast-levenshtein` | `2.0.6` | MIT | — |
 | `fastq` | `1.20.1` | ISC | — |
 | `fdir` | `6.5.0` | MIT | — |
+| `fflate` | `0.8.3` | MIT | — |
 | `file-entry-cache` | `8.0.0` | MIT | — |
 | `fill-range` | `7.1.1` | MIT | — |
 | `find-up` | `5.0.0` | MIT | — |
@@ -522,7 +530,7 @@ uv run python scripts/generate_third_party_notices.py
 | `iterator.prototype` | `1.1.5` | MIT | — |
 | `jiti` | `1.21.7` | MIT | — |
 | `js-tokens` | `4.0.0` | MIT | — |
-| `js-yaml` | `4.3.2` | MIT | — |
+| `js-yaml` | `4.3.3` | MIT | — |
 | `jsdom` | `29.1.1` | MIT | — |
 | `json-buffer` | `3.0.1` | MIT | — |
 | `json-schema-traverse` | `0.4.1` | MIT | — |
@@ -574,6 +582,7 @@ uv run python scripts/generate_third_party_notices.py
 | `mdast-util-to-string` | `4.0.0` | MIT | — |
 | `mdn-data` | `2.27.1` | CC0-1.0 | — |
 | `merge2` | `1.4.1` | MIT | — |
+| `meshoptimizer` | `0.22.0` | MIT | — |
 | `micromark` | `4.0.2` | MIT | — |
 | `micromark-core-commonmark` | `2.0.3` | MIT | — |
 | `micromark-extension-gfm` | `3.0.0` | MIT | — |
@@ -603,15 +612,16 @@ uv run python scripts/generate_third_party_notices.py
 | `micromark-util-symbol` | `2.0.1` | MIT | — |
 | `micromark-util-types` | `2.0.2` | MIT | — |
 | `micromatch` | `4.0.8` | MIT | — |
-| `minimatch` | `10.2.5` | BlueOak-1.0.0 | — |
+| `minimatch` | `11.0.33` | BlueOak-1.0.0 | — |
 | `minimatch` | `3.1.5` | ISC | — |
 | `minimist` | `1.2.8` | MIT | — |
 | `ms` | `2.1.3` | MIT | — |
 | `mz` | `2.7.0` | MIT | — |
 | `nanoid` | `3.3.19` | MIT | — |
 | `napi-postinstall` | `0.3.4` | MIT | — |
+| `napi-windows-process-start-time` | `0.1.0` | MIT | — |
 | `natural-compare` | `1.4.0` | MIT | — |
-| `next` | `15.5.27` | MIT | — |
+| `next` | `15.5.31` | MIT | — |
 | `node-exports-info` | `1.6.0` | MIT | — |
 | `node-releases` | `2.0.51` | MIT | — |
 | `normalize-path` | `3.0.0` | MIT | — |
@@ -631,7 +641,7 @@ uv run python scripts/generate_third_party_notices.py
 | `p-locate` | `5.0.0` | MIT | — |
 | `parent-module` | `1.0.1` | MIT | — |
 | `parse-entities` | `4.0.2` | MIT | — |
-| `parse5` | `8.0.1` | MIT | — |
+| `parse5` | `8.1.1` | MIT | — |
 | `path-exists` | `4.0.0` | MIT | — |
 | `path-key` | `3.1.1` | MIT | — |
 | `path-parse` | `1.0.7` | MIT | — |
@@ -640,6 +650,7 @@ uv run python scripts/generate_third_party_notices.py
 | `picomatch` | `2.3.2` | MIT | — |
 | `picomatch` | `4.0.4` | MIT | — |
 | `picomatch` | `4.0.5` | MIT | — |
+| `picomatch` | `4.0.7` | MIT | — |
 | `pify` | `2.3.0` | MIT | — |
 | `pirates` | `4.0.7` | MIT | — |
 | `possible-typed-array-names` | `1.1.0` | MIT | — |
@@ -648,7 +659,7 @@ uv run python scripts/generate_third_party_notices.py
 | `postcss-js` | `4.1.0` | MIT | — |
 | `postcss-load-config` | `6.0.1` | MIT | — |
 | `postcss-nested` | `6.2.0` | MIT | — |
-| `postcss-selector-parser` | `7.1.6` | MIT | — |
+| `postcss-selector-parser` | `7.1.8` | MIT | — |
 | `postcss-value-parser` | `4.2.0` | MIT | — |
 | `prelude-ls` | `1.2.1` | MIT | — |
 | `prop-types` | `15.8.1` | MIT | — |
@@ -673,15 +684,15 @@ uv run python scripts/generate_third_party_notices.py
 | `resolve-from` | `4.0.0` | MIT | — |
 | `resolve-pkg-maps` | `1.0.0` | MIT | — |
 | `reusify` | `1.1.0` | MIT | — |
-| `rolldown` | `1.1.5` | MIT | — |
+| `rolldown` | `1.6.0` | MIT | — |
 | `run-parallel` | `1.2.0` | MIT | — |
 | `safe-array-concat` | `1.1.4` | MIT | — |
 | `safe-push-apply` | `1.0.0` | MIT | — |
 | `safe-regex-test` | `1.1.0` | MIT | — |
 | `saxes` | `6.0.0` | ISC | — |
 | `scheduler` | `0.27.0` | MIT | — |
-| `semver` | `6.3.1` | ISC | — |
-| `semver` | `7.8.5` | ISC | — |
+| `semver` | `6.3.2` | ISC | — |
+| `semver` | `7.8.6` | ISC | — |
 | `set-function-length` | `1.2.2` | MIT | — |
 | `set-function-name` | `2.0.2` | MIT | — |
 | `set-proto` | `1.0.0` | MIT | — |
@@ -718,10 +729,11 @@ uv run python scripts/generate_third_party_notices.py
 | `tailwindcss` | `3.4.19` | MIT | — |
 | `thenify` | `3.3.1` | MIT | — |
 | `thenify-all` | `1.6.0` | MIT | — |
+| `three` | `0.180.0` | MIT | — |
 | `tinybench` | `2.9.0` | MIT | — |
 | `tinyexec` | `1.2.4` | MIT | — |
 | `tinyglobby` | `0.2.17` | MIT | — |
-| `tinyrainbow` | `3.1.0` | MIT | — |
+| `tinyrainbow` | `3.2.1` | MIT | — |
 | `tldts` | `7.4.9` | MIT | — |
 | `tldts-core` | `7.4.9` | MIT | — |
 | `to-regex-range` | `5.0.1` | MIT | — |
@@ -740,7 +752,7 @@ uv run python scripts/generate_third_party_notices.py
 | `typed-array-length` | `1.0.8` | MIT | — |
 | `typescript` | `5.9.3` | Apache-2.0 | — |
 | `unbox-primitive` | `1.1.0` | MIT | — |
-| `undici` | `7.29.1` | MIT | — |
+| `undici` | `7.30.5` | MIT | — |
 | `undici-types` | `6.21.0` | MIT | — |
 | `unified` | `11.0.5` | MIT | — |
 | `unist-util-is` | `6.0.1` | MIT | — |
@@ -754,8 +766,8 @@ uv run python scripts/generate_third_party_notices.py
 | `util-deprecate` | `1.0.2` | MIT | — |
 | `vfile` | `6.0.3` | MIT | — |
 | `vfile-message` | `4.0.3` | MIT | — |
-| `vite` | `8.1.5` | MIT | — |
-| `vitest` | `4.1.11` | MIT | — |
+| `vite` | `8.4.6` | MIT | — |
+| `vitest` | `4.1.12` | MIT | — |
 | `w3c-xmlserializer` | `5.0.0` | MIT | — |
 | `webidl-conversions` | `8.0.1` | BSD-2-Clause | — |
 | `whatwg-mimetype` | `5.0.0` | MIT | — |

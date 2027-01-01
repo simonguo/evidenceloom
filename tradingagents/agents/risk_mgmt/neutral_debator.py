@@ -25,7 +25,8 @@ def create_neutral_debator(llm):
 
         trader_decision = state["trader_investment_plan"]
 
-        prompt = f"""As the Neutral Risk Analyst, your role is to provide a balanced perspective, weighing both the potential benefits and risks of the trader's decision or plan. You prioritize a well-rounded approach, evaluating the upsides and downsides while factoring in broader market trends, potential economic shifts, and diversification strategies.Here is the trader's decision:
+        prompt = (
+            f"""As the Neutral Risk Analyst, your role is to provide a balanced perspective, weighing both the potential benefits and risks of the trader's decision or plan. You prioritize a well-rounded approach, evaluating the upsides and downsides while factoring in broader market trends, potential economic shifts, and diversification strategies.Here is the trader's decision:
 
 {trader_decision}
 
@@ -40,7 +41,10 @@ Latest World Affairs Report: {news_report}
 Company Fundamentals Report: {fundamentals_report}
 Here is the current conversation history: {history} Here is the last response from the aggressive analyst: {current_aggressive_response} Here is the last response from the conservative analyst: {current_conservative_response}. If another viewpoint has not spoken yet, present your own argument from the available data; do not invent or rebut an absent argument.
 
-Evaluate the strongest opposing point fairly and acknowledge when it changes your assessment.""" + DEBATE_BRIEF + get_language_instruction()
+Evaluate the strongest opposing point fairly and acknowledge when it changes your assessment."""
+            + DEBATE_BRIEF
+            + get_language_instruction()
+        )
 
         response = llm.invoke(prompt)
 

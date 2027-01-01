@@ -43,9 +43,7 @@ def test_startup_only_reviews_when_new_lessons_can_enter_the_input_window(
     model = ScriptedModel()
     graph = _graph(tmp_path, monkeypatch, model)
     # Exercise the real selector with a saved, independently replayable lesson.
-    fixture = json.loads(
-        (Path(__file__).parent / "fixtures" / "memory_bundle_v1.json").read_text()
-    )
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "memory_bundle_v1.json").read_text())
     lesson = fixture["input_snapshot"]["decisions"][0]
     store = graph._research_memory().store
     store.record_decision(lesson)

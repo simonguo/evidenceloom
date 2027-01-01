@@ -90,7 +90,20 @@ def test_direct_frames_and_ohlcv_keep_the_successful_provider_metadata(monkeypat
         eastmoney.TENCENT_KLINE_URL if provider == "Tencent" else eastmoney.EASTMONEY_KLINE_URL
     )
     assert code == "600519" and isinstance(frame, pd.DataFrame)
-    assert frame.attrs == {"source": provider, "source_url": endpoint}
+    expected = {
+        "source": provider,
+        "source_url": endpoint,
+        "price_basis": "forward_adjusted_ohlcv",
+        "adjustments": "Forward adjusted (fqt=1)",
+    }
+    if provider == "Tencent":
+        expected.update(
+            adjustments="Forward adjusted (qfqday)",
+            daily_session_contract="tencent-sh-sz-daily-v1",
+            source_timezone="Asia/Shanghai",
+            timezone_origin="adapter_contract",
+        )
+    assert frame.attrs == expected
     assert snapshot_rows.attrs == frame.attrs
     assert snapshot_rows["Date"].max() == pd.Timestamp("2024-01-01")
 

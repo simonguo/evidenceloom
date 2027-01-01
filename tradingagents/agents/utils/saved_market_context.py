@@ -10,10 +10,9 @@ def saved_market_context(state: dict) -> str:
     if not value:
         return ""
     bundle = validate_evidence_bundle(value)
-    if (
-        bundle["instrument"] != state.get("company_of_interest")
-        or bundle["analysis_date"] != state.get("trade_date")
-    ):
+    if bundle["instrument"] != state.get("company_of_interest") or bundle[
+        "analysis_date"
+    ] != state.get("trade_date"):
         raise ValueError("Saved market context does not match this research run")
     records = [
         record

@@ -334,7 +334,16 @@ def render_pm_decision(decision: PortfolioDecision, output_language: str = "Engl
         "简体中文",
     }
     labels = (
-        ["决策摘要", "关键依据", "主要风险", "下一步", "改变判断的条件", "补充分析", "目标价", "适用周期"]
+        [
+            "决策摘要",
+            "关键依据",
+            "主要风险",
+            "下一步",
+            "改变判断的条件",
+            "补充分析",
+            "目标价",
+            "适用周期",
+        ]
         if chinese
         else [
             "Executive Summary",

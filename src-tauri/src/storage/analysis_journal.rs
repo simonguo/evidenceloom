@@ -1791,7 +1791,7 @@ pub fn project(
             ).optional().map_err(unavailable)?;
             if committed_head
                 .as_deref()
-                .map(|head| serde_json::from_str::<Value>(head))
+                .map(serde_json::from_str::<Value>)
                 .transpose()
                 .map_err(unavailable)?
                 != Some(p["expectedHead"].clone())

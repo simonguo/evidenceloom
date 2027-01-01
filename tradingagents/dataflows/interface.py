@@ -250,11 +250,7 @@ def _route_to_vendor(method: str, *args, **kwargs):
                 f"Available: {list(available)}."
             )
         chain = list(dict.fromkeys(configured))
-    if (
-        local_news
-        and not tool_override
-        and configured in ([], ["default"], ["yfinance"])
-    ):
+    if local_news and not tool_override and configured in ([], ["default"], ["yfinance"]):
         # Existing desktop installations store Yahoo as their category default.
         # Use the local feed for A-shares and retain explicit tool-level routing.
         chain = ["eastmoney", "yfinance", "deepseek"]

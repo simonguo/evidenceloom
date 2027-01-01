@@ -15,8 +15,11 @@ from tradingagents.evidence import EvidenceLedger, analyst_evidence, capture_evi
 
 def state_for(bundle):
     state = Propagator().create_initial_state(bundle["instrument"], bundle["analysis_date"])
-    state.update(evidence_bundle=bundle, investment_plan="The price basis is unknown.",
-                 trader_investment_plan="A model-proposed threshold is not an observation.")
+    state.update(
+        evidence_bundle=bundle,
+        investment_plan="The price basis is unknown.",
+        trader_investment_plan="A model-proposed threshold is not an observation.",
+    )
     return state
 
 
@@ -41,7 +44,9 @@ def test_final_model_receives_original_basis_and_dated_values_without_an_extra_c
     llm.invoke.assert_not_called()
 
 
-@pytest.mark.parametrize("field,value", [("company_of_interest", "OTHER"), ("trade_date", "2026-01-08")])
+@pytest.mark.parametrize(
+    "field,value", [("company_of_interest", "OTHER"), ("trade_date", "2026-01-08")]
+)
 def test_another_instrument_or_date_cannot_supply_the_decision_context(tmp_path, field, value):
     bundle, _ = fictional_bundle(tmp_path)
     state = state_for(bundle)

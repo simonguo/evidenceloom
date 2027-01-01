@@ -157,10 +157,12 @@ def test_full_rerun_completes_synthesis_with_incomplete_inputs(tmp_path, monkeyp
     monkeypatch.setattr(
         setup,
         "create_market_analyst",
-        lambda _: lambda state: {
-            "market_report": "New market report",
-            "messages": [AIMessage(content="New research")],
-        },
+        lambda _: (
+            lambda state: {
+                "market_report": "New market report",
+                "messages": [AIMessage(content="New research")],
+            }
+        ),
     )
     model = ScriptedModel(structured=True)
     workflow = (
@@ -178,14 +180,22 @@ def test_full_rerun_completes_synthesis_with_incomplete_inputs(tmp_path, monkeyp
             result = chunk
 
     assert started == [
-        "Bull Researcher", "Bear Researcher", "Research Manager", "Trader",
-        "Aggressive Analyst", "Conservative Analyst", "Neutral Analyst", "Portfolio Manager",
+        "Bull Researcher",
+        "Bear Researcher",
+        "Research Manager",
+        "Trader",
+        "Aggressive Analyst",
+        "Conservative Analyst",
+        "Neutral Analyst",
+        "Portfolio Manager",
     ]
     assert len(model.calls) == 7
     assert result["market_report"] == "New market report"
     assert result["final_rating"] == "REVIEW"
     assert not result["research_readiness"]["recommendation_allowed"]
     validate_readiness(
-        result["research_readiness"], result["evidence_bundle"],
-        rating="REVIEW", final_text=result["final_trade_decision"],
+        result["research_readiness"],
+        result["evidence_bundle"],
+        rating="REVIEW",
+        final_text=result["final_trade_decision"],
     )

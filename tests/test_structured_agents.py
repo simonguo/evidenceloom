@@ -208,8 +208,9 @@ class TestResearchManagerAgent:
         llm = _structured_rm_llm(captured)
         if not structured:
             llm.with_structured_output.side_effect = NotImplementedError("provider unsupported")
-            llm.invoke.side_effect = lambda prompt: captured.__setitem__("prompt", prompt) or MagicMock(
-                content="Recommendation: Hold\nEvidence is incomplete."
+            llm.invoke.side_effect = lambda prompt: (
+                captured.__setitem__("prompt", prompt)
+                or MagicMock(content="Recommendation: Hold\nEvidence is incomplete.")
             )
         state = _make_rm_state()
         state["market_report"] = "Close 100 on Jan 5; Jan 6 row is provisional. [E:market]"
