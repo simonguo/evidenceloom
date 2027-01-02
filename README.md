@@ -16,7 +16,7 @@ Evidence Loom is a local-first desktop workspace for multi-agent market research
 
 ## Explore the workspace
 
-The screenshots show the development version on `main`. The published macOS beta.10 installers predate the new workspace and its language shortcut.
+[macOS beta.12](https://github.com/simonguo/evidenceloom/releases/tag/v0.1.0-beta.12) includes the bilingual workspace and stock tracking. The screenshots use fictional data.
 
 Choose **English** in the top bar to switch from Chinese, or **中文** to switch back. On a small screen the English button reads **EN**. The app remembers your choice on this device. You can also choose **Settings → Interface → System Language** and select **Save Settings**.
 
@@ -28,13 +28,15 @@ Choose **English** in the top bar to switch from Chinese, or **中文** to switc
 
 ### From the workspace to the watchlist
 
-The **Workspace** lists all research tasks and queue activity. **Tracking** shows stocks you choose to follow. In the development build, open a saved stock report, select **Track stock**, choose **Watching** or **Holding** and note what you want to check. You can start with a historical version. Each plan follows one task, ordered by research date and then version number. Separate tasks for the same ticker do not replace it.
+The **Workspace** lists all research tasks and queue activity. **Tracking** shows stocks you choose to follow. Open a saved stock report, select **Track stock**, choose **Watching** or **Holding** and note what you want to check. You can start with a historical version. Each plan follows one task, ordered by research date and then version number. Separate tasks for the same ticker do not replace it.
 
 - Select a ticker in the workspace summary to see pending changes and open the dated reports. Confirm **Run research** to queue the original task again. Completion saves a new version and provider charges may apply.
 - Choose weekday, Friday (default) or changes-only briefs. On desktop, opt into weekday price checks and an optional crossing alert. A price update leaves the report rating intact and never starts a model run.
 - Use **Exposure** for sector totals based on manual weights. Use **Journal** to record a decision, its rationale and a review date. Reading a brief leaves scheduled reviews open. Journal entries never change holdings or place orders. A fictional example works offline.
 
 Reminders appear in the app. Checks pause on exit and resume at the latest checkpoint on launch. They use weekdays in the selected time zone without an exchange holiday calendar. The app flags missing closing prices. See the [design notes and fictional prototype](docs/FOLLOW_UP.md) in Chinese.
+
+![Tracking a fictional stock with a manual position weight, review date, research notes and report history](website/media/tracking-en.webp)
 
 ### Follow a live run
 
@@ -67,8 +69,8 @@ Saved citation IDs identify captured sources; they do not prove factual support.
 
 | Platform | Installer | Source build |
 | --- | --- | --- |
-| macOS Apple Silicon | [beta.10 DMG](https://guoxiaoming.com/evidenceloom/#download) | Supported |
-| macOS Intel | [beta.10 DMG](https://guoxiaoming.com/evidenceloom/#download) | Supported |
+| macOS Apple Silicon | [beta.12 DMG](https://guoxiaoming.com/evidenceloom/#download) | Supported |
+| macOS Intel | [beta.12 DMG](https://guoxiaoming.com/evidenceloom/#download) | Supported |
 | Windows x64 | Unsigned beta.6 test build only | Supported |
 | Linux | Not published for the first release | Supported for technical users |
 

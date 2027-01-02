@@ -6,9 +6,9 @@
     <title>Evidence Loom · 开源 AI 投研工作台</title>
     <meta
       name="description"
-      content="用 Evidence Loom 在桌面上组织多智能体投研。查看多空辩论、核对原始证据、管理历史报告，下载 macOS 客户端。"
+      content="用 Evidence Loom 进行多智能体投研，查看多空辩论，核对报告依据，持续跟踪股票与复盘决策。下载开源 macOS 客户端。"
     />
-    <meta name="theme-color" content="#f7f6ef" />
+    <meta name="theme-color" content="#061314" />
     <meta property="og:title" content="Evidence Loom · Open-source AI market research" />
     <meta
       property="og:description"
@@ -17,7 +17,7 @@
     <link rel="canonical" href="https://guoxiaoming.com/evidenceloom/" />
     <link rel="icon" href="media/icon.png" />
     <link rel="preload" as="font" href="media/manrope.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="media/duel.webp" />
+    <meta property="og:image" content="https://guoxiaoming.com/evidenceloom/media/nightwatch.webp" />
     <link rel="stylesheet" href="style.css" />
     <script src="app.js" defer></script>
   </head>
@@ -51,95 +51,157 @@
       </symbol>
     </svg>
     <header class="mast">
-      <a class="brand" href="#top"
-        ><svg aria-hidden="true"><use href="#loom" /></svg>Evidence Loom</a
-      >
-      <nav id="navigation" aria-label="主导航" data-label="Main navigation">
-        <a href="#top" data-en="Overview" aria-current="location">概览</a>
-        <a href="#tour" data-en="Product tour">产品演示</a>
-        <a href="#faq" data-en="FAQ">常见问题</a>
-        <a href="https://github.com/simonguo/evidenceloom/blob/main/README_zh.md" data-doc
-          ><span data-en="Docs">文档</span><svg><use href="#out" /></svg
-        ></a>
-      </nav>
-      <div class="tools">
-        <a class="github" aria-label="GitHub" href="https://github.com/simonguo/evidenceloom"
-          ><svg><use href="#github" /></svg><span>GitHub</span></a
+      <div class="wrap">
+        <a class="brand" href="#top"
+          ><svg aria-hidden="true"><use href="#loom" /></svg>Evidence Loom</a
         >
-        <button id="lang" type="button">
-          <svg><use href="#globe" /></svg><span>EN</span>
-        </button>
-        <a class="ink" href="#download" aria-label="下载客户端" data-label="Download"
-          ><span data-en="Download">下载客户端</span><svg><use href="#down" /></svg
-        ></a>
-        <button
-          id="menu"
-          aria-controls="navigation"
-          aria-expanded="false"
-          aria-label="菜单"
-          data-label="Menu"
-        >
-          <svg viewBox="0 0 24 24"><path d="M2 8h20M2 16h20" /></svg>
-        </button>
+        <nav id="navigation" aria-label="主导航" data-label="Main navigation">
+          <a href="#case" data-en="Interactive example">跟踪示例</a>
+          <a href="#tour" data-en="Product tour">产品演示</a>
+          <a href="#faq" data-en="FAQ">常见问题</a>
+          <a href="https://github.com/simonguo/evidenceloom/blob/main/README_zh.md" data-doc
+            ><span data-en="Docs">文档</span><svg aria-hidden="true"><use href="#out" /></svg
+          ></a>
+        </nav>
+        <div class="tools">
+          <a class="github" aria-label="GitHub" href="https://github.com/simonguo/evidenceloom"
+            ><svg aria-hidden="true"><use href="#github" /></svg><span>GitHub</span></a
+          >
+          <button id="lang" type="button">
+            <svg aria-hidden="true"><use href="#globe" /></svg><span>EN</span>
+          </button>
+          <a class="ink" href="#download" aria-label="下载客户端" data-label="Download"
+            ><span data-en="Download">下载客户端</span><svg aria-hidden="true"><use href="#down" /></svg
+          ></a>
+          <button
+            id="menu"
+            aria-controls="navigation"
+            aria-expanded="false"
+            aria-label="菜单"
+            data-label="Menu"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8h20M2 16h20" /></svg>
+          </button>
+        </div>
       </div>
     </header>
     <main>
       <section class="hero" aria-labelledby="title">
-        <div class="art" aria-hidden="true">
-          <div class="orbits">
-            <div class="ring r1"><i></i><i></i></div>
-            <div class="ring r2"><i></i><i></i></div>
-            <div class="ring r3"><i></i><i></i></div>
-            <div class="ring r4"></div>
+        <picture class="art" aria-hidden="true">
+          <source media="(max-width: 720px)" srcset="media/nightwatch-small.webp" />
+          <img src="media/nightwatch.webp" alt="" fetchpriority="high" width="1672" height="941" />
+        </picture>
+        <div class="wrap">
+          <div class="intro">
+            <div class="eyebrow">
+              <i></i><span data-en="Open-source AI research workspace">开源 AI 投研工作台</span>
+            </div>
+            <h1 id="title">
+              <span data-en="Research with">投资研究，</span><em data-en="a paper trail.">有据可循。</em>
+            </h1>
+            <p
+              data-en="Compare the bull and bear cases for a stock. Check the filings, prices and news behind each report, then track what changes."
+            >
+              汇集行情、财报与新闻，听取多空双方的理由。核对每份报告的依据，持续跟踪你关心的股票。
+            </p>
+            <div class="actions">
+              <a class="btn hot" href="#download"
+                ><svg aria-hidden="true"><use href="#down" /></svg
+                ><span data-en="Download for Mac">下载 macOS 版</span></a
+              >
+              <a class="btn" id="tour-link" href="#tour"
+                ><svg aria-hidden="true"><use href="#play" /></svg
+                ><span data-en="Watch the tour">观看演示</span></a
+              >
+            </div>
+            <div class="edition">v0.1.0-beta.12 <span>·</span> Apple Silicon &amp; Intel</div>
           </div>
-          <svg class="market" viewBox="0 0 1440 760" preserveAspectRatio="none"></svg>
-          <div class="animal bull"></div>
-          <div class="animal bear"></div>
-          <span class="corner l">+ &nbsp; FIG. 01 &nbsp; / &nbsp; BULL</span>
-          <span class="corner r">BEAR &nbsp; / &nbsp; FIG. 02 &nbsp; +</span>
-        </div>
-        <div class="intro">
-          <div class="eyebrow">
-            <b></b><span data-en="Open source · Local first">开源软件 · 本地优先</span>
-          </div>
-          <h1 id="title">Evidence Loom</h1>
-          <h2 data-en="Your AI research team, on your desktop.">你的桌面 AI 投研团队</h2>
-          <p
-            data-en="Twelve AI roles study the market, debate both sides of a trade and deliver a report you can check against the evidence."
+          <a class="scroll" href="#case"
+            ><svg aria-hidden="true"><use href="#arrow" /></svg
+            ><span data-en="Explore a fictional stock">体验一次股票跟踪</span></a
           >
-            12 个 AI 角色协作分析行情、新闻与财报，通过多空辩论，形成可追溯的研究结论。
-          </p>
-          <div class="actions">
-            <a class="btn hot" href="#download"
-              ><svg><use href="#down" /></svg><span data-en="Download for Mac">下载 macOS 版</span></a
-            >
-            <a class="btn" id="tour-link" href="#tour"
-              ><svg><use href="#play" /></svg><span data-en="See it in action">观看演示</span></a
-            >
-          </div>
-          <div class="edition">v0.1.0-beta.10 <span>/</span> Apple Silicon &amp; Intel</div>
         </div>
-        <a class="scroll" href="#tour" aria-label="探索工作台" data-label="Explore the workspace"
-          ><svg><use href="#arrow" /></svg
-        ></a>
+        <svg class="thread" viewBox="0 0 1440 148" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <path
+              id="filament"
+              d="M-20 128 C274 135 368 48 568 64 S910 150 1100 66 S1388 5 1460 26"
+              pathLength="100"
+            />
+          </defs>
+          <use href="#filament" />
+          <use class="pulse" href="#filament" />
+          <path d="M-20 135 C300 126 368 30 609 66 S878 150 1106 66 S1324 9 1460 19" />
+          <path d="M-20 141 C295 120 388 14 637 67 S909 131 1110 62 S1317 3 1460 12" />
+        </svg>
       </section>
-      <div class="clocks" aria-label="世界时钟" data-label="World clocks">
-        <div><i></i> NEW YORK <time data-zone="America/New_York">--:--:--</time></div>
-        <div><i></i> LONDON <time data-zone="Europe/London">--:--:--</time></div>
-        <div><i></i> SHANGHAI <time data-zone="Asia/Shanghai">--:--:--</time></div>
-        <div><i></i> HONG KONG <time data-zone="Asia/Hong_Kong">--:--:--</time></div>
-        <div><i></i> TOKYO <time data-zone="Asia/Tokyo">--:--:--</time></div>
+      <div class="clocks" aria-label="世界时钟" data-label="World clocks" role="group">
+        <div class="wrap">
+          <div><i></i> NEW YORK <time data-zone="America/New_York">--:--:--</time></div>
+          <div><i></i> LONDON <time data-zone="Europe/London">--:--:--</time></div>
+          <div><i></i> SHANGHAI <time data-zone="Asia/Shanghai">--:--:--</time></div>
+          <div><i></i> HONG KONG <time data-zone="Asia/Hong_Kong">--:--:--</time></div>
+          <div><i></i> TOKYO <time data-zone="Asia/Tokyo">--:--:--</time></div>
+        </div>
       </div>
-      <section class="panel tour" id="tour" aria-labelledby="tour-title">
-        <div class="index">01 / <span data-en="Product tour">产品演示</span></div>
-        <h2 id="tour-title" data-en="Follow the evidence.">看一次研究如何完成</h2>
+      <section class="panel case wrap" id="case" aria-labelledby="case-title">
+        <div class="index">01 <span data-en="Interactive example">跟踪示例</span></div>
+        <div class="story">
+          <div class="narrative">
+            <h2 id="case-title" data-en="What changed since the last report?">上次研究之后，发生了什么？</h2>
+            <p
+              data-en="Will customers sign off on Vela Meridian Materials’ new line on time? Pick a date to see which evidence shaped each report. Price moves alone never change a rating."
+            >
+              星帆材料的新产线能按时通过客户验收吗？选择日期，查看每次报告的判断依据。单独的价格变动不会改写评级。
+            </p>
+            <div role="group" class="dates" aria-label="选择研究日期" data-label="Choose a report date">
+              <button type="button" data-day="0" aria-pressed="true">
+                <span data-en="Feb 14">2 月 14 日</span><span data-en="Pilot production">产线试产</span>
+              </button>
+              <button type="button" data-day="1" aria-pressed="false">
+                <span data-en="Feb 21">2 月 21 日</span><span data-en="Sign-off delayed">验收延期</span>
+              </button>
+              <button type="button" data-day="2" aria-pressed="false">
+                <span data-en="Feb 25">2 月 25 日</span><span data-en="Order cancelled">订单取消</span>
+              </button>
+            </div>
+          </div>
+          <div class="tape">
+            <div class="stock">
+              <strong>EVDM.TEST</strong><span data-en="Fictional example · 2025">虚构示例 · 2025 年</span>
+            </div>
+            <div class="reading" aria-live="polite" aria-atomic="true">
+              <div><span data-en="Close">收盘价</span><strong id="close">42.60</strong></div>
+              <div><span data-en="Report rating">报告评级</span><strong id="rating">持有</strong></div>
+              <svg class="trace" viewBox="0 0 580 154" aria-hidden="true" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="wash" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#eca952" stop-opacity=".24" />
+                    <stop offset="100%" stop-color="#eca952" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+                <path class="grid" d="M0 12H580M0 76H580M0 140H580" />
+                <path id="area" fill="url(#wash)" stroke="none" />
+                <path id="trace" pathLength="1" />
+                <path id="cursor" />
+                <circle id="point" r="5" />
+              </svg>
+              <p id="fact">新产线开始试产，毛利率从 31% 降至 28%。下一步要核对两家客户的验收时间。</p>
+              <small id="source">2025.02.14 · 试产简报</small>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="panel tour wrap" id="tour" aria-labelledby="tour-title">
+        <div class="index">02 <span data-en="Product tour">产品演示</span></div>
+        <h2 id="tour-title" data-en="Inside the workspace">走进投研工作台</h2>
         <div class="walk">
           <div class="steps">
             <button type="button" aria-pressed="true" data-image="workspace">
-              <small>01</small><strong data-en="Start with a question">提出研究问题</strong>
+              <small>01</small><strong data-en="Start in the workspace">从工作台开始</strong>
               <span
-                data-en="Choose a ticker and a date. Decide which analysts to invite and which language to use for the report."
-                >选择标的和研究日期，指定参与分析的角色和报告语言。</span
+                data-en="Try a sample, or choose a ticker, date and analyst team to start your own research."
+                >打开示例报告试读，或选择标的、研究日期和分析师团队，开始自己的研究。</span
               >
             </button>
             <button type="button" aria-pressed="false" data-image="office-progress">
@@ -156,73 +218,81 @@
                 >打开历史报告，核对引用来源和主要风险，导出 HTML、Markdown 或 JSON。</span
               >
             </button>
+            <button type="button" aria-pressed="false" data-image="tracking">
+              <small>04</small><strong data-en="Follow a stock">持续跟踪股票</strong>
+              <span
+                data-en="Save the report as a baseline, schedule reviews and record your reasons for acting or waiting."
+                >保留原始报告，安排下一次回看。在决策日志中记下行动或观望的理由。</span
+              >
+            </button>
             <button class="playback" type="button" id="auto">
-              <svg><use href="#play" /></svg><span data-en="Play tour">自动演示</span>
+              <svg aria-hidden="true"><use href="#play" /></svg><span data-en="Play tour">自动演示</span>
             </button>
           </div>
           <figure>
             <button class="screen" type="button" aria-label="放大预览" data-label="Enlarge preview">
               <img id="preview" src="media/workspace-zh.webp" alt="投研工作台" loading="lazy" />
-              <svg><use href="#expand" /></svg>
+              <svg aria-hidden="true"><use href="#expand" /></svg>
             </button>
             <figcaption>
-              <span data-en="Development preview · Fictional data">开发版界面预览 · 虚构示例数据</span
-              ><span id="number">01 / 03</span>
+              <span data-en="Desktop app · Fictional data">客户端实景 · 虚构示例数据</span
+              ><span id="number">01 / 04</span>
             </figcaption>
           </figure>
         </div>
       </section>
       <section class="panel download" id="download" aria-labelledby="download-title">
-        <div class="index">02 / <span data-en="Downloads">客户端下载</span></div>
-        <div class="release">
-          <div>
-            <h2 id="download-title" data-en="Get Evidence Loom.">下载 Evidence Loom</h2>
-            <p
-              data-en="Open the Apple menu and choose About This Mac. For an Apple M-series chip, choose Apple Silicon. For an Intel processor, choose Intel."
-            >
-              打开苹果菜单，点击「关于本机」。如果芯片为 Apple M 系列，选择 Apple Silicon。如果处理器为
-              Intel，选择 Intel 版。
-            </p>
-            <p
-              data-en="These installers are for beta.10. The development preview above includes changes that have not yet shipped."
-            >
-              当前安装包为 beta.10，以上开发版演示包含尚未发布的功能。
-            </p>
-            <a class="inline" href="https://github.com/simonguo/evidenceloom/releases/tag/v0.1.0-beta.10"
-              ><span data-en="Release notes &amp; checksums">发布说明与文件校验</span
-              ><svg><use href="#out" /></svg
-            ></a>
-          </div>
-          <div class="packages">
-            <a
-              href="https://github.com/simonguo/evidenceloom/releases/download/v0.1.0-beta.10/Evidence.Loom_0.1.0-beta.10_aarch64.dmg"
-            >
-              <strong>macOS · Apple Silicon</strong><small>v0.1.0-beta.10 · DMG · 67.4 MB</small
-              ><svg><use href="#down" /></svg>
-            </a>
-            <a
-              href="https://github.com/simonguo/evidenceloom/releases/download/v0.1.0-beta.10/Evidence.Loom_0.1.0-beta.10_x64.dmg"
-            >
-              <strong>macOS · Intel</strong><small>v0.1.0-beta.10 · DMG · 69.3 MB</small
-              ><svg><use href="#down" /></svg>
-            </a>
-            <a href="https://github.com/simonguo/evidenceloom/releases/tag/windows-test-v0.1.0-beta.6">
-              <strong>Windows · x64</strong
-              ><small data-en="beta.6 · Unsigned test build · Read warnings"
-                >beta.6 · 未签名测试版 · 查看风险说明</small
-              ><svg><use href="#out" /></svg>
-            </a>
-            <a href="https://github.com/simonguo/evidenceloom/blob/main/README_zh.md" data-doc>
-              <strong>Linux</strong
-              ><small data-en="Build from source · View instructions">从源码构建 · 查看开发文档</small
-              ><svg><use href="#out" /></svg>
-            </a>
+        <img class="landscape" src="media/observatory.webp" width="1672" height="941" loading="lazy" alt="" />
+        <div class="wrap">
+          <div class="index">03 <span data-en="Downloads">客户端下载</span></div>
+          <div class="release">
+            <div>
+              <h2 id="download-title" data-en="Get Evidence Loom">下载 Evidence Loom</h2>
+              <p
+                data-en="Open the Apple menu and choose About This Mac. For an Apple M-series chip, choose Apple Silicon. For an Intel processor, choose Intel."
+              >
+                打开苹果菜单，点击「关于本机」。如果芯片为 Apple M 系列，选择 Apple Silicon。如果处理器为
+                Intel，选择 Intel 版。
+              </p>
+              <p data-en="Beta release · Both Mac installers are developer-signed and notarized by Apple.">
+                测试版 · 两款 Mac 安装包均已签名并通过 Apple 公证。
+              </p>
+              <a class="inline" href="https://github.com/simonguo/evidenceloom/releases/tag/v0.1.0-beta.12"
+                ><span data-en="Release notes &amp; checksums">发布说明与文件校验</span
+                ><svg aria-hidden="true"><use href="#out" /></svg
+              ></a>
+            </div>
+            <div class="packages">
+              <a
+                href="https://github.com/simonguo/evidenceloom/releases/download/v0.1.0-beta.12/Evidence.Loom_0.1.0-beta.12_aarch64.dmg"
+              >
+                <strong>macOS · Apple Silicon</strong><small>v0.1.0-beta.12 · DMG · 66.2 MB</small
+                ><svg aria-hidden="true"><use href="#down" /></svg>
+              </a>
+              <a
+                href="https://github.com/simonguo/evidenceloom/releases/download/v0.1.0-beta.12/Evidence.Loom_0.1.0-beta.12_x64.dmg"
+              >
+                <strong>macOS · Intel</strong><small>v0.1.0-beta.12 · DMG · 68.6 MB</small
+                ><svg aria-hidden="true"><use href="#down" /></svg>
+              </a>
+              <a href="https://github.com/simonguo/evidenceloom/releases/tag/windows-test-v0.1.0-beta.6">
+                <strong>Windows · x64</strong
+                ><small data-en="beta.6 · Unsigned test build · Read warnings"
+                  >beta.6 · 未签名测试版 · 查看风险说明</small
+                ><svg aria-hidden="true"><use href="#out" /></svg>
+              </a>
+              <a href="https://github.com/simonguo/evidenceloom/blob/main/README_zh.md" data-doc>
+                <strong>Linux</strong
+                ><small data-en="Build from source · View instructions">从源码构建 · 查看开发文档</small
+                ><svg aria-hidden="true"><use href="#out" /></svg>
+              </a>
+            </div>
           </div>
         </div>
       </section>
-      <section class="panel faq" id="faq" aria-labelledby="faq-title">
-        <div class="index">03 / FAQ</div>
-        <h2 id="faq-title" data-en="Common questions.">常见问题</h2>
+      <section class="panel faq wrap" id="faq" aria-labelledby="faq-title">
+        <div class="index">04 <span>FAQ</span></div>
+        <h2 id="faq-title" data-en="Common questions">常见问题</h2>
         <details>
           <summary data-en="What stays on my computer?">研究数据会保存在本地吗？</summary>
           <p
@@ -232,20 +302,28 @@
           </p>
         </details>
         <details>
+          <summary data-en="What happens after I track a stock?">跟踪股票后会自动重新分析吗？</summary>
+          <p
+            data-en="Choose weekday, Friday or change-only reminders inside the app. Price checks are optional. Checks resume on launch. A price alert leaves the report rating intact, and a new model run requires confirmation."
+          >
+            可以选择每个工作日、每周五或仅在变化时提醒。行情检查需要单独开启。退出应用后暂停，重新打开时补查。价格提醒不会改写报告评级，重新调用模型需要你确认。
+          </p>
+        </details>
+        <details>
           <summary data-en="Does research require a subscription?">使用工具需要付费吗？</summary>
           <p
-            data-en="Evidence Loom is open source under Apache 2.0. You can try the fictional sample without a key in the development version. Live research may incur model or data provider fees."
+            data-en="Evidence Loom is open source under Apache 2.0. Try the fictional sample offline without an API key. Live research may incur model or data provider fees."
           >
             Evidence Loom 采用 Apache 2.0
-            开源许可。开发版的虚构示例无需密钥。运行真实研究时，模型或数据服务商可能收取费用。
+            开源许可。虚构示例可离线使用，无需密钥。运行真实研究时，模型或数据服务商可能收取费用。
           </p>
         </details>
         <details>
           <summary data-en="Where do I switch languages?">如何切换中英文？</summary>
           <p
-            data-en="Change System Language under Settings. In the development version, use the workspace header shortcut. Saved reports retain their original text."
+            data-en="Use the shortcut in the workspace header or choose System Language in Settings. Saved reports retain their original text."
           >
-            可在设置中更改系统语言。开发版还支持在工作台顶栏快捷切换，历史报告保留原文。
+            可在工作台顶栏快捷切换，或在设置中更改系统语言。历史报告保留原文。
           </p>
         </details>
         <details>
@@ -258,20 +336,20 @@
         </details>
       </section>
     </main>
-    <footer>
+    <footer class="wrap">
       <a class="brand" href="#top"
-        ><svg><use href="#loom" /></svg>Evidence Loom</a
+        ><svg aria-hidden="true"><use href="#loom" /></svg>Evidence Loom</a
       >
       <p data-en="For research only. This is not investment advice.">仅供研究参考，不构成投资建议。</p>
       <a href="https://github.com/simonguo/evidenceloom/blob/main/PRIVACY.md" data-en="Privacy">隐私说明</a>
       <a href="https://github.com/simonguo/evidenceloom">GitHub</a>
       <a class="up" href="#top" aria-label="回到顶部" data-label="Back to top"
-        ><svg><use href="#arrow" /></svg
+        ><svg aria-hidden="true"><use href="#arrow" /></svg
       ></a>
     </footer>
     <dialog id="zoom" aria-label="产品界面预览" data-label="Product preview">
       <button type="button" aria-label="关闭预览" data-label="Close preview">
-        <svg><use href="#cross" /></svg></button
+        <svg aria-hidden="true"><use href="#cross" /></svg></button
       ><img alt="" />
     </dialog>
   </body>

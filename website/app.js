@@ -16,15 +16,15 @@ function show(index) {
   const current = steps[index];
   preview.src = "media/" + current.dataset.image + (english ? "-en.webp" : "-zh.webp");
   preview.alt = current.querySelector("strong").textContent;
-  $("#number").textContent = "0" + (index + 1) + " / 03";
+  $("#number").textContent = "0" + (index + 1) + " / " + String(steps.length).padStart(2, "0");
 }
 
 function setLanguage(en) {
   english = en;
   document.documentElement.lang = en ? "en" : "zh-CN";
   $("meta[name=description]").content = en
-    ? "Explore a local-first AI research workspace, follow bull and bear debates and review sources. Download Evidence Loom for macOS."
-    : "用 Evidence Loom 在桌面上组织多智能体投研。查看多空辩论、核对原始证据、管理历史报告，下载 macOS 客户端。";
+    ? "Follow a stock from the first bull and bear debate to a saved report, price alerts and a decision journal. Download Evidence Loom for macOS."
+    : "用 Evidence Loom 进行多智能体投研，查看多空辩论，核对报告依据，持续跟踪股票与复盘决策。下载开源 macOS 客户端。";
   document.title = en
     ? "Evidence Loom · Open-source AI market research"
     : "Evidence Loom · 开源 AI 投研工作台";
@@ -43,6 +43,7 @@ function setLanguage(en) {
   $("#lang").lang = en ? "zh-CN" : "en";
   $("#lang").setAttribute("aria-label", en ? "中文 · 切换到中文" : "EN · Switch to English");
   show(step);
+  selectDay(day);
   renderPlayback();
 }
 
@@ -71,6 +72,67 @@ function play() {
   renderPlayback();
 }
 
+// A fictional case study. All three cutoffs share a fixed scale and the chart
+// displays only observations available at the selected date.
+const closes = [
+  41.6, 42.1, 41.93, 42.8, 43.4, 43.1, 44.1, 43.5, 43.1, 42.3, 42.6, 42.1, 42.7, 42.1, 41.88, 40.52, 40.85,
+  39.3,
+];
+const snapshots = [
+  [
+    10,
+    ["持有", "Hold"],
+    ["2025.02.14 · 试产简报", "2025.02.14 · Pilot update"],
+    [
+      "新产线开始试产，毛利率从 31% 降至 28%。下一步要核对两家客户的验收时间。",
+      "Pilot production started. Gross margin fell from 31% to 28%. Check when both customers plan to sign off.",
+    ],
+  ],
+  [
+    15,
+    ["低配", "Underweight"],
+    ["2025.02.21 · 项目进度公告", "2025.02.21 · Project update"],
+    [
+      "两家客户把验收推迟到下季度，合同金额未变。订单还在，收入确认却可能延后。",
+      "Both customers delayed sign-off until next quarter. The order values held, but revenue could arrive later.",
+    ],
+  ],
+  [
+    17,
+    ["卖出", "Sell"],
+    ["2025.02.25 · 合同变更公告", "2025.02.25 · Contract update"],
+    [
+      "一家客户取消首批采购，另一家仍未确认验收日。原先的增长判断需要重新评估。",
+      "One customer cancelled its first order. The other has yet to set a date. The growth case needs another look.",
+    ],
+  ],
+];
+let day = 0;
+function selectDay(index) {
+  day = index;
+  const [end, rating, source, fact] = snapshots[day];
+  const locale = Number(english);
+  all("[data-day]").forEach((button, i) => button.setAttribute("aria-pressed", String(i === day)));
+  $("#close").textContent = closes[end].toFixed(2);
+  $("#rating").textContent = rating[locale];
+  $("#fact").textContent = fact[locale];
+  $("#source").textContent = source[locale];
+  const points = closes.slice(0, end + 1).map((price, i) => [7 + i * 33.25, 12 + (44.1 - price) * 26]);
+  const [x, y] = points[end];
+  const path = "M" + points.map((p) => p.join(" ")).join(" L");
+  $("#area").setAttribute("d", path + ` V154 H7 Z`);
+  $("#cursor").setAttribute("d", `M${x} 4 V148`);
+  $("#point").setAttribute("cx", x);
+  $("#point").setAttribute("cy", y);
+  const line = $("#trace");
+  line.setAttribute("d", path);
+  if (!reduce.matches && line.animate)
+    line.animate([{ strokeDashoffset: "1" }, { strokeDashoffset: "0" }], {
+      duration: 550,
+      easing: "ease-out",
+    });
+}
+all("[data-day]").forEach((button) => (button.onclick = () => selectDay(Number(button.dataset.day))));
 let lang;
 try {
   lang = localStorage.getItem("loom-lang");
@@ -90,7 +152,7 @@ steps.forEach((button, i) => {
 });
 $("#tour-link").onclick = () => {
   show(0);
-  play();
+  if (!reduce.matches) play();
 };
 $("#auto").onclick = () => (playback ? pause() : play());
 $(".screen").onclick = () => {
@@ -105,9 +167,13 @@ zoom.onclick = (e) => {
 function menu(open) {
   $("#navigation").classList.toggle("open", open);
   $("#menu").setAttribute("aria-expanded", String(open));
+  if (open) $("#navigation a").focus({ preventScroll: true });
 }
 document.addEventListener("click", (event) => {
   menu(!!event.target.closest("#menu") && !$("#navigation").classList.contains("open"));
+});
+document.addEventListener("focusin", (event) => {
+  if (!event.target.closest("#menu, #navigation") && $("#navigation").classList.contains("open")) menu(false);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && $("#navigation").classList.contains("open")) {
@@ -163,52 +229,21 @@ function visibility() {
 document.addEventListener("visibilitychange", visibility);
 visibility();
 
-// Decorative, deterministic candles sit on the margins of the engraving.
-function drawMarket() {
-  const field = $(".market");
-  const svg = (tag, attrs) => {
-    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, String(value)));
-    field.appendChild(el);
-  };
-  const wave = [
-    0, 12, 8, -13, 6, 19, 12, -6, 26, 13, -12, -9, 19, 17, -14, 4, 25, 9, -4, -17, 3, 11, 14, 5, -7, 12, 25,
-  ];
-  for (const right of [false, true]) {
-    let last = right ? 718 : 166;
-    wave.forEach((move, i) => {
-      const x = right ? 1436 - i * 15 : i * 15 + 4;
-      const y = last - move * 0.57;
-      const color = move > 0 ? "#ff592d" : "#22221c";
-      const opacity = (1 - Math.abs(i - 12) / 15) * 0.68;
-      svg("path", {
-        d: "M" + x + " " + (Math.min(y, last) - 5 - (i % 6)) + "V" + (Math.max(y, last) + 7 + ((i * 7) % 8)),
-        stroke: color,
-        "stroke-width": 1,
-        opacity,
-      });
-      svg("rect", {
-        x: x - 3.5,
-        y: Math.min(last, y),
-        height: Math.max(3, Math.abs(y - last)),
-        width: 7,
-        fill: color,
-        opacity,
-      });
-      last = y;
-    });
-  }
-}
-drawMarket();
+// Only update the thread on a moving pointer. Keep artwork still in reduced motion.
 const hero = $(".hero");
-const art = $(".art");
-hero.onpointermove = ({ clientX, clientY, pointerType }) => {
-  if (reduce.matches || pointerType !== "mouse") return;
-  art.style.setProperty("--dx", (clientX / innerWidth - 0.5) * 15 + "px");
-  art.style.setProperty("--dy", (clientY / innerHeight - 0.5) * 16 + "px");
-};
-new IntersectionObserver(([{ isIntersecting }]) => {
-  all(".ring,.eyebrow b").forEach(
-    (node) => (node.style.animationPlayState = isIntersecting ? "running" : "paused"),
-  );
+const thread = $(".thread");
+let scheduled = false;
+let lift = 0;
+hero.addEventListener("pointermove", (event) => {
+  if (reduce.matches || event.pointerType !== "mouse") return;
+  lift = (event.clientY / window.innerHeight - 0.5) * 22;
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    thread.style.setProperty("--lift", lift + "px");
+    scheduled = false;
+  });
+});
+new IntersectionObserver(([entry]) => {
+  $(".pulse").style.animationPlayState = entry.isIntersecting ? "running" : "paused";
 }).observe(hero);

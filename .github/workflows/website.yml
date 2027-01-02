@@ -29,7 +29,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node --check website/app.js
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.0-beta.10" > "$RUNNER_TEMP/release.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.0-beta.12" > "$RUNNER_TEMP/release.json"
           RELEASE_METADATA="$RUNNER_TEMP/release.json" node --test scripts/tests/website.test.mjs
       - name: Version cached assets in the published HTML
         working-directory: website
