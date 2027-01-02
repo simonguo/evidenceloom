@@ -1112,6 +1112,18 @@ class DesktopBoundaryTests(unittest.TestCase):
         boundary.seal_batch(public, [p1, p2], batch)
         return public, batch
 
+    def test_macos_seals_the_public_filename_before_upload(self):
+        directory = self.app_stage()
+        original = "Evidence Loom_0.1.0-beta.11_aarch64.dmg"
+        with self.assertRaises(boundary.BoundaryError):
+            self.package(directory, original)
+        staged, proof = self.package(directory, original.replace(" ", "."))
+        self.assertEqual(staged.read_bytes(), (self.root / original).read_bytes())
+        item = boundary.guard(proof, [staged])["artifacts"][0]
+        self.assertEqual(item["logicalName"], staged.name)
+        with self.assertRaises(boundary.BoundaryError):
+            boundary.guard(proof, [self.root / original])
+
     def test_batch_exact_seven_assets_and_both_actual_platform_proofs(self):
         public, batch = self.batch_fixture(observed=True)
         batch_proof = boundary.guard(batch, list(public.iterdir()))

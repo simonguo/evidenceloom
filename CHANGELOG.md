@@ -4,7 +4,9 @@ All notable Evidence Loom changes are documented here. The project follows [Sema
 
 ## [Unreleased]
 
-## [0.1.0-beta.11] - 2027-01-02
+## [0.1.0-beta.12] - 2027-01-02
+
+This release supersedes the unpublished beta.11 candidate. Mac installers now use the public GitHub file names before the build records are sealed, so the checks cover the exact names and bytes that users download.
 
 ### Added
 

@@ -689,6 +689,10 @@ def validate_proof(proof):
 def seal_package(parent_path, artifact, output, channel):
     parent = validate_proof(load_json(parent_path))
     require(channel in ("normal", "unsigned-test"))
+    # Catch auto-renaming at upload before the two platform proofs diverge
+    # from the public file listing. Keep guard() strict about exact names.
+    if channel == "normal" and parent["target"] in MACOS_RELEASE_TARGETS:
+        require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.dmg", Path(artifact).name))
     proof = {
         **parent,
         "deliveryChannel": channel,

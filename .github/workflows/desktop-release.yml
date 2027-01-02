@@ -245,6 +245,12 @@ jobs:
           dmg="$(find 'src-tauri/target/${{ matrix.target }}/release/bundle' -name '*.dmg' -print -quit)"
           test -n "$dmg"
           test -f "$dmg"
+          # GitHub replaces spaces with dots. Seal the exact public asset name.
+          name="$(basename "$dmg")"
+          staged="$RUNNER_TEMP/${name// /.}"
+          cp "$dmg" "$staged"
+          cmp "$dmg" "$staged"
+          dmg="$staged"
           proof="$RUNNER_TEMP/desktop-shipping-proof.json"
           python scripts/check_desktop_acceptance_boundary.py seal-package \
             --parent "$EVIDENCELOOM_SHIPPING_BUILD_PROOF" --artifact "$dmg" --output "$proof"
@@ -401,17 +407,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           batch="$RUNNER_TEMP/desktop-publication-proof.json"
+          echo "Verifying both platform proofs and the seven release assets"
           python scripts/check_desktop_acceptance_boundary.py seal-batch \
             --directory release-artifacts --output "$batch" \
             "$RUNNER_TEMP/desktop-proof-downloads/desktop-shipping-proof-aarch64-apple-darwin/desktop-shipping-proof.json" \
             "$RUNNER_TEMP/desktop-proof-downloads/desktop-shipping-proof-x86_64-apple-darwin/desktop-shipping-proof.json"
           python scripts/check_desktop_acceptance_boundary.py guard --proof "$batch" release-artifacts/*
+          echo "Checking the draft before upload"
           gh release view "$GITHUB_REF_NAME" --json isDraft,assets > "$RUNNER_TEMP/desktop-remote-before.json"
           python scripts/check_desktop_acceptance_boundary.py remote-set --proof "$batch" --listing "$RUNNER_TEMP/desktop-remote-before.json"
           gh release upload "$GITHUB_REF_NAME" release-artifacts/* --clobber
           remote_directory="$(mktemp -d "$RUNNER_TEMP/evidenceloom-remote.XXXXXX")"
           gh release view "$GITHUB_REF_NAME" --json isDraft,assets > "$RUNNER_TEMP/desktop-remote-after.json"
           gh release download "$GITHUB_REF_NAME" --dir "$remote_directory"
+          echo "Verifying re-downloaded assets against the sealed batch"
           python scripts/check_desktop_acceptance_boundary.py remote-guard --proof "$batch" \
             --listing "$RUNNER_TEMP/desktop-remote-after.json" --downloaded "$remote_directory"
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
