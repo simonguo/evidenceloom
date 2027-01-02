@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
-import { ArrowLeft, BookOpen, Languages, LayoutDashboard, Plus, Settings, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Bookmark, Languages, LayoutDashboard, Plus, Settings, X } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { isTauriRuntime } from "@/lib/runtime";
 import { DesktopTitleBar } from "./components/DesktopTitleBar";
 import { BrandMark } from "./components/BrandMark";
 import { ResearchSearch } from "./components/ResearchSearch";
+import { useTrackingOptional } from "@/features/tracking/TrackingProvider";
 import { useTaskCenter } from "./context";
 import { pageTitle, taskDetailHref } from "./utils";
 import { NATIVE_ANALYSIS_CONTROLS_ID, NATIVE_ANALYSIS_STATUS_ID } from "@/features/analysis-recovery/components/NativeAnalysisControls";
@@ -31,8 +32,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const executionTask = resultPendingTask ?? cleanupFailedTask ?? startingTask ?? runningTask
     ?? (nativeAnalysis?.taskId ? getTask(nativeAnalysis.taskId) : undefined);
   const status = executionTask && getTaskDisplayStatus(executionTask);
+  const tracking = useTrackingOptional();
+  const pending = tracking?.rows.filter(row => row.pending).length;
   const nav = [
     { href: "/", label: t("workspace"), icon: LayoutDashboard },
+    { href: "/tracking", label: zh ? "跟踪" : "Tracking", icon: Bookmark },
     { href: "/reports", label: zh ? "报告库" : "Reports", icon: BookOpen },
     { href: "/tasks/new", label: zh ? "新建研究" : "New research", icon: Plus },
   ];
@@ -60,26 +64,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link href="/" className="flex h-14 shrink-0 items-center gap-2 text-[15px] font-semibold tracking-tight text-white min-[360px]:text-[17px] md:h-16 md:text-lg">
             <BrandMark aria-hidden="true" className="size-8" />Evidence Loom
           </Link>
-          <nav aria-label={zh ? "主导航" : "Main"} className="order-last flex w-full items-stretch justify-between gap-1 md:order-none md:ml-2 md:w-auto md:flex-1 md:justify-start md:gap-3 xl:ml-9 xl:gap-8">
+          <nav aria-label={zh ? "主导航" : "Main"} className="order-last flex w-full items-stretch justify-between gap-1 md:order-none md:ml-2 md:w-auto md:flex-1 md:justify-start md:gap-2 lg:gap-4 xl:ml-6 xl:gap-6">
             {nav.map(({ href, label, icon: Icon }) => (
               <Link key={href} href={href} prefetch={false} aria-current={pathname === href ? "page" : undefined}
-                className={clsx("inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1 text-[13px] font-medium transition-colors md:h-16 md:gap-2 md:text-sm",
+                className={clsx("inline-flex h-11 items-center justify-center gap-1 whitespace-nowrap border-b-2 px-0.5 text-xs min-[360px]:px-1 min-[360px]:text-[13px] font-medium transition-colors md:h-16 md:gap-2 md:text-sm",
                   pathname === href ? "border-gold text-gold" : "border-transparent text-zinc-400 hover:text-white")}>
-                <Icon aria-hidden="true" className="hidden size-4 min-[360px]:block" />{label}
+                <Icon aria-hidden="true" className="hidden size-4 min-[440px]:block md:hidden lg:block" />{label}
+                {href === "/tracking" && !!pending && (
+                  <span className="text-xs tabular-nums text-gold">{pending}<span className="sr-only">{zh ? " 只待看" : " pending"}</span></span>
+                )}
               </Link>
             ))}
           </nav>
           <div className="flex shrink-0 items-center gap-1 min-[360px]:gap-2 xl:gap-4">
             <ResearchSearch tasks={sortedTasks} language={language} />
-            <span aria-live="polite" className="hidden items-center gap-2 whitespace-nowrap border-l border-white/10 pl-5 text-[13px] text-zinc-300 xl:flex">
-              <span className={clsx("size-1.5 rounded-full", loading ? "bg-gold motion-safe:animate-pulse" : taskCreationState === "blocked" ? "bg-amber-400" : "bg-emerald-400 shadow-[0_0_8px_#34d39960]")} />
+            <span aria-live="polite" className="hidden items-center gap-2 whitespace-nowrap border-l border-white/10 pl-5 text-[13px] text-zinc-300 min-[1360px]:flex">
+              <span className={clsx("size-1.5 rounded-full", loading ? "bg-gold motion-safe:animate-pulse" : taskCreationState === "blocked" ? "bg-amber-400" : "bg-emerald-400")} />
               {loading ? t("workspaceLoading") : taskCreationState === "blocked" ? t("taskStorageBlocked") : zh ? "本地工作区" : "Local workspace"}
             </span>
             {pathname !== "/settings" && pathname !== "/diagnostics" && (
               <button type="button" onClick={switchLanguage} disabled={!hydrated || switching || taskCreationState === "blocked"}
                 aria-busy={switching} lang={zh ? "en" : "zh-CN"} aria-label={zh ? "Switch to English" : "切换到中文"}
                 className="inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg px-1.5 text-[13px] font-medium text-zinc-300 hover:bg-white/5 hover:text-white disabled:opacity-50">
-                <Languages aria-hidden="true" className="hidden size-4 sm:block" />
+                <Languages aria-hidden="true" className="hidden size-4 lg:block" />
                 {zh ? <><span className="hidden sm:inline">English</span><span className="sm:hidden">EN</span></> : "中文"}
               </button>
             )}

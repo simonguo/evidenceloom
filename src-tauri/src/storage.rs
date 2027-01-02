@@ -22,6 +22,7 @@ use crate::{research_readiness as readiness, research_readiness_storage as readi
 
 pub mod analysis_journal;
 pub mod task_mutation;
+pub mod tracking;
 pub use task_mutation::{MutationReply, Packet, QueryReply, StorageError};
 
 const SCHEMA_VERSION: i64 = 13;

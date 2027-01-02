@@ -16,6 +16,7 @@ import { useTaskChart } from "@/components/charts/useTaskChart";
 import { TaskChartPanel } from "@/components/charts/TaskChartPanel";
 import { ReportReadingSession } from "@/features/report-export/hooks/ReportReadingSession";
 import { selectedReportVersion } from "@/features/report-export/lib/selected-report";
+import { TrackLink } from "@/features/tracking/TrackingLinks";
 
 const TaskRunDetails = dynamic(() => import("@/components/task-center/components/TaskRunDetails").then((module) => module.TaskRunDetails));
 
@@ -135,6 +136,7 @@ function TaskDetailPage({ taskId, requestedVersion }: { taskId: string; requeste
     <section className="flex min-w-0 flex-1 flex-col">
       <div className="workspace-container pb-2 pt-4">
         <TaskReportHeading task={task} language={settings.systemLanguage} queuePosition={queuePosition}>
+            {!missingVersion && displayStatus !== "result_pending" && <TrackLink task={task} version={selectedReport} zh={zh} />}
             {task.origin === "demo" ? null : cleanupFailedTask?.id === task.id ? (
               <button type="button" onClick={() => { void retryCleanup(); }} className="vercel-button">{t("retryAnalysisCleanup")}</button>
             ) : resultPendingTask?.id === task.id ? (

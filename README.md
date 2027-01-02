@@ -26,6 +26,16 @@ Choose **English** in the top bar to switch from Chinese, or **中文** to switc
 2. **Start research.** Configure a model in **Settings**, then search for a company or ticker in **New research**. Check the instrument, research date, depth and analyst team. **Output Language** follows the interface until you edit the field. Switching the interface leaves running tasks and saved reports in their original language.
 3. **Review the evidence.** Open a role in the **Research** tab to inspect its work. After completion, select **Read the reasoning** for the conclusion and supporting evidence. Use **Reports** to revisit a saved version, filter for **Needs review** or find **Rating changes**. Press `⌘ K` on Mac or `Ctrl K` on Windows to search research history.
 
+### From the workspace to the watchlist
+
+The **Workspace** lists all research tasks and queue activity. **Tracking** shows stocks you choose to follow. In the development build, open a saved stock report, select **Track stock**, choose **Watching** or **Holding** and note what you want to check. You can start with a historical version. Each plan follows one task, ordered by research date and then version number. Separate tasks for the same ticker do not replace it.
+
+- Select a ticker in the workspace summary to see pending changes and open the dated reports. Confirm **Run research** to queue the original task again. Completion saves a new version and provider charges may apply.
+- Choose weekday, Friday (default) or changes-only briefs. On desktop, opt into weekday price checks and an optional crossing alert. A price update leaves the report rating intact and never starts a model run.
+- Use **Exposure** for sector totals based on manual weights. Use **Journal** to record a decision, its rationale and a review date. Reading a brief leaves scheduled reviews open. Journal entries never change holdings or place orders. A fictional example works offline.
+
+Reminders appear in the app. Checks pause on exit and resume at the latest checkpoint on launch. They use weekdays in the selected time zone without an exchange holiday calendar. The app flags missing closing prices. See the [design notes and fictional prototype](docs/FOLLOW_UP.md) in Chinese.
+
 ### Follow a live run
 
 ![Simulated research run with the Research Manager working during the debate stage and six roles finished](assets/desktop/office-progress-en.png)

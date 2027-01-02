@@ -7,6 +7,7 @@ import { SearchX, SlidersHorizontal } from "lucide-react";
 import { createTranslator } from "@/lib/i18n";
 import { useTaskCenter } from "@/components/task-center/context";
 import { ResearchExample } from "@/components/task-center/task-list/ResearchExample";
+import { TrackingSummary } from "@/features/tracking/TrackingLinks";
 import { EmptyTasks } from "@/components/task-center/components/EmptyTasks";
 import { TaskQueuePanel } from "@/components/task-center/queue/TaskQueuePanel";
 import { TaskListFilters } from "@/components/task-center/task-list/TaskListFilters";
@@ -56,6 +57,8 @@ export default function Page() {
         />
       )}
 
+      <TrackingSummary zh={zh} canTrack={!loading && sortedTasks.some(task =>
+        task.origin !== "demo" && task.assetType === "stock" && task.reportVersions?.length > 0)} />
       {showExample && <ResearchExample />}
 
       {loading ? <div aria-busy="true" className="surface h-60 motion-safe:animate-pulse" /> : (

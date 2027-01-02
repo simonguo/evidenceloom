@@ -124,6 +124,22 @@ async fn load_desktop_data(
 }
 
 #[tauri::command]
+async fn load_tracking(
+    app: AppHandle,
+) -> Result<storage::tracking::Snapshot, storage::StorageError> {
+    storage_blocking(move || storage::tracking::load(&app)).await
+}
+
+#[tauri::command]
+async fn save_tracking(
+    app: AppHandle,
+    revision: String,
+    data: String,
+) -> Result<String, storage::StorageError> {
+    storage_blocking(move || storage::tracking::save(&app, revision, data)).await
+}
+
+#[tauri::command]
 async fn save_desktop_settings(
     app: AppHandle,
     settings: storage::StoredSettings,
@@ -2171,6 +2187,8 @@ fn main() {
             runtime_info,
             check_runtime,
             get_research_memory_inventory,
+            load_tracking,
+            save_tracking,
             load_ohlcv_chart_data,
             resolve_instrument,
             test_llm_connection,

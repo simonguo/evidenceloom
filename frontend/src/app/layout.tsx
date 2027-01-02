@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/task-center/AppShell";
 import { TaskCenterProvider } from "@/components/task-center/context";
+import { TrackingProvider } from "@/features/tracking/TrackingProvider";
 import { DesktopVerificationEntry } from "@desktop-verification-entry";
 import "./globals.css";
 
@@ -16,7 +17,9 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <body>
         <TaskCenterProvider>
           <DesktopVerificationEntry />
-          <AppShell>{children}</AppShell>
+          <TrackingProvider>
+            <AppShell>{children}</AppShell>
+          </TrackingProvider>
         </TaskCenterProvider>
       </body>
     </html>

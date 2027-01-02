@@ -1,0 +1,63 @@
+import type { AnalysisTask, ReportVersion } from "@/lib/types";
+
+export const trackingKey = "evidenceloom.tracking.v1";
+export const markets = ["Shanghai", "Hong_Kong", "New_York", "local"] as const;
+export const frequencies = ["daily", "weekly", "changes"] as const;
+export const decisions = ["watch", "buy", "add", "hold", "reduce", "sell", "wait", "verify"] as const;
+export type Market = (typeof markets)[number];
+export type Frequency = (typeof frequencies)[number];
+export type Direction = "above" | "below";
+export type Intent = (typeof decisions)[number];
+
+export type Point = { date: string; price: number };
+export type Quote = {
+  checkedAt: string;
+  session: string;
+  points: Point[];
+  status: "ok" | "unavailable" | "delayed";
+  crossed?: Point;
+  evaluatedThrough?: string;
+};
+export type Plan = {
+  id: string;
+  taskId: string;
+  ticker: string;
+  name: string;
+  demo: boolean;
+  baseline: string;
+  seenVersion: string;
+  seenSession: string;
+  market: Market;
+  frequency: Frequency;
+  held: boolean;
+  weight: number | null;
+  sector: string;
+  note: string;
+  paused: boolean;
+  quotes: boolean;
+  level: number | null;
+  direction: Direction;
+  ruleStart: string;
+  quote?: Quote;
+  seenIssue?: string;
+};
+export type Entry = {
+  id: string;
+  taskId: string;
+  ticker: string;
+  demo: boolean;
+  created: string;
+  due: string;
+  intent: Intent;
+  reason: string;
+  held: boolean;
+  weight: number | null;
+  version: string;
+  rating: string;
+  asOf: string;
+  review?: { date: string; note: string; version: string; rating: string };
+};
+export type Book = { version: 1; plans: Plan[]; entries: Entry[]; limit: number | null };
+export type Change = (current: Book) => Book;
+export type Source = { task: AnalysisTask; version: ReportVersion };
+export type Text = (zh: string, en: string) => string;

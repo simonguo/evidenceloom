@@ -4,7 +4,15 @@ All notable Evidence Loom changes are documented here. The project follows [Sema
 
 ## [Unreleased]
 
+## [0.1.0-beta.11] - 2027-01-02
+
 ### Added
+
+- Track a stock from a saved report. The workspace links to the watchlist and highlights new research, price crossings and scheduled reviews. Confirm a new run to add a version to the original task.
+- Review manual sector exposure and keep a private decision journal. In-app weekday and Friday briefs resume on launch. Optional quote checks use the chart provider. Briefs never start a model run or place orders.
+- Skip incomplete price bars in desktop charts and keep delayed checks from consuming price alerts.
+
+### Workspace and research
 
 - Explore the bilingual [product website](https://guoxiaoming.com/evidenceloom/) with a guided desktop tour and downloads for both Mac architectures.
 - Switch between English and Chinese from the workspace header. New research follows the interface language until the user chooses a different output language. Both offline sample reports can be saved together.
@@ -34,9 +42,7 @@ All notable Evidence Loom changes are documented here. The project follows [Sema
 - Record safe runtime settings with report versions and exports; expose token, retry, tool-round, concurrency, and holding-period controls.
 - Restrict fallback to configured data vendors, distinguish provider outages from missing data, and remove unused direct Python dependencies.
 - Default Python tests to offline execution; external-service tests are explicitly opt-in.
-- Rebranded the desktop application as Evidence Loom.
-- Moved desktop API keys to the operating-system credential store.
-- Added open-source governance, security, privacy, CI, and signed-release infrastructure.
+- Store desktop API keys encrypted in the application data directory and support migration from the earlier credential store.
 
 ### Fixed
 

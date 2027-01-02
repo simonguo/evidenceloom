@@ -13,11 +13,14 @@ def load_chart(symbol: str, curr_date: str):
     if not symbol or not curr_date:
         raise ValueError("symbol and curr_date are required")
 
-    data = load_ohlcv(symbol, curr_date)
+    # A carried-forward close must not trigger a price alert or appear as a new bar.
+    data = load_ohlcv(symbol, curr_date, fill_gaps=False)
     if data.empty:
         return []
 
-    data = data.copy()
+    data = data.dropna(subset=["Date", "Open", "High", "Low", "Close"]).copy()
+    if "Volume" in data:
+        data["Volume"] = data["Volume"].fillna(0)
     data["Date"] = data["Date"].dt.strftime("%Y-%m-%d")
     rows = []
     for row in data.tail(240).to_dict(orient="records"):

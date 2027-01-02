@@ -26,11 +26,11 @@ export function ResearchSearch(props: SearchProps) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
   return <>
-    <button type="button" aria-label={label} aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" onClick={() => setOpen(true)}
+    <button type="button" aria-label={`${label} ${shortcut}`} aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" onClick={() => setOpen(true)}
       className="inline-flex h-9 items-center gap-2 rounded-lg border border-transparent px-2 text-zinc-400 transition-colors hover:text-white md:border-white/10 md:bg-white/[0.035] md:px-3">
       <Search className="size-4" />
-      <span className="hidden text-[13px] lg:block">{label}</span>
-      <kbd className="ml-6 hidden rounded border border-white/10 px-1.5 font-sans text-[11px] lg:block">{shortcut}</kbd>
+      <span className="hidden text-[13px] xl:block">{label}</span>
+      <kbd aria-hidden="true" className="ml-6 hidden rounded border border-white/10 px-1.5 font-sans text-[11px] xl:block">{shortcut}</kbd>
     </button>
     {open && <SearchDialog {...props} close={() => setOpen(false)} />}
   </>;

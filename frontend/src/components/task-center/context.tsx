@@ -1,5 +1,6 @@
 "use client";
 
+import { trackingKey } from "@/features/tracking/types";
 import { NativeAnalysisControls } from "@/features/analysis-recovery/components/NativeAnalysisControls";
 import type { AnalysisRefreshOutcome, NativeAnalysisView } from "@/features/analysis-recovery/components/NativeAnalysisControls";
 import { AttachedRunConsumer, captureAttachment } from "@/features/analysis-recovery/lib/attachment";
@@ -743,8 +744,10 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
       } else {
         clearGlobalSettings();
         clearTasks();
+        window.localStorage.removeItem(trackingKey);
       }
       dataGeneration.current++;
+      window.dispatchEvent(new Event("evidenceloom:cleared"));
       setSettings(defaultGlobalSettings());
       tasksRef.current = [];
       setTasks([]);
